@@ -474,6 +474,15 @@ KPI 数据按三个维度隔离：`network_element_type` 是网元类型边界�
   `metric_resource_id`，不得只按测量单元或指标名称查询。
 - 7 日趋势、跨任务历史和版本对比只在按需技术分析中读取；不参与首屏汇总、需处理分组或排序。
 
+任务汇总的 `latest_measured_at` 是唯一需要读取 KPI 点最新时间的用户路径。服务按当前任务与网元类型过滤，
+通过 `measured_at DESC LIMIT 1` 单行定位；网元类型为空时退化为仅按任务范围读取，零 KPI 点返回 `null`。
+指标列表、团队关注、证据、技术分析和历史候选读取默认不访问 `task_kpi_points_v6` 的最新时间。
+
+`task_kpi_points_v6` 使用专用索引
+`ix_task_kpi_points_v6_task_net_measured_at (task_id, network_element_type, measured_at)` 支撑上述排序与单行读取，
+既有唯一约束和宽索引保持不变。应用启动时 `init_db()` 在旧库上执行幂等的 `CREATE INDEX IF NOT EXISTS`；
+迁移只补索引、不改写业务行，连续启动安全；建索引失败必须向启动方明确抛出，故障解除后再次启动自动重试。
+
 ### 12.7 判定与证据字段
 
 `task_kpi_metric_results_v6.decision` 取 `pass` / `warn` / `fail` / `unjudgeable` /

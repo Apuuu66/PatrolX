@@ -125,8 +125,15 @@ class _DerivedDefinition:
     formula: str | None
 
 
-def _source_or_raise(task_id: str) -> KpiWorkbenchSourceData:
-    source = get_kpi_workbench_source_data(task_id)
+def _source_or_raise(
+    task_id: str,
+    *,
+    include_latest_measured_at: bool = False,
+) -> KpiWorkbenchSourceData:
+    source = get_kpi_workbench_source_data(
+        task_id,
+        include_latest_measured_at=include_latest_measured_at,
+    )
     if source is None:
         raise KpiWorkbenchTaskNotFound(task_id)
     if not source.snapshot_present:
@@ -481,7 +488,7 @@ def _enabled_measurement_unit_count(source: KpiWorkbenchSourceData) -> int:
 
 def get_kpi_task_summary(task_id: str) -> schemas.KpiTaskSummaryV6:
     """返回当前任务全局汇总；不受结果列表筛选影响。"""
-    source = _source_or_raise(task_id)
+    source = _source_or_raise(task_id, include_latest_measured_at=True)
     all_metrics = _all_metrics(source)
     focus_metrics = _team_focus_metrics(source, all_metrics)
     available_focus = [item for item in focus_metrics if item.availability is schemas.MetricAvailability.AVAILABLE]

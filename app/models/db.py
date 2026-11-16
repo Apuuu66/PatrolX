@@ -161,6 +161,8 @@ def init_db() -> None:
                 _ensure_inventory_observation_columns(engine)
                 _initialized_schema_signatures[path] = _sqlite_schema_signature(path, engine)
 
+            _ensure_kpi_point_indexes(engine)
+
             # 固定顺序：建表与增量列迁移 → v6 KPI 迁移 → 启动回填。
             from app.services.kpi_v6_migration import migrate_kpi_v6
             from app.services.task_db import ensure_backfilled
@@ -312,6 +314,20 @@ def _ensure_kpi_measurement_constraints(engine: Engine) -> None:
             text(
                 f"CREATE UNIQUE INDEX IF NOT EXISTS uq_kpi_measurement_derived_unit_metric "
                 f"ON {table} (measurement_unit_id, metric_resource_id)"
+            )
+        )
+
+
+def _ensure_kpi_point_indexes(engine: Engine) -> None:
+    """为既有 KPI 点表补齐最新测量时间专用索引。"""
+    table = TaskKpiPointV6.__tablename__
+    if not inspect(engine).has_table(table):
+        return
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_task_kpi_points_v6_task_net_measured_at "
+                f"ON {table} (task_id, network_element_type, measured_at)"
             )
         )
 
@@ -861,6 +877,12 @@ class TaskKpiPointV6(Base):
     __tablename__ = "task_kpi_points_v6"
     __table_args__ = (
         UniqueConstraint("task_id", "point_fingerprint", name="uq_task_kpi_point_v6_fingerprint"),
+        Index(
+            "ix_task_kpi_points_v6_task_net_measured_at",
+            "task_id",
+            "network_element_type",
+            "measured_at",
+        ),
         Index(
             "ix_task_kpi_points_v6_scope_time",
             "task_id",

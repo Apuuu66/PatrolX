@@ -78,17 +78,25 @@ sqlite3 /tmp/patrolx-test-performance.db \
 
 > 只读保护：以下命令不得直接对 `data/patrolx.db` 建索引、写入或执行迁移。运行前后核对原文件 SHA-256。
 
+先停止 PatrolX 服务并确认没有进程持有数据库：
+
+```bash
+lsof data/patrolx.db data/patrolx.db-wal || true
+```
+
 记录原库与 WAL 哈希：
 
 ```bash
-shasum -a 256 data/patrolx.db data/patrolx.db-wal 2>/dev/null || true
+SOURCE_DB="$PWD/data/patrolx.db"
+shasum -a 256 "$SOURCE_DB" "$SOURCE_DB-wal" 2>/dev/null || true
 ```
 
-创建临时副本：
+使用只读 URI 创建临时副本；禁止直接执行 `sqlite3 data/patrolx.db`：
 
 ```bash
 BACKUP_DIR=$(mktemp -d /tmp/patrolx-kpi-perf.XXXXXX)
-sqlite3 data/patrolx.db ".backup '$BACKUP_DIR/patrolx.db'"
+sqlite3 "file:${SOURCE_DB}?mode=ro" ".backup '$BACKUP_DIR/patrolx.db'"
+sqlite3 "$BACKUP_DIR/patrolx.db" "PRAGMA quick_check;"
 ```
 
 确认副本在迁移前缺少新索引：
@@ -134,7 +142,9 @@ sqlite3 "$BACKUP_DIR/patrolx.db" \
 rm -rf "$BACKUP_DIR"
 ```
 
-运行后再次核对原库哈希，必须与运行前完全一致。
+运行后再次执行同一 `shasum` 命令核对原库与 WAL 哈希，必须与运行前完全一致。
+`patrolx.db-shm` 是 SQLite 运行时锁页；只读连接可能更新它，因此不纳入业务数据哈希，
+但不得手工删除、移动原始 DB 或 WAL。
 
 ## 6. 用户路径验收
 

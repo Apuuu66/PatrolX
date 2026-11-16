@@ -875,11 +875,16 @@ def _kpi_scope_metric_name(
     return row.metric_resource_id
 
 
-def get_kpi_workbench_source_data(task_id: str) -> KpiWorkbenchSourceData | None:
+def get_kpi_workbench_source_data(
+    task_id: str,
+    *,
+    include_latest_measured_at: bool = False,
+) -> KpiWorkbenchSourceData | None:
     """读取工作台所需的冻结范围、共享关注、来源名称与最终判定。
 
     任务不存在返回 ``None``；任务存在但缺少 KPI 快照时以
-    ``snapshot_present=False`` 返回，由服务层统一映射为重建提示。
+    ``snapshot_present=False`` 返回，由服务层统一映射为重建提示。最新测量
+    时间只供任务汇总使用，默认不读取 KPI 点表。
     """
     with session_factory() as session:
         task = session.get(TaskRecord, task_id)
@@ -917,14 +922,12 @@ def get_kpi_workbench_source_data(task_id: str) -> KpiWorkbenchSourceData | None
 
         scope_query = session.query(TaskKpiScopeItem).filter(TaskKpiScopeItem.task_id == task_id)
         result_query = session.query(TaskKpiMetricResultV6).filter(TaskKpiMetricResultV6.task_id == task_id)
-        point_query = session.query(func.max(TaskKpiPointV6.measured_at)).filter(TaskKpiPointV6.task_id == task_id)
         unit_map: dict[str, KpiV6MeasurementUnit] = {}
         resource_map: dict[str, KpiV6MeasurementResource] = {}
         focus_rows: list[KpiTeamFocusItem] = []
         if network_element_type is not None:
             scope_query = scope_query.filter(TaskKpiScopeItem.network_element_type == network_element_type)
             result_query = result_query.filter(TaskKpiMetricResultV6.network_element_type == network_element_type)
-            point_query = point_query.filter(TaskKpiPointV6.network_element_type == network_element_type)
             unit_map = {
                 row.measurement_unit_id: row
                 for row in session.query(KpiV6MeasurementUnit)
@@ -1002,7 +1005,12 @@ def get_kpi_workbench_source_data(task_id: str) -> KpiWorkbenchSourceData | None
         )
         frozen_at = _as_utc(snapshot.frozen_at)
         assert frozen_at is not None
-        latest_measured_at = _as_utc(point_query.scalar())
+        latest_measured_at: datetime | None = None
+        if include_latest_measured_at:
+            point_query = session.query(TaskKpiPointV6.measured_at).filter(TaskKpiPointV6.task_id == task_id)
+            if network_element_type is not None:
+                point_query = point_query.filter(TaskKpiPointV6.network_element_type == network_element_type)
+            latest_measured_at = _as_utc(point_query.order_by(TaskKpiPointV6.measured_at.desc()).limit(1).scalar())
         return KpiWorkbenchSourceData(
             task_id=task_id,
             network_element_type=network_element_type,
