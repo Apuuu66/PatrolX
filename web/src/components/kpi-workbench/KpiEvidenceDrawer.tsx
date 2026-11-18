@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  ApiError,
   api,
   type KpiCurrentHealthStatus,
   type KpiDailyBucketV6,
+  type KpiEvidenceUnavailableReason,
   type KpiMetricEvidenceV6,
   type KpiMetricResultV6,
   type KpiTechnicalAnalysisV6,
@@ -91,6 +93,55 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "证据读取失败，请稍后重试";
 }
 
+interface EvidenceErrorState {
+  message: string;
+  reason?: KpiEvidenceUnavailableReason;
+  retryable: boolean;
+  recoveryHint?: string;
+}
+
+const EVIDENCE_UNAVAILABLE_REASONS = new Set<KpiEvidenceUnavailableReason>([
+  "file_missing",
+  "file_corrupt",
+  "read_failed",
+]);
+
+function normalizeEvidenceError(error: unknown): EvidenceErrorState {
+  const message = errorMessage(error);
+  if (!(error instanceof ApiError) || error.code !== "kpi_evidence_unavailable") {
+    return { message, retryable: true };
+  }
+  if (!error.detail || typeof error.detail !== "object") {
+    return { message, retryable: true };
+  }
+
+  const detail = error.detail as Record<string, unknown>;
+  const reason = detail.reason;
+  if (typeof reason !== "string" || !EVIDENCE_UNAVAILABLE_REASONS.has(reason as KpiEvidenceUnavailableReason)) {
+    return { message, retryable: true };
+  }
+
+  return {
+    message,
+    reason: reason as KpiEvidenceUnavailableReason,
+    retryable: reason === "read_failed" && detail.retryable === true,
+    recoveryHint: typeof detail.recovery_hint === "string" ? detail.recovery_hint : undefined,
+  };
+}
+
+function pointDataUnavailableText(reason: KpiEvidenceUnavailableReason | null): string {
+  switch (reason) {
+    case "file_missing":
+      return "点级明细不可用：KPI 明细文件缺失，跨任务摘要仍可查看。";
+    case "file_corrupt":
+      return "点级明细不可用：KPI 明细文件已损坏，跨任务摘要仍可查看。";
+    case "read_failed":
+      return "点级明细不可用：暂时无法读取 KPI 明细，跨任务摘要仍可查看。";
+    default:
+      return "点级明细不可用，跨任务摘要仍可查看。";
+  }
+}
+
 function BucketValue({ bucket, percentage }: { bucket: KpiDailyBucketV6 | null | undefined; percentage: boolean }) {
   if (!bucket) return <span className="kpi-evidence-muted">无记录</span>;
   return (
@@ -132,7 +183,7 @@ export function KpiEvidenceDrawer({ metric, onClose }: KpiEvidenceDrawerProps) {
   const requestVersion = useRef(0);
   const [evidence, setEvidence] = useState<KpiMetricEvidenceV6 | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<EvidenceErrorState | null>(null);
   const [technicalOpen, setTechnicalOpen] = useState(false);
   const [technical, setTechnical] = useState<KpiTechnicalAnalysisV6 | null>(null);
   const [technicalLoading, setTechnicalLoading] = useState(false);
@@ -155,7 +206,7 @@ export function KpiEvidenceDrawer({ metric, onClose }: KpiEvidenceDrawerProps) {
       .catch((error: unknown) => {
         if (version !== requestVersion.current) return;
         setEvidence(null);
-        setLoadError(errorMessage(error));
+        setLoadError(normalizeEvidenceError(error));
       })
       .finally(() => {
         if (version === requestVersion.current) setLoading(false);
@@ -252,10 +303,13 @@ export function KpiEvidenceDrawer({ metric, onClose }: KpiEvidenceDrawerProps) {
           ) : loadError ? (
             <div className="kpi-evidence-error" role="alert">
               <strong>指标证据加载失败</strong>
-              <p>{loadError}</p>
-              <button type="button" className="kpi-workbench-button" onClick={loadEvidence}>
-                重试加载证据
-              </button>
+              <p>{loadError.message}</p>
+              {loadError.recoveryHint ? <p>{loadError.recoveryHint}</p> : null}
+              {loadError.retryable ? (
+                <button type="button" className="kpi-workbench-button" onClick={loadEvidence}>
+                  重试加载证据
+                </button>
+              ) : null}
             </div>
           ) : evidence ? (
             <>
@@ -470,6 +524,11 @@ export function KpiEvidenceDrawer({ metric, onClose }: KpiEvidenceDrawerProps) {
                       </div>
                     ) : technical ? (
                       <div data-testid="kpi-technical-analysis">
+                        {!technical.point_data_available ? (
+                          <p className="kpi-evidence-empty" role="status">
+                            {pointDataUnavailableText(technical.point_data_unavailable_reason)}
+                          </p>
+                        ) : null}
                         <div className="kpi-evidence-subheading">
                           <h4>跨任务历史</h4>
                           <span>{technical.cross_task_history.length} 条</span>

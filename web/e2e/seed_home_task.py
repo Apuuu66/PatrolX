@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 from app.core.config import settings
 from app.models.db import init_db
@@ -19,6 +18,7 @@ from app.models.schemas import (
     SystemInspection,
     TaskStats,
 )
+from app.services import task_db
 from app.services.store import save_rule_result, save_system, save_task_meta
 
 TASK_ID = "task-home-failed"
@@ -90,24 +90,23 @@ def main() -> None:
     )
     save_rule_result(settings.output, TASK_ID, rule)
     save_system(settings.output, TASK_ID, system)
-    save_task_meta(
-        settings.output,
-        InspectionTask(
-            task_id=TASK_ID,
-            name="首页失败任务样例",
-            mode="local",
-            status="failed",
-            trigger="api",
-            created_at=datetime(2026, 9, 22, 10, 0, tzinfo=UTC),
-            completed_at=datetime(2026, 9, 22, 10, 0, 10, tzinfo=UTC),
-            last_run_at=datetime(2026, 9, 22, 10, 0, tzinfo=UTC),
-            duration_ms=10_000,
-            stats=TaskStats.model_validate(
-                {"total": 1, "pass": 0, "warn": 0, "fail": 0, "error": 1, "skip": 0, "systems": 1}
-            ),
-            system=system,
+    task = InspectionTask(
+        task_id=TASK_ID,
+        name="首页失败任务样例",
+        mode="local",
+        status="failed",
+        trigger="api",
+        created_at=datetime(2026, 9, 22, 10, 0, tzinfo=UTC),
+        completed_at=datetime(2026, 9, 22, 10, 0, 10, tzinfo=UTC),
+        last_run_at=datetime(2026, 9, 22, 10, 0, tzinfo=UTC),
+        duration_ms=10_000,
+        stats=TaskStats.model_validate(
+            {"total": 1, "pass": 0, "warn": 0, "fail": 0, "error": 1, "skip": 0, "systems": 1}
         ),
+        system=system,
     )
+    save_task_meta(settings.output, task)
+    task_db.publish_from_scene(task)
     (task_dir / "execution.log").write_text(
         json.dumps(
             {
@@ -117,7 +116,8 @@ def main() -> None:
                 "rule_code": "log.error_density",
             },
             ensure_ascii=False,
-        ) + "\n",
+        )
+        + "\n",
         encoding="utf-8",
     )
     seed_density_tasks()

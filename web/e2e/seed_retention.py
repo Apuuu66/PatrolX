@@ -4,8 +4,8 @@
 以 51 个不同包名落到各自任务，运行时刻按序号递增，最旧的 1 个（序号 01）会被
 `retention.cleanup` 清理。清理只针对本 seed 自己的记录，不触碰其他 E2E 种子任务的现场。
 
-被清理任务额外带完整 KPI 产物（合成测量 CSV → v6 数据库快照），用于验证现场删除后
-任务详情、规则结果、KPI 关注项与证据趋势仍可查（FR-002、SC-003）。
+被清理任务额外带完整 KPI 产物（合成测量 CSV → Parquet 点 generation + SQLite 快照），
+用于验证现场删除后任务详情、规则结果、KPI 关注项与证据趋势仍可查（FR-002、SC-003）。
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ from app.models.schemas import (
 )
 from app.services import retention, task_db
 from app.services.executor import make_result
+from app.services.kpi_point_daily_aggregate import build_kpi_daily_aggregates
+from app.services.kpi_point_store import PointGeneration, iter_generation_points, load_point_generation
 from app.services.kpi_measurement_units import (
     discover_measurement_bindings,
     import_resource_csv,
@@ -67,14 +69,16 @@ def task_id_for(index: int) -> str:
     return generate_task_id(package_name(index))
 
 
-def _kpi_rule(task_id: str) -> RuleResult:
+def _kpi_rule(task_id: str) -> tuple[RuleResult, PointGeneration]:
     task_dir = settings.output / task_id
     files = [(KPI_FILE_NAME, task_dir / KPI_FILE_NAME)]
     discover_measurement_bindings(task_id, files)
     inspection = inspect_measurement_files(task_id, files)
     units = inspection["measurement_units"]
     overview = inspection["kpi_overview"]
-    return make_result(
+    point_generation = inspection["point_generation"]
+    generation = load_point_generation(task_dir, point_generation["generation_id"])
+    rule = make_result(
         _kpi_inspector(),
         status=RuleStatus.PASS,
         summary=(
@@ -92,8 +96,10 @@ def _kpi_rule(task_id: str) -> RuleResult:
             "files": [KPI_FILE_NAME],
             "unmatched_files": [],
             "skipped_files": [],
+            "point_generation": point_generation,
         },
     )
+    return rule, generation
 
 
 def _kpi_inspector():
@@ -116,7 +122,7 @@ def _simple_rule() -> RuleResult:
     )
 
 
-def _seed_kpi_v6(task_id: str, frozen_at: datetime) -> None:
+def _seed_kpi_v6(task_id: str, frozen_at: datetime, point_generation: PointGeneration) -> None:
     """为被清理任务写入可独立留存查询的 v6 KPI 工作台快照。"""
     from app.models.db import (
         KpiTeamFocusItem,
@@ -124,7 +130,6 @@ def _seed_kpi_v6(task_id: str, frozen_at: datetime) -> None:
         KpiV6MeasurementResource,
         KpiV6MeasurementUnit,
         TaskKpiMetricResultV6,
-        TaskKpiPointV6,
         TaskKpiScopeItem,
         TaskKpiScopeSnapshot,
         TaskRuleScopeItem,
@@ -280,29 +285,29 @@ def _seed_kpi_v6(task_id: str, frozen_at: datetime) -> None:
                 published_at=frozen_at,
             )
         )
-        for measured_at, value, line_number in (
-            (datetime(2026, 9, 16, 10, 15, tzinfo=UTC), 101, 1),
-            (datetime(2026, 9, 17, 10, 15, tzinfo=UTC), 105, 2),
-        ):
-            session.add(
-                TaskKpiPointV6(
-                    task_id=task_id,
-                    network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-                    source_rule_code=KPI_RULE_CODE,
-                    measurement_unit_id=KPI_MEASUREMENT_UNIT_ID,
-                    metric_resource_id=KPI_METRIC_RESOURCE_ID,
-                    object_key="__all__",
-                    period_minutes=15,
-                    measured_at=measured_at,
-                    value=value,
-                    source_file=KPI_FILE_NAME,
-                    line_number=line_number,
-                    point_fingerprint=hashlib.sha256(
-                        f"{task_id}:{KPI_MEASUREMENT_UNIT_ID}:{KPI_METRIC_RESOURCE_ID}:{measured_at.isoformat()}".encode()
-                    ).hexdigest(),
-                )
-            )
+
+        from tests.fixtures.kpi_v6_seed import _activate_generation
+
+        _activate_generation(session, settings.output / task_id, point_generation, frozen_at=frozen_at)
         session.commit()
+
+    aggregates = build_kpi_daily_aggregates(
+        iter_generation_points(settings.output / task_id, point_generation.generation_id),
+        task_id=task_id,
+        network_element_type=KPI_NETWORK_ELEMENT_TYPE,
+        source_rule_code=KPI_RULE_CODE,
+        scope_items=[
+            task_db.KpiScopeItemData(
+                measurement_unit_id=KPI_MEASUREMENT_UNIT_ID,
+                metric_resource_id=KPI_METRIC_RESOURCE_ID,
+                metric_kind="base",
+                config_snapshot=config_snapshot,
+                scope_status="ready",
+            )
+        ],
+        created_at=frozen_at,
+    )
+    task_db.replace_kpi_daily_aggregates_v6(task_id, aggregates, source_rule_codes={KPI_RULE_CODE})
 
 
 def _seed_task(index: int, package_bytes: bytes, checksum: str) -> str:
@@ -315,9 +320,10 @@ def _seed_task(index: int, package_bytes: bytes, checksum: str) -> str:
     upload_dir.mkdir(parents=True, exist_ok=True)
     (upload_dir / package).write_bytes(package_bytes)
 
+    point_generation = None
     if index == CLEANED_INDEX:
         (task_dir / KPI_FILE_NAME).write_text(KPI_CSV, encoding="utf-8")
-        rule = _kpi_rule(task_id)
+        rule, point_generation = _kpi_rule(task_id)
     else:
         rule = _simple_rule()
 
@@ -356,7 +362,8 @@ def _seed_task(index: int, package_bytes: bytes, checksum: str) -> str:
     save_task_meta(settings.output, task)
     task_db.publish_from_scene(task)
     if index == CLEANED_INDEX:
-        _seed_kpi_v6(task_id, created_at)
+        assert point_generation is not None
+        _seed_kpi_v6(task_id, created_at, point_generation)
     return task_id
 
 

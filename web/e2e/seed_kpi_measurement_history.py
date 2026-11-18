@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
 
+from app.core.config import settings
 from app.inspectors.kpi.measurement import inspector
 from app.models.db import init_db
-from app.models.schemas import RuleStatus, Summary, SystemInspection, TaskStats
+from app.models.schemas import InspectionTask, RuleStatus, Summary, SystemInspection, TaskStats
+from app.services import task_db
 from app.services.executor import make_result
 from app.services.kpi_measurement_units import (
     discover_measurement_bindings,
@@ -16,7 +17,6 @@ from app.services.kpi_measurement_units import (
     io,
 )
 from app.services.store import save_rule_result, save_system, save_task_meta
-from app.core.config import settings
 
 CURRENT_TASK_ID = "task-kpi-history-current"
 HISTORY_TASK_ID = "task-kpi-history-past"
@@ -50,7 +50,10 @@ def _rule_result(task_id: str, file_names: list[str]):
     inspection = inspect_measurement_files(task_id, files)
     units = inspection["measurement_units"]
     overview = inspection["kpi_overview"]
-    summary = f"KPI 测量单元检查通过：{len(units)} 个测量单元；阈值失败 {overview['business_fail_count']}，阈值预警 {overview['business_warn_count']}"
+    summary = (
+        f"KPI 测量单元检查通过：{len(units)} 个测量单元；"
+        f"阈值失败 {overview['business_fail_count']}，阈值预警 {overview['business_warn_count']}"
+    )
     return make_result(
         inspector,
         status=RuleStatus.PASS,
@@ -98,24 +101,23 @@ def _seed_task(
         version=version,
         customer={"device_id": "demo-device-001"},
     )
-    from app.models.schemas import InspectionTask
-
     save_rule_result(settings.output, task_id, rule)
     save_system(settings.output, task_id, system)
-    save_task_meta(
-        settings.output,
-        InspectionTask(
-            task_id=task_id,
-            name=task_id,
-            mode="local",
-            status="completed",
-            trigger="api",
-            created_at=created_at,
-            completed_at=completed_at,
-            stats=TaskStats.model_validate({"total": 1, "pass": 1, "warn": 0, "fail": 0, "error": 0, "skip": 0, "systems": 1}),
-            system=system,
+    task = InspectionTask(
+        task_id=task_id,
+        name=task_id,
+        mode="local",
+        status="completed",
+        trigger="api",
+        created_at=created_at,
+        completed_at=completed_at,
+        stats=TaskStats.model_validate(
+            {"total": 1, "pass": 1, "warn": 0, "fail": 0, "error": 0, "skip": 0, "systems": 1}
         ),
+        system=system,
     )
+    save_task_meta(settings.output, task)
+    task_db.publish_from_scene(task)
 
 
 def main() -> None:

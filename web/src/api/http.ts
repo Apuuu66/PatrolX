@@ -74,6 +74,7 @@ export type KpiTeamFocusQueryV6 = NonNullable<
 >;
 export type KpiMetricEvidenceV6 = components["schemas"]["KpiMetricEvidenceV6"];
 export type KpiTechnicalAnalysisV6 = components["schemas"]["KpiTechnicalAnalysisV6"];
+export type KpiEvidenceUnavailableReason = components["schemas"]["KpiEvidenceUnavailableReason"];
 export type KpiDailyBucketV6 = components["schemas"]["KpiDailyBucketV6"];
 export type KpiResultView = components["schemas"]["KpiResultView"];
 export type KpiNeedsAttentionGroup = components["schemas"]["NeedsAttentionGroup"];

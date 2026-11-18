@@ -79,6 +79,12 @@ async function loginAdmin(page: Page) {
   await expect(page.getByText("e2e-admin")).toBeVisible();
 }
 
+async function authorizationHeaders(page: Page): Promise<{ Authorization: string }> {
+  const token = await page.evaluate(() => localStorage.getItem("patrolx_token"));
+  expect(token).toBeTruthy();
+  return { Authorization: `Bearer ${token}` };
+}
+
 test("51 个任务现场只保留最近 50 个，最旧任务的磁盘现场被清理", async () => {
   expect(report.cleaned_task_id).toBe(CLEANED_TASK_ID);
   expect(report.newest_task_id).toBe(NEWEST_TASK_ID);
@@ -96,8 +102,9 @@ test("51 个任务现场只保留最近 50 个，最旧任务的磁盘现场被�
   expect(existsSync(path.join(E2E_DIR, "uploads", NEWEST_TASK_ID, NEWEST_PACKAGE))).toBe(true);
 });
 
-test("清理后任务详情、规则结果与 KPI 证据仍可查", async ({ page }) => {
+test("清理后任务详情与 KPI 核心结果仍可查，点级证据明确降级", async ({ page }) => {
   await loginAdmin(page);
+  const headers = await authorizationHeaders(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/tasks/${CLEANED_TASK_ID}`);
   await expect(page.getByTestId("conclusion-hero").getByRole("heading", { name: "留存场景 01" })).toBeVisible();
@@ -131,12 +138,25 @@ test("清理后任务详情、规则结果与 KPI 证据仍可查", async ({ pag
   );
   await page.getByRole("button", { name: "查看呼叫请求次数证据" }).click();
   const detailResponse = await detailResponsePromise;
-  expect(detailResponse.status()).toBe(200);
+  expect(detailResponse.status()).toBe(424);
+  const detailPayload = await detailResponse.json();
+  expect(detailPayload.code).toBe("kpi_evidence_unavailable");
+  expect(detailPayload.detail.reason).toBe("file_missing");
+
   const evidence = page.getByRole("region", { name: "呼叫请求次数证据" });
   await expect(evidence).toBeVisible();
-  await expect(evidence).toContainText("7 日趋势");
-  await expect(evidence.getByRole("row", { name: /2026-09-16/ })).toContainText("101");
-  await expect(evidence.getByRole("row", { name: /2026-09-17/ })).toContainText("105");
+  await expect(evidence.getByRole("alert")).toContainText("指标证据加载失败");
+  await expect(evidence.getByRole("alert")).toContainText("重新上传数据包或重建该任务");
+  await expect(evidence.getByRole("button", { name: "重试加载证据" })).toHaveCount(0);
+
+  const technicalResponse = await page.request.get(
+    `/api/v6/kpi/tasks/${CLEANED_TASK_ID}/metrics/MU_CALL/ME_CALL/technical-analysis`,
+    { headers },
+  );
+  expect(technicalResponse.status()).toBe(200);
+  const technical = await technicalResponse.json();
+  expect(technical.point_data_available).toBe(false);
+  expect(technical.point_data_unavailable_reason).toBe("file_missing");
 });
 
 test("报告与执行日志在磁盘现场缺失时给出明确提示，不静默空白", async ({ page }) => {

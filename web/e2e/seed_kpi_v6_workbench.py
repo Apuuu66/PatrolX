@@ -36,9 +36,9 @@ def _write_task_scene(state: KpiV6SeedState, task_seed: KpiV6TaskSeed) -> None:
     """重建任务文件现场；数据库行由 v6 种子负责，不在此处覆盖。"""
     task_dir = settings.output / task_seed.task_id
     upload_dir = settings.uploads / task_seed.task_id
-    shutil.rmtree(task_dir, ignore_errors=True)
-    shutil.rmtree(upload_dir, ignore_errors=True)
+    # 点文件 generation 已由 seed_kpi_v6_database 写入 task_dir，重建任务元数据现场时必须保留。
     task_dir.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(upload_dir, ignore_errors=True)
     upload_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(task_seed.package_path, upload_dir / task_seed.package_path.name)
 
@@ -339,6 +339,7 @@ def main() -> None:
     state = seed_kpi_v6_database(
         settings.resolved(settings.sqlite_path),
         seed_root=Path(__file__).resolve().parent / ".tmp" / "kpi-v6-workbench-fixtures",
+        task_output_root=settings.output,
     )
     _write_task_scene(state, state.umf)
     _write_task_scene(state, state.csp)

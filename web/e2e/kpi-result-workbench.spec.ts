@@ -193,7 +193,14 @@ test("证据失败只影响当前抽屉并在原地重试", async ({ page }) => 
       body: JSON.stringify({
         code: "kpi_evidence_unavailable",
         message: "证据文件暂时不可读",
-        detail: { retryable: true, reason: "source_unreadable" },
+        detail: {
+          reason: "read_failed",
+          retryable: true,
+          recovery_hint: "暂时无法读取 KPI 明细，请稍后重试",
+          task_id: UMF_TASK_ID,
+          measurement_unit_id: "MU_MEDIA_DATA_CHANNEL_CALL",
+          metric_resource_id: UMF_EVIDENCE_FAILURE_METRIC,
+        },
       }),
     });
   });

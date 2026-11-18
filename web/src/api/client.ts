@@ -3671,6 +3671,33 @@ export interface components {
             comparison_value: components["schemas"]["NumberOrNull"];
             change_value?: components["schemas"]["NumberOrNull"];
         };
+        /**
+         * @description KPI 明细证据不可用的稳定机读原因。
+         * @enum {string}
+         */
+        KpiEvidenceUnavailableReason: "file_missing" | "file_corrupt" | "read_failed";
+        /** KpiEvidenceUnavailableDetail */
+        KpiEvidenceUnavailableDetail: {
+            reason: components["schemas"]["KpiEvidenceUnavailableReason"];
+            /** @description 仅 read_failed 可重试。 */
+            retryable: boolean;
+            /** @description 用户可执行的恢复建议。 */
+            recovery_hint: string;
+            task_id: string;
+            measurement_unit_id: string;
+            metric_resource_id: string;
+        };
+        /** KpiEvidenceUnavailableError */
+        KpiEvidenceUnavailableError: {
+            /**
+             * @description 固定错误码。
+             * @constant
+             */
+            code: "kpi_evidence_unavailable";
+            message: string;
+            detail: components["schemas"]["KpiEvidenceUnavailableDetail"];
+        };
+        /** KpiTechnicalAnalysisV6 */
         KpiTechnicalAnalysisV6: {
             task_id: string;
             measurement_unit_id: string;
@@ -3679,6 +3706,10 @@ export interface components {
             generated_at: string;
             cross_task_history: components["schemas"]["KpiHistoryPointV6"][];
             version_comparisons: components["schemas"]["KpiVersionComparisonV6"][];
+            /** @description active KPI generation 是否存在；active 空 generation 也为 true。 */
+            point_data_available: boolean;
+            /** @description 点数据不可用原因；可用时必须为 null。 */
+            point_data_unavailable_reason: components["schemas"]["KpiEvidenceUnavailableReason"] | null;
         };
         /**
          * @description 运行时网元类型字典值，经 trim().upper() 规范化；当前为 UMF、CSP， 不得使用 public、*、COMMON 或空字符串。最终允许集合由服务端字典校验。
@@ -3883,7 +3914,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["Error"];
+                "application/json": components["schemas"]["KpiEvidenceUnavailableError"];
             };
         };
         /** @description 请求结构不合法 */

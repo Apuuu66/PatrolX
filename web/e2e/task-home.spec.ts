@@ -170,20 +170,18 @@ test("列表展示最后运行时间与任务时长，未运行任务显示占�
   await page.goto("/");
   await showAllTasks(page);
 
-  // 已运行任务：最后运行时间为相对时间，任务时长取最近一次运行耗时（FR-008、FR-009、SC-004）
+  // 已运行任务：最后运行时间直接展示具体时间，任务时长取最近一次运行耗时（FR-008、FR-009、SC-004）
   const failedRow = rowOf(page, FAILED_TASK_ID);
   const lastRunCell = failedRow.locator('[data-testid="task-last-run"]');
   await expect(lastRunCell).toHaveClass(/tabular-nums/);
   await expect(lastRunCell).not.toHaveText("-");
-  await expect(failedRow.locator('[data-testid="task-duration"]')).toHaveText("10 秒");
+  await expect(failedRow.locator('[data-testid="task-duration"]')).toHaveText("耗时 10 秒");
 
-  // 列内不堆叠完整时间戳，完整时间通过 Tooltip 提供（FR-007）
-  await expect(failedRow.locator('[data-testid="task-created-at"]')).not.toHaveText("-");
-  await expect(failedRow).not.toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
-  await lastRunCell.hover();
-  await expect(
-    page.locator(".ant-tooltip-inner").filter({ hasText: /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/ }).first(),
-  ).toBeVisible();
+  // 列内直接展示完整时间（FR-007）
+  await expect(lastRunCell).toHaveText(/最后运行 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  await expect(failedRow.locator('[data-testid="task-created-at"]')).toHaveText(
+    /创建 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/,
+  );
 
   // 详情页同步展示两字段（FR-009）
   await page.goto(`/tasks/${FAILED_TASK_ID}`);
@@ -251,11 +249,12 @@ test("1440 视口一屏看全 6 列且表格内部无横向滚动", async ({ pag
 
   // 时间三段（耗时 → 最后运行 → 创建）同处一个单元格（FR-006~FR-010、SC-003）
   const timeCell = rowOf(page, FAILED_TASK_ID).locator('[data-testid="task-time"]');
-  await expect(timeCell.locator('[data-testid="task-duration"]')).toHaveText("10 秒");
+  await expect(timeCell.locator('[data-testid="task-duration"]')).toHaveText("耗时 10 秒");
   await expect(timeCell.locator('[data-testid="task-last-run"]')).not.toHaveText("-");
   await expect(timeCell.locator('[data-testid="task-created-at"]')).not.toHaveText("-");
-  // 单元格内只留相对时间，完整时间走 Tooltip（FR-010、契约 §2）
-  await expect(table).not.toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  // 最后运行与创建时间直接展示完整时间（FR-010、契约 §2）
+  await expect(timeCell).toContainText(/最后运行 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  await expect(timeCell).toContainText(/创建 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
 
   await page.screenshot({ path: "e2e/.tmp/036-task-list-1440.png", fullPage: true });
   // 1440×900：表格内部与页面级都不出现横向滚动（FR-002、FR-004、SC-001、SC-002）

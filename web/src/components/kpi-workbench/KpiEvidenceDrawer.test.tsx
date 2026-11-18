@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ApiError,
   api,
   type KpiMetricEvidenceV6,
   type KpiMetricResultV6,
@@ -12,6 +13,18 @@ import {
 import { KpiEvidenceDrawer } from "./KpiEvidenceDrawer";
 
 vi.mock("../../api/http", () => ({
+  ApiError: class ApiError extends Error {
+    code: string;
+    status: number;
+    detail?: unknown;
+
+    constructor(code: string, message: string, status: number, detail?: unknown) {
+      super(message);
+      this.code = code;
+      this.status = status;
+      this.detail = detail;
+    }
+  },
   api: {
     getKpiMetricEvidenceV6: vi.fn(),
     getKpiMetricTechnicalAnalysisV6: vi.fn(),
@@ -198,7 +211,25 @@ function makeTechnicalAnalysis(): KpiTechnicalAnalysisV6 {
       },
     ],
     version_comparisons: [],
+    point_data_available: true,
+    point_data_unavailable_reason: null,
   };
+}
+
+function makeEvidenceUnavailableError(
+  message: string,
+  reason: "file_missing" | "file_corrupt" | "read_failed",
+  retryable: boolean,
+  recoveryHint: string,
+): ApiError {
+  return new ApiError("kpi_evidence_unavailable", message, 424, {
+    reason,
+    retryable,
+    recovery_hint: recoveryHint,
+    task_id: "task-umf",
+    measurement_unit_id: "MU_MEDIA",
+    metric_resource_id: "ME_MEDIA_CREATION_SUCCESS_RATE",
+  });
 }
 
 function DrawerHarness() {
@@ -317,6 +348,60 @@ describe("KpiEvidenceDrawer", () => {
     await userEvent.click(screen.getByRole("button", { name: "重试加载证据" }));
     expect(await screen.findByText("Media Resource Creation Success Rate(%)")).toBeDefined();
     expect(api.getKpiMetricEvidenceV6).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["file_missing", "请重新上传数据包或重建该任务"],
+    ["file_corrupt", "KPI 明细文件已损坏，请重建该任务"],
+  ] as const)("证据原因 %s 不可重试时不展示重试按钮", async (reason, recoveryHint) => {
+    vi.mocked(api.getKpiMetricEvidenceV6).mockRejectedValue(
+      makeEvidenceUnavailableError("指标证据当前不可用", reason, false, recoveryHint),
+    );
+    render(<DrawerHarness />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开指标证据" }));
+
+    expect(await screen.findByText("指标证据当前不可用")).toBeDefined();
+    expect(screen.getByText(recoveryHint)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "重试加载证据" })).toBeNull();
+  });
+
+  it("证据读取暂时失败时保留重试按钮", async () => {
+    vi.mocked(api.getKpiMetricEvidenceV6)
+      .mockRejectedValueOnce(
+        makeEvidenceUnavailableError(
+          "暂时无法读取 KPI 明细",
+          "read_failed",
+          true,
+          "请稍后重试",
+        ),
+      )
+      .mockResolvedValue(makeBaseEvidence());
+    render(<DrawerHarness />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开指标证据" }));
+
+    expect(await screen.findByText("请稍后重试")).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "重试加载证据" }));
+    expect(await screen.findByText("Media Resource Creation Success Rate(%)")).toBeDefined();
+    expect(api.getKpiMetricEvidenceV6).toHaveBeenCalledTimes(2);
+  });
+
+  it("技术分析点明细不可用时仍展示历史并说明降级", async () => {
+    vi.mocked(api.getKpiMetricEvidenceV6).mockResolvedValue(makeBaseEvidence());
+    vi.mocked(api.getKpiMetricTechnicalAnalysisV6).mockResolvedValue({
+      ...makeTechnicalAnalysis(),
+      point_data_available: false,
+      point_data_unavailable_reason: "file_corrupt",
+    });
+    render(<DrawerHarness />);
+
+    await userEvent.click(screen.getByRole("button", { name: "打开指标证据" }));
+    await userEvent.click(await screen.findByRole("button", { name: "展开技术分析" }));
+
+    const technical = await screen.findByTestId("kpi-technical-analysis");
+    expect(within(technical).getByText("点级明细不可用：KPI 明细文件已损坏，跨任务摘要仍可查看。")).toBeDefined();
+    expect(within(technical).getByText("task-umf-yesterday")).toBeDefined();
   });
 
   it("关闭按钮与 Escape 关闭后都恢复触发按钮焦点", async () => {
