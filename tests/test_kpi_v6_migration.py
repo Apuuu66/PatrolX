@@ -1,5 +1,6 @@
 """041 KPI v6 表结构、幂等迁移与历史恢复审计。"""
 
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -8,8 +9,8 @@ from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
 import app.models.db as db_module
+import app.services.kpi_point_migration as point_migration_module
 import app.services.kpi_v6_migration as migration_module
-import app.services.task_db as task_db_module
 from app.core.config import settings
 from app.models.db import (
     KpiLegacyRecoveryAudit,
@@ -53,7 +54,6 @@ V6_TABLES = {
     "task_kpi_scope_snapshots",
     "task_kpi_scope_items",
     "task_kpi_metric_results_v6",
-    "task_kpi_points_v6",
     "kpi_legacy_recovery_audits",
     "kpi_pending_attributions",
     "kpi_maintenance_operations",
@@ -187,6 +187,7 @@ def test_v6_tables_are_created_idempotently_and_type_scoped_keys_are_unique(isol
     engine = session_factory().get_bind()
     table_names = set(inspect(engine).get_table_names())
     assert V6_TABLES <= table_names
+    assert {"task_kpi_points", "task_kpi_points_v6"}.isdisjoint(table_names)
     with session_factory() as session:
         revisions = {row.network_element_type: row.revision for row in session.query(KpiTeamFocusRevision).all()}
         assert revisions == {"UMF": 0, "CSP": 0}
@@ -410,7 +411,7 @@ def test_repeated_migration_preserves_manually_changed_unit_enabled_state(isolat
         assert unit.revision == 7
 
 
-def test_init_db_orders_v6_migration_after_columns_and_before_backfill(
+def test_init_db_orders_point_migration_after_columns_and_before_v6_migration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "sqlite_path", tmp_path / "startup-order.db")
@@ -423,14 +424,49 @@ def test_init_db_orders_v6_migration_after_columns_and_before_backfill(
     monkeypatch.setattr(db_module, "_ensure_kpi_measurement_constraints", lambda engine: None)
     monkeypatch.setattr(db_module, "_ensure_inventory_device_columns", lambda engine: None)
     monkeypatch.setattr(db_module, "_ensure_inventory_observation_columns", lambda engine: None)
+    monkeypatch.setattr(
+        point_migration_module,
+        "ensure_kpi_point_file_store_migration",
+        lambda engine, path, *, lightweight_only=False: calls.append("point_migration"),
+    )
     monkeypatch.setattr(migration_module, "migrate_kpi_v6", lambda: calls.append("v6_migration"))
-    monkeypatch.setattr(task_db_module, "ensure_backfilled", lambda: calls.append("backfill"))
 
     db_module.init_db()
 
-    assert calls.index("create_all") < calls.index("task_columns") < calls.index("v6_migration")
-    assert calls.index("v6_migration") < calls.index("backfill")
+    assert (
+        calls.index("create_all")
+        < calls.index("task_columns")
+        < calls.index("point_migration")
+        < calls.index("v6_migration")
+    )
     assert db_module.TaskRecord.__table__.c.rule_network_element_type.nullable is True
+
+
+def test_init_db_adds_latest_measured_at_to_existing_scope_snapshot_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "legacy-scope-snapshot.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE task_kpi_scope_snapshots (
+                task_id VARCHAR(64) PRIMARY KEY,
+                network_element_type VARCHAR(32),
+                team_focus_revision INTEGER NOT NULL,
+                config_fingerprint VARCHAR(64) NOT NULL,
+                data_date DATE,
+                frozen_at DATETIME NOT NULL,
+                snapshot_payload JSON NOT NULL
+            )
+            """
+        )
+    monkeypatch.setattr(settings, "sqlite_path", path)
+
+    db_module.init_db()
+
+    with sqlite3.connect(path) as connection:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(task_kpi_scope_snapshots)")}
+    assert "latest_measured_at" in columns
 
 
 def test_migration_isolates_one_failed_resource_and_continues(

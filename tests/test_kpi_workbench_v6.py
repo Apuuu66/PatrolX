@@ -10,8 +10,9 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.models.db import (
     KpiTeamFocusItem,
+    TaskKpiMetricDailyAggregateV6,
     TaskKpiMetricResultV6,
-    TaskKpiPointV6,
+    TaskKpiPointGeneration,
     TaskKpiScopeItem,
     TaskKpiScopeSnapshot,
     TaskRecord,
@@ -67,7 +68,6 @@ def _seed_historical_task(
     value: float | None,
 ) -> None:
     """写入一条同设备技术分析候选任务，供真实服务查询而非 mock。"""
-    measured_at = datetime.combine(data_date, datetime.min.time(), tzinfo=UTC).replace(hour=8)
     frozen_at = completed_at
     with session_factory() as session:
         session.add(
@@ -144,8 +144,27 @@ def _seed_historical_task(
                 published_at=frozen_at,
             )
         )
+        generation_id = f"gen-{task_id.lower()}-history"
         session.add(
-            TaskKpiPointV6(
+            TaskKpiPointGeneration(
+                generation_id=generation_id,
+                task_id=task_id,
+                network_element_type=network_element_type,
+                source_rule_code="kpi.measurement_units",
+                owner_key=f"{task_id}:kpi.measurement_units",
+                rule_version="1.0.0",
+                generation_seq=1,
+                status="active",
+                manifest_path=f"kpi/points/{generation_id}/manifest.json",
+                manifest_digest="b" * 64,
+                schema_version=1,
+                point_count=0 if value is None else 1,
+                created_at=frozen_at,
+                activated_at=frozen_at,
+            )
+        )
+        session.add(
+            TaskKpiMetricDailyAggregateV6(
                 task_id=task_id,
                 network_element_type=network_element_type,
                 source_rule_code="kpi.measurement_units",
@@ -153,13 +172,15 @@ def _seed_historical_task(
                 metric_resource_id=metric_resource_id,
                 object_key="__all__",
                 period_minutes=1440,
-                measured_at=measured_at,
-                value=value,
-                source_file=f"{task_id}.zip",
-                line_number=1,
-                point_fingerprint=hashlib.sha256(
-                    f"{task_id}:{measurement_unit_id}:{metric_resource_id}".encode()
-                ).hexdigest(),
+                data_date=data_date,
+                raw_row_count=0 if value is None else 1,
+                point_count=0 if value is None else 1,
+                valid_count=0 if value is None else 1,
+                value_latest=value,
+                source_files=[f"{task_id}.zip"],
+                primary_source_file=f"{task_id}.zip",
+                created_at=frozen_at,
+                updated_at=frozen_at,
             )
         )
         session.commit()
@@ -206,7 +227,22 @@ def _seed_derived_evidence(
         ),
     }
 
+    frozen_at = datetime(2026, 11, 5, 8, tzinfo=UTC)
     with session_factory() as session:
+        existing_generations = (
+            session.query(TaskKpiPointGeneration)
+            .filter(
+                TaskKpiPointGeneration.task_id == task_id,
+                TaskKpiPointGeneration.network_element_type == network_element_type,
+                TaskKpiPointGeneration.source_rule_code == "kpi.measurement_units",
+                TaskKpiPointGeneration.status == "active",
+            )
+            .all()
+        )
+        for generation in existing_generations:
+            generation.status = "superseded"
+            generation.superseded_at = frozen_at
+        next_generation_seq = max((row.generation_seq for row in existing_generations), default=1) + 1
         session.add(
             TaskKpiScopeItem(
                 task_id=task_id,
@@ -234,6 +270,27 @@ def _seed_derived_evidence(
                     "config_fingerprint": "a" * 64,
                 },
                 scope_status="ready",
+            )
+        )
+        session.add(
+            TaskKpiPointGeneration(
+                generation_id=f"gen-{task_id.lower()}-derived",
+                task_id=task_id,
+                network_element_type=network_element_type,
+                source_rule_code="kpi.measurement_units",
+                owner_key=f"{task_id}:kpi.measurement_units",
+                rule_version="1.0.0",
+                generation_seq=next_generation_seq,
+                status="active",
+                manifest_path=f"kpi/points/gen-{task_id.lower()}-derived/manifest.json",
+                manifest_digest="b" * 64,
+                schema_version=1,
+                file_count=0,
+                point_count=0,
+                byte_count=0,
+                created_at=frozen_at,
+                validated_at=frozen_at,
+                activated_at=frozen_at,
             )
         )
         session.add(
@@ -269,16 +326,15 @@ def _seed_derived_evidence(
         )
         for days_ago in range(6, -1, -1):
             numerator, denominator = daily_counts[days_ago]
-            measured_at = datetime(2026, 11, 5, 8, tzinfo=UTC) - timedelta(days=days_ago)
+            data_date = frozen_at.date() - timedelta(days=days_ago)
             value = round(numerator / denominator * 100, 2) if denominator else None
-            scope_points = [
+            for metric_resource_id, point_value, source_file in (
                 (metric_id, value, "DerivedQuality.csv"),
                 (numerator_id, float(numerator), "Counts.csv"),
                 (denominator_id, float(denominator), "Counts.csv"),
-            ]
-            for metric_resource_id, point_value, source_file in scope_points:
+            ):
                 session.add(
-                    TaskKpiPointV6(
+                    TaskKpiMetricDailyAggregateV6(
                         task_id=task_id,
                         network_element_type=network_element_type,
                         source_rule_code="kpi.measurement_units",
@@ -286,13 +342,20 @@ def _seed_derived_evidence(
                         metric_resource_id=metric_resource_id,
                         object_key="__all__",
                         period_minutes=60,
-                        measured_at=measured_at,
-                        value=point_value,
-                        source_file=source_file,
-                        line_number=1,
-                        point_fingerprint=hashlib.sha256(
-                            f"{task_id}:{metric_resource_id}:__all__:{days_ago}".encode()
-                        ).hexdigest(),
+                        data_date=data_date,
+                        raw_row_count=1,
+                        point_count=1,
+                        valid_count=0 if point_value is None else 1,
+                        numerator_sum=numerator if metric_resource_id == numerator_id else None,
+                        denominator_sum=denominator if metric_resource_id == denominator_id else None,
+                        numerator_count=1 if metric_resource_id == numerator_id else 0,
+                        denominator_count=1 if metric_resource_id == denominator_id else 0,
+                        paired_count=1 if metric_resource_id == metric_id else 0,
+                        value_latest=point_value,
+                        source_files=[source_file],
+                        primary_source_file=source_file,
+                        created_at=frozen_at,
+                        updated_at=frozen_at,
                     )
                 )
         for object_key, (today_num, today_den, yesterday_num, yesterday_den) in group_counts.items():
@@ -300,7 +363,6 @@ def _seed_derived_evidence(
                 (1, yesterday_num, yesterday_den),
                 (0, today_num, today_den),
             ):
-                measured_at = datetime(2026, 11, 5, 8, tzinfo=UTC) - timedelta(days=days_ago)
                 value = round(numerator / denominator * 100, 2) if denominator else None
                 for metric_resource_id, point_value, source_file in (
                     (metric_id, value, "DerivedQuality.csv"),
@@ -308,7 +370,7 @@ def _seed_derived_evidence(
                     (denominator_id, float(denominator), "Counts.csv"),
                 ):
                     session.add(
-                        TaskKpiPointV6(
+                        TaskKpiMetricDailyAggregateV6(
                             task_id=task_id,
                             network_element_type=network_element_type,
                             source_rule_code="kpi.measurement_units",
@@ -316,13 +378,20 @@ def _seed_derived_evidence(
                             metric_resource_id=metric_resource_id,
                             object_key=object_key,
                             period_minutes=60,
-                            measured_at=measured_at,
-                            value=point_value,
-                            source_file=source_file,
-                            line_number=1,
-                            point_fingerprint=hashlib.sha256(
-                                f"{task_id}:{metric_resource_id}:{object_key}:{days_ago}".encode()
-                            ).hexdigest(),
+                            data_date=frozen_at.date() - timedelta(days=days_ago),
+                            raw_row_count=1,
+                            point_count=1,
+                            valid_count=0 if point_value is None else 1,
+                            numerator_sum=numerator if metric_resource_id == numerator_id else None,
+                            denominator_sum=denominator if metric_resource_id == denominator_id else None,
+                            numerator_count=1 if metric_resource_id == numerator_id else 0,
+                            denominator_count=1 if metric_resource_id == denominator_id else 0,
+                            paired_count=1 if metric_resource_id == metric_id else 0,
+                            value_latest=point_value,
+                            source_files=[source_file],
+                            primary_source_file=source_file,
+                            created_at=frozen_at,
+                            updated_at=frozen_at,
                         )
                     )
         session.commit()
@@ -731,18 +800,18 @@ def test_derived_evidence_keeps_zero_denominator_and_missing_reason(kpi_v6_seed)
             "current_status": "unable_to_judge",
             "reason_codes": ["zero_denominator"],
         }
-        session.query(TaskKpiPointV6).filter(
-            TaskKpiPointV6.task_id == kpi_v6_seed.umf.task_id,
-            TaskKpiPointV6.metric_resource_id == metric_id,
-            TaskKpiPointV6.object_key == "__all__",
-            TaskKpiPointV6.measured_at >= datetime(2026, 11, 5, tzinfo=UTC),
-        ).update({TaskKpiPointV6.value: None})
-        session.query(TaskKpiPointV6).filter(
-            TaskKpiPointV6.task_id == kpi_v6_seed.umf.task_id,
-            TaskKpiPointV6.metric_resource_id == "ME_TEST_MEDIA_CREATION_REQUESTS",
-            TaskKpiPointV6.object_key == "__all__",
-            TaskKpiPointV6.measured_at >= datetime(2026, 11, 5, tzinfo=UTC),
-        ).update({TaskKpiPointV6.value: 0.0})
+        session.query(TaskKpiMetricDailyAggregateV6).filter(
+            TaskKpiMetricDailyAggregateV6.task_id == kpi_v6_seed.umf.task_id,
+            TaskKpiMetricDailyAggregateV6.metric_resource_id == metric_id,
+            TaskKpiMetricDailyAggregateV6.object_key == "__all__",
+            TaskKpiMetricDailyAggregateV6.data_date == date(2026, 11, 5),
+        ).update({TaskKpiMetricDailyAggregateV6.value_latest: None})
+        session.query(TaskKpiMetricDailyAggregateV6).filter(
+            TaskKpiMetricDailyAggregateV6.task_id == kpi_v6_seed.umf.task_id,
+            TaskKpiMetricDailyAggregateV6.metric_resource_id == "ME_TEST_MEDIA_CREATION_REQUESTS",
+            TaskKpiMetricDailyAggregateV6.object_key == "__all__",
+            TaskKpiMetricDailyAggregateV6.data_date == date(2026, 11, 5),
+        ).update({TaskKpiMetricDailyAggregateV6.value_latest: 0.0})
         session.commit()
 
     response = _evidence(
@@ -791,7 +860,10 @@ def test_evidence_uses_stable_task_metric_and_unavailable_errors(kpi_v6_seed) ->
     assert unavailable.status_code == 424
     assert unavailable.json()["code"] == "kpi_evidence_unavailable"
     assert unavailable.json()["detail"] == {
-        "retryable": True,
+        "reason": "file_missing",
+        "retryable": False,
+        "recovery_hint": "请重新上传数据包或重建该任务以生成 KPI 明细",
+        "task_id": kpi_v6_seed.umf.task_id,
         "measurement_unit_id": kpi_v6_seed.umf.measurement_unit_id,
         "metric_resource_id": kpi_v6_seed.evidence_failure_metric_resource_id,
     }
@@ -811,6 +883,41 @@ def test_technical_analysis_without_historical_same_device_tasks_returns_empty_l
     assert payload["metric_resource_id"] == "ME_MEDIA_CREATION_SUCCESS_RATE"
     assert payload["cross_task_history"] == []
     assert payload["version_comparisons"] == []
+    assert payload["point_data_available"] is True
+    assert payload["point_data_unavailable_reason"] is None
+
+
+def test_technical_analysis_degrades_when_active_generation_files_were_purged(kpi_v6_seed) -> None:
+    generation_id = kpi_v6_seed.point_generation_ids[f"{kpi_v6_seed.umf.task_id}:main"]
+    with session_factory() as session:
+        generation = session.get(TaskKpiPointGeneration, generation_id)
+        assert generation is not None
+        generation.files_purged_at = kpi_v6_seed.frozen_at
+        session.commit()
+
+    response = _technical_analysis(
+        kpi_v6_seed.umf.task_id,
+        kpi_v6_seed.umf.measurement_unit_id,
+        "ME_MEDIA_CREATION_SUCCESS_RATE",
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["point_data_available"] is False
+    assert payload["point_data_unavailable_reason"] == "file_missing"
+
+
+def test_technical_analysis_treats_active_empty_generation_as_available(kpi_v6_seed) -> None:
+    response = _technical_analysis(
+        kpi_v6_seed.umf.task_id,
+        kpi_v6_seed.umf.measurement_unit_id,
+        kpi_v6_seed.empty_evidence_metric_resource_id,
+    )
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["point_data_available"] is True
+    assert payload["point_data_unavailable_reason"] is None
 
 
 def test_technical_analysis_only_reads_same_device_type_unit_and_metric(kpi_v6_seed) -> None:

@@ -36,6 +36,7 @@ from app.models.schemas import (
 )
 from app.services import rule_network_assignments, task_db
 from app.services.auth import AuthSession
+from app.services.kpi_point_store import load_point_generation
 from app.services.rule_scope import RuleScopeError
 from app.services.tasks import RebuildPlan, TaskRebuildError, task_service
 from tests.baseline_helpers import SAMPLE, setup_env
@@ -243,13 +244,20 @@ def test_full_rebuild_keeps_task_id_refreshes_scope_output_and_preserves_package
     assert hashlib.sha256(SAMPLE.read_bytes()).hexdigest() == package_before
 
 
-def test_full_rebuild_publishes_kpi_history_index_from_staging(
+def test_full_rebuild_republishes_kpi_point_generation_from_staging(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     output, task_id = _setup_task(tmp_path, monkeypatch)
     history_index = output / task_id / "kpi" / "history" / "index.jsonl"
-    assert history_index.is_file()
+    assert not history_index.exists()
+    active_before = task_db.get_active_kpi_point_generation_v6(
+        task_id,
+        network_element_type="UMF",
+        source_rule_code="kpi.measurement_units",
+    )
+    assert active_before is not None
+    assert (output / task_id / active_before.manifest_path).is_file()
 
     succeeded = task_service._execute_rebuild(
         task_id,
@@ -263,7 +271,19 @@ def test_full_rebuild_publishes_kpi_history_index_from_staging(
     )
 
     assert succeeded is True
-    assert history_index.is_file(), "全量重建后不得丢失 staging 中生成的 KPI 历史索引"
+    assert not history_index.exists(), "043 后不得重新生成 JSONL KPI 历史索引"
+    active_after = task_db.get_active_kpi_point_generation_v6(
+        task_id,
+        network_element_type="UMF",
+        source_rule_code="kpi.measurement_units",
+    )
+    assert active_after is not None
+    generation = load_point_generation(output / task_id, active_after.generation_id)
+    assert generation.manifest_digest == active_after.manifest_digest
+    assert generation.file_count == active_after.file_count == 0
+    assert generation.point_count == active_after.point_count == 0
+    assert (output / task_id / generation.manifest_path).is_file()
+    assert generation.files == ()
 
 
 def _inventory_rows(model) -> list[dict[str, object]]:

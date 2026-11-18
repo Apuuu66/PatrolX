@@ -13,8 +13,9 @@ from app.models.schemas import (
     TaskStats,
     TaskStatus,
 )
-from app.services.kpi_history import get_history_trend, write_history_index
+from app.services.kpi_history import get_history_trend
 from app.services.store import save_task_meta
+from tests.kpi_history_helpers import write_daily_history
 
 
 def _meta(task_id: str, completed_at: datetime, device_id: str | None = "device-a") -> InspectionTask:
@@ -43,7 +44,7 @@ def _meta(task_id: str, completed_at: datetime, device_id: str | None = "device-
             status="completed",
             summary=Summary.model_validate({"total": 1, "pass": 1, "warn": 0, "fail": 0, "error": 0, "skip": 0}),
             rules=[rule],
-            customer={"device_id": device_id} if device_id else {},
+            customer={"device_id": device_id, "product": "UMF"} if device_id else {"product": "UMF"},
         ),
     )
 
@@ -53,7 +54,7 @@ def _task(env, task_id: str, completed_at: datetime, device_id: str | None) -> N
 
 
 def _write(env, task_id: str, at: datetime, value: float) -> None:
-    write_history_index(
+    write_daily_history(
         task_id,
         [
             {
@@ -96,7 +97,23 @@ def test_history_matches_only_same_device_and_dimension(tmp_path, monkeypatch) -
     _task(env, "device", completed - timedelta(days=1), "device-b")
     _write(env, "device", datetime(2026, 9, 9, 10, tzinfo=UTC), 99)
     _task(env, "object", completed - timedelta(days=1), "device-a")
-    _write(env, "object", datetime(2026, 9, 9, 10, tzinfo=UTC), 99)
+    write_daily_history(
+        "object",
+        [
+            {
+                "task_id": "object",
+                "measurement_unit_id": "MU",
+                "metric_resource_id": "ME",
+                "object_key": "pod-b",
+                "period_minutes": 15,
+                "measured_at": datetime(2026, 9, 9, 10, tzinfo=UTC).isoformat(),
+                "value": 99,
+                "source_file": "data.csv",
+                "line_number": 1,
+            }
+        ],
+        output=env.output,
+    )
     result = _query(env, "current")
     assert result.match.status == "matched"
     assert result.source_tasks == ["same"]
@@ -179,7 +196,7 @@ def test_no_history_reports_same_device_candidate_reasons(tmp_path, monkeypatch)
         ("other-metric", "OTHER", "pod-a"),
         ("wrong-object", "ME", "pod-b"),
     ):
-        write_history_index(
+        write_daily_history(
             task_id,
             [
                 {

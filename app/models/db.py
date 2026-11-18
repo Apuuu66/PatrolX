@@ -7,6 +7,7 @@ from threading import Lock
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Engine,
@@ -159,19 +160,21 @@ def init_db() -> None:
                 _ensure_kpi_measurement_constraints(engine)
                 _ensure_inventory_device_columns(engine)
                 _ensure_inventory_observation_columns(engine)
+                _ensure_kpi_scope_snapshot_columns(engine)
                 _initialized_schema_signatures[path] = _sqlite_schema_signature(path, engine)
 
-            _ensure_kpi_point_indexes(engine)
+            # 043 破坏性迁移必须先于任何轻量快路径判断；未完成状态必须每次重查并续跑。
+            from app.services.kpi_point_migration import ensure_kpi_point_file_store_migration
 
-            # 固定顺序：建表与增量列迁移 → v6 KPI 迁移 → 启动回填。
+            ensure_kpi_point_file_store_migration(engine, path)
+
+            # 固定顺序：建表与增量列迁移 → 043 点存储迁移 → v6 KPI 目录迁移。
             from app.services.kpi_v6_migration import migrate_kpi_v6
-            from app.services.task_db import ensure_backfilled
 
             migration_signature = _migration_source_signature(engine)
             if not schema_initialized or _migration_source_signatures.get(path) != migration_signature:
                 migrate_kpi_v6()
                 _migration_source_signatures[path] = migration_signature
-            ensure_backfilled()
             _initialized_schema_signatures[path] = _sqlite_schema_signature(path, engine)
         except Exception:
             _initialized_schema_signatures.pop(path, None)
@@ -318,18 +321,15 @@ def _ensure_kpi_measurement_constraints(engine: Engine) -> None:
         )
 
 
-def _ensure_kpi_point_indexes(engine: Engine) -> None:
-    """为既有 KPI 点表补齐最新测量时间专用索引。"""
-    table = TaskKpiPointV6.__tablename__
+def _ensure_kpi_scope_snapshot_columns(engine: Engine) -> None:
+    """为旧 KPI 作用域快照补充点文件存储读取所需的增量字段。"""
+    table = TaskKpiScopeSnapshot.__tablename__
     if not inspect(engine).has_table(table):
         return
+    existing = {column["name"] for column in inspect(engine).get_columns(table)}
     with engine.begin() as connection:
-        connection.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_task_kpi_points_v6_task_net_measured_at "
-                f"ON {table} (task_id, network_element_type, measured_at)"
-            )
-        )
+        if "latest_measured_at" not in existing:
+            connection.execute(text(f"ALTER TABLE {table} ADD COLUMN latest_measured_at DATETIME"))
 
 
 class InventoryDevice(Base):
@@ -807,6 +807,7 @@ class TaskKpiScopeSnapshot(Base):
     team_focus_revision: Mapped[int] = mapped_column(Integer)
     config_fingerprint: Mapped[str] = mapped_column(String(64))
     data_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    latest_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     frozen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     snapshot_payload: Mapped[dict] = mapped_column(JSON, default=dict)
 
@@ -871,41 +872,276 @@ class TaskKpiMetricResultV6(Base):
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class TaskKpiPointV6(Base):
-    """v6 复合作用域 KPI 历史点。"""
+class SchemaMigration(Base):
+    """持久化破坏性迁移状态，避免 init_db() 的 schema signature 快路径跳过未完成迁移。"""
 
-    __tablename__ = "task_kpi_points_v6"
+    __tablename__ = "schema_migrations"
     __table_args__ = (
-        UniqueConstraint("task_id", "point_fingerprint", name="uq_task_kpi_point_v6_fingerprint"),
-        Index(
-            "ix_task_kpi_points_v6_task_net_measured_at",
-            "task_id",
-            "network_element_type",
-            "measured_at",
-        ),
-        Index(
-            "ix_task_kpi_points_v6_scope_time",
-            "task_id",
-            "network_element_type",
-            "measurement_unit_id",
-            "metric_resource_id",
-            "measured_at",
+        CheckConstraint(
+            "state IN ('requested', 'inventory_verified_before', 'dropped', 'checkpointed', "
+            "'vacuumed', 'inventory_verified_after', 'completed')",
+            name="ck_schema_migration_state",
         ),
     )
 
+    migration_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(32))
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    owner_token: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    before_inventory_counts: Mapped[dict] = mapped_column(JSON, default=dict)
+    before_inventory_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    after_inventory_counts: Mapped[dict] = mapped_column(JSON, default=dict)
+    after_inventory_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    database_bytes_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    database_bytes_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    freelist_count_before: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    freelist_count_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TaskKpiPointGeneration(Base):
+    """一个 generation 是 (task_id, network_element_type, source_rule_code) 的一次完整不可变发布单元。"""
+
+    __tablename__ = "task_kpi_point_generations"
+    __table_args__ = (
+        UniqueConstraint(
+            "task_id",
+            "network_element_type",
+            "source_rule_code",
+            "generation_seq",
+            name="uq_task_kpi_point_generation_seq",
+        ),
+        CheckConstraint(
+            "status IN ('building', 'validated', 'active', 'superseded', 'failed', 'cleaned')",
+            name="ck_task_kpi_point_generation_status",
+        ),
+        Index(
+            "uq_task_kpi_point_generation_active_scope",
+            "task_id",
+            "network_element_type",
+            "source_rule_code",
+            unique=True,
+            sqlite_where=text("status = 'active'"),
+        ),
+        Index("ix_task_kpi_point_generations_rule_status", "task_id", "source_rule_code", "status"),
+        Index("ix_task_kpi_point_generations_status_created", "task_id", "status", "created_at"),
+    )
+
+    generation_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    task_id: Mapped[str] = mapped_column(String(64), ForeignKey("tasks.task_id", ondelete="CASCADE"))
+    network_element_type: Mapped[str] = mapped_column(String(32))
+    source_rule_code: Mapped[str] = mapped_column(String(128))
+    owner_key: Mapped[str] = mapped_column(String(256))
+    rule_version: Mapped[str] = mapped_column(String(64))
+    generation_seq: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
+    manifest_path: Mapped[str] = mapped_column(String(512))
+    manifest_digest: Mapped[str] = mapped_column(String(64))
+    schema_version: Mapped[int] = mapped_column(Integer)
+    file_count: Mapped[int] = mapped_column(Integer, default=0)
+    point_count: Mapped[int] = mapped_column(Integer, default=0)
+    byte_count: Mapped[int] = mapped_column(Integer, default=0)
+    min_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    max_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    files_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cleaned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TaskKpiPointFile(Base):
+    """generation 下每个 Parquet 文件的 SQLite 查询索引；清单 JSON 与这些行一一映射。"""
+
+    __tablename__ = "task_kpi_point_files"
+    __table_args__ = (
+        UniqueConstraint("generation_id", "relative_path", name="uq_task_kpi_point_file_scope_path"),
+        Index(
+            "ix_task_kpi_point_files_metric_date",
+            "task_id",
+            "network_element_type",
+            "source_rule_code",
+            "measurement_unit_id",
+            "metric_resource_id",
+            "data_date",
+        ),
+        Index("ix_task_kpi_point_files_generation_date", "generation_id", "data_date"),
+    )
+
+    file_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    generation_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("task_kpi_point_generations.generation_id", ondelete="CASCADE")
+    )
+    task_id: Mapped[str] = mapped_column(String(64))
+    network_element_type: Mapped[str] = mapped_column(String(32))
+    source_rule_code: Mapped[str] = mapped_column(String(128))
+    measurement_unit_id: Mapped[str] = mapped_column(String(128))
+    metric_resource_id: Mapped[str] = mapped_column(String(128))
+    partition_key: Mapped[str] = mapped_column(String(512))
+    data_date: Mapped[date] = mapped_column(Date)
+    relative_path: Mapped[str] = mapped_column(String(512))
+    sha256: Mapped[str] = mapped_column(String(64))
+    byte_count: Mapped[int] = mapped_column(Integer)
+    row_count: Mapped[int] = mapped_column(Integer)
+    row_group_count: Mapped[int] = mapped_column(Integer)
+    min_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    max_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    min_object_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    max_object_key: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class TaskKpiMetricDailyAggregateV6(Base):
+    """按任务×网元×规则×单元×指标×对象×周期×日期固化去重后的统计，唯一点级统计来源。"""
+
+    __tablename__ = "task_kpi_metric_daily_aggregates_v6"
+    __table_args__ = (
+        Index(
+            "uq_task_kpi_daily_aggregate_v6_scope_period",
+            "task_id",
+            "network_element_type",
+            "source_rule_code",
+            "measurement_unit_id",
+            "metric_resource_id",
+            "object_key",
+            "period_minutes",
+            "data_date",
+            unique=True,
+            sqlite_where=text("period_minutes IS NOT NULL"),
+        ),
+        Index(
+            "uq_task_kpi_daily_aggregate_v6_scope_null_period",
+            "task_id",
+            "network_element_type",
+            "source_rule_code",
+            "measurement_unit_id",
+            "metric_resource_id",
+            "object_key",
+            "data_date",
+            unique=True,
+            sqlite_where=text("period_minutes IS NULL"),
+        ),
+        Index("ix_task_kpi_daily_aggregate_v6_task_date_net", "task_id", "data_date", "network_element_type"),
+        Index(
+            "ix_task_kpi_daily_aggregate_v6_scope_date",
+            "task_id",
+            "network_element_type",
+            "source_rule_code",
+            "measurement_unit_id",
+            "metric_resource_id",
+            "data_date",
+        ),
+        Index(
+            "ix_task_kpi_daily_aggregate_v6_object_period_date",
+            "task_id",
+            "network_element_type",
+            "object_key",
+            "period_minutes",
+            "data_date",
+        ),
+        Index("ix_task_kpi_daily_aggregate_v6_focus_group", "task_id", "network_element_type", "metric_resource_id"),
+    )
+
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    task_id: Mapped[str] = mapped_column(String(64), index=True)
-    network_element_type: Mapped[str] = mapped_column(String(32), index=True)
-    source_rule_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    task_id: Mapped[str] = mapped_column(String(64), ForeignKey("tasks.task_id", ondelete="CASCADE"))
+    network_element_type: Mapped[str] = mapped_column(String(32))
+    source_rule_code: Mapped[str] = mapped_column(String(128))
     measurement_unit_id: Mapped[str] = mapped_column(String(128))
     metric_resource_id: Mapped[str] = mapped_column(String(128))
     object_key: Mapped[str] = mapped_column(String(256), default="__all__")
     period_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    value: Mapped[float | None] = mapped_column(Float, nullable=True)
-    source_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    line_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    point_fingerprint: Mapped[str] = mapped_column(String(64))
+    data_date: Mapped[date] = mapped_column(Date)
+    raw_row_count: Mapped[int] = mapped_column(Integer, default=0)
+    point_count: Mapped[int] = mapped_column(Integer, default=0)
+    valid_count: Mapped[int] = mapped_column(Integer, default=0)
+    zero_value_count: Mapped[int] = mapped_column(Integer, default=0)
+    empty_count: Mapped[int] = mapped_column(Integer, default=0)
+    not_applicable_count: Mapped[int] = mapped_column(Integer, default=0)
+    parse_error_count: Mapped[int] = mapped_column(Integer, default=0)
+    non_finite_count: Mapped[int] = mapped_column(Integer, default=0)
+    invalid_time_count: Mapped[int] = mapped_column(Integer, default=0)
+    unreadable_count: Mapped[int] = mapped_column(Integer, default=0)
+    has_unreadable: Mapped[bool] = mapped_column(Boolean, default=False)
+    value_sum: Mapped[float | None] = mapped_column(Float, nullable=True)
+    value_min: Mapped[float | None] = mapped_column(Float, nullable=True)
+    value_max: Mapped[float | None] = mapped_column(Float, nullable=True)
+    value_latest: Mapped[float | None] = mapped_column(Float, nullable=True)
+    latest_point_order: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    first_valid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_valid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    numerator_sum: Mapped[float | None] = mapped_column(Float, nullable=True)
+    denominator_sum: Mapped[float | None] = mapped_column(Float, nullable=True)
+    numerator_count: Mapped[int] = mapped_column(Integer, default=0)
+    denominator_count: Mapped[int] = mapped_column(Integer, default=0)
+    paired_count: Mapped[int] = mapped_column(Integer, default=0)
+    zero_denominator_count: Mapped[int] = mapped_column(Integer, default=0)
+    both_zero_count: Mapped[int] = mapped_column(Integer, default=0)
+    raw_value_sum: Mapped[float | None] = mapped_column(Float, nullable=True)
+    raw_value_weight_sum: Mapped[float | None] = mapped_column(Float, nullable=True)
+    raw_pair_count: Mapped[int] = mapped_column(Integer, default=0)
+    source_files: Mapped[list] = mapped_column(JSON, default=list)
+    primary_source_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TaskKpiPointGenerationLock(Base):
+    """发布锁；同一 scope 同一时刻最多一个持锁进程，heartbeat 续约，TTL 后清理器可回收。"""
+
+    __tablename__ = "task_kpi_point_generation_locks"
+
+    scope_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_token: Mapped[str] = mapped_column(String(128))
+    acquired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    task_id: Mapped[str] = mapped_column(String(64), ForeignKey("tasks.task_id", ondelete="CASCADE"), index=True)
+    network_element_type: Mapped[str] = mapped_column(String(32))
+    source_rule_code: Mapped[str] = mapped_column(String(128))
+
+
+class TaskKpiPointReadLease(Base):
+    """证据读取租约，防止读取过程中旧 generation 文件被删除。"""
+
+    __tablename__ = "task_kpi_point_read_leases"
+
+    lease_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    generation_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("task_kpi_point_generations.generation_id", ondelete="CASCADE")
+    )
+    task_id: Mapped[str] = mapped_column(String(64), index=True)
+    owner_token: Mapped[str] = mapped_column(String(128))
+    acquired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TaskDataPurgeJob(Base):
+    """统一记录任务派生物理清理。"""
+
+    __tablename__ = "task_data_purge_jobs"
+
+    job_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    task_id: Mapped[str] = mapped_column(String(64), index=True)
+    scope_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    job_kind: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16))
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    request_fingerprint: Mapped[str] = mapped_column(String(64))
+    paths: Mapped[list] = mapped_column(JSON, default=list)
 
 
 class KpiLegacyRecoveryAudit(Base):
@@ -1020,24 +1256,6 @@ class TaskRuleResult(Base):
     finding_count: Mapped[int] = mapped_column(Integer, default=0)
     result: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class TaskKpiPoint(Base):
-    """任务 KPI 历史点的长期镜像；字段与任务私有 index.jsonl 一一对应。"""
-
-    __tablename__ = "task_kpi_points"
-
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    task_id: Mapped[str] = mapped_column(String(64), index=True)
-    rule_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    measurement_unit_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
-    metric_resource_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
-    object_key: Mapped[str | None] = mapped_column(String(256), nullable=True, index=True)
-    period_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    value: Mapped[float | None] = mapped_column(Float, nullable=True)
-    source_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    line_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class RuleState(Base):

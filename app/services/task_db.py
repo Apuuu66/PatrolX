@@ -1,10 +1,11 @@
-"""任务长期数据（任务行 / 规则结果 / KPI 点）的 SQLite 读写唯一入口。
+"""任务长期数据（任务行 / 规则结果 / KPI 汇总）的 SQLite 读写唯一入口。
 
 设计约束：
 
 - 只有父进程（CLI 发布路径与 ``TaskService``）调用写入接口，worker 不写库。
 - 界面展示读取全部走本模块；``output/`` 现场文件只作为执行期产物与启动回填输入。
-- 规则结果与 KPI 点按任务整批替换，保持"最新为准、无版本历史"。
+- 规则结果与 KPI 汇总按任务整批替换，保持"最新为准、无版本历史"。
+- KPI 原始点不进入 SQLite，只通过任务级 Parquet generation 发布。
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, insert
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -26,9 +27,13 @@ from app.models.db import (
     KpiTeamFocusItem,
     KpiV6MeasurementResource,
     KpiV6MeasurementUnit,
+    TaskDataPurgeJob,
+    TaskKpiMetricDailyAggregateV6,
     TaskKpiMetricResultV6,
-    TaskKpiPoint,
-    TaskKpiPointV6,
+    TaskKpiPointFile,
+    TaskKpiPointGeneration,
+    TaskKpiPointGenerationLock,
+    TaskKpiPointReadLease,
     TaskKpiScopeItem,
     TaskKpiScopeSnapshot,
     TaskRecord,
@@ -56,9 +61,8 @@ from app.models.schemas import (
 
 logger = get_logger("patrolx.task_db")
 
-_KPI_RULE_CODE = "kpi.measurement_units"
-_KPI_INSERT_BATCH_SIZE = 1_000
 _EMPTY_STATS = {"total": 0, "pass": 0, "warn": 0, "fail": 0, "error": 0, "skip": 0, "systems": 0}
+_UNSET = object()
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,21 +148,105 @@ class KpiMetricResultData:
 
 
 @dataclass(frozen=True, slots=True)
-class KpiPointData:
-    """待原子发布的 v6 复合作用域 KPI 点。"""
+class KpiDailyAggregateData:
+    """单个任务作用域内去重后的 KPI 日统计。"""
 
     task_id: str
     network_element_type: str
-    source_rule_code: str | None
+    source_rule_code: str
     measurement_unit_id: str
     metric_resource_id: str
     object_key: str
     period_minutes: int | None
-    measured_at: datetime
-    value: float | None
-    source_file: str | None
-    line_number: int | None
-    point_fingerprint: str
+    data_date: date
+    raw_row_count: int
+    point_count: int
+    valid_count: int
+    zero_value_count: int
+    empty_count: int
+    not_applicable_count: int
+    parse_error_count: int
+    non_finite_count: int
+    invalid_time_count: int
+    unreadable_count: int
+    has_unreadable: bool
+    value_sum: float | None
+    value_min: float | None
+    value_max: float | None
+    value_latest: float | None
+    latest_point_order: str | None
+    first_valid_at: datetime | None
+    last_valid_at: datetime | None
+    numerator_sum: float | None
+    denominator_sum: float | None
+    numerator_count: int
+    denominator_count: int
+    paired_count: int
+    zero_denominator_count: int
+    both_zero_count: int
+    raw_value_sum: float | None
+    raw_value_weight_sum: float | None
+    raw_pair_count: int
+    source_files: tuple[str, ...]
+    primary_source_file: str | None
+    created_at: datetime | None
+    updated_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class KpiPointFileData:
+    """待发布的 KPI Parquet 文件清单项。"""
+
+    file_id: str
+    generation_id: str
+    task_id: str
+    network_element_type: str
+    source_rule_code: str
+    measurement_unit_id: str
+    metric_resource_id: str
+    partition_key: str
+    data_date: date
+    relative_path: str
+    sha256: str
+    byte_count: int
+    row_count: int
+    row_group_count: int
+    min_measured_at: datetime | None
+    max_measured_at: datetime | None
+    min_object_key: str | None
+    max_object_key: str | None
+    created_at: datetime
+    purged_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class KpiPointGenerationData:
+    """待原子激活的 KPI 点文件 generation。"""
+
+    generation_id: str
+    task_id: str
+    network_element_type: str
+    source_rule_code: str
+    owner_key: str
+    rule_version: str
+    generation_seq: int
+    status: str
+    manifest_path: str
+    manifest_digest: str
+    schema_version: int
+    file_count: int
+    point_count: int
+    byte_count: int
+    min_measured_at: datetime | None
+    max_measured_at: datetime | None
+    failure_reason: str | None
+    files_purged_at: datetime | None
+    created_at: datetime
+    validated_at: datetime | None
+    activated_at: datetime | None
+    superseded_at: datetime | None
+    cleaned_at: datetime | None
+    files: tuple[KpiPointFileData, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +290,15 @@ class KpiWorkbenchSourceData:
     metric_results: tuple[dict[str, Any], ...]
     latest_measured_at: datetime | None
     business_rule_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class KpiHistoryCandidateData:
+    """跨任务指标历史候选的轻量身份，避免逐任务读取工作台快照。"""
+
+    task_id: str
+    version: str | None
+    source_rule_code: str | None
 
 
 class KpiV6DataError(Exception):
@@ -279,43 +376,110 @@ def _rule_row(task_id: str, result: RuleResult, *, updated_at: datetime | None =
     )
 
 
-def _kpi_row_values(task_id: str, point: dict[str, Any]) -> dict[str, Any] | None:
-    measured_at = point.get("measured_at")
-    if isinstance(measured_at, str):
-        measured_at = _parse_iso_time(measured_at)
-    measured_at = _as_utc(measured_at if isinstance(measured_at, datetime) else None)
-    if measured_at is None:
-        return None
-    value = point.get("value")
-    period = point.get("period_minutes")
-    line_number = point.get("line_number")
+_DailyAggregateIdentity = tuple[str, str, str, str, str, int | None, date]
+
+
+def _daily_aggregate_identity(aggregate: KpiDailyAggregateData) -> _DailyAggregateIdentity:
+    return (
+        aggregate.network_element_type,
+        aggregate.source_rule_code,
+        aggregate.measurement_unit_id,
+        aggregate.metric_resource_id,
+        aggregate.object_key or "__all__",
+        aggregate.period_minutes,
+        aggregate.data_date,
+    )
+
+
+def _daily_aggregate_row_values(aggregate: KpiDailyAggregateData) -> dict[str, Any]:
+    created_at = _as_utc(aggregate.created_at) or datetime.now(UTC)
     return {
-        "task_id": task_id,
-        "rule_code": str(point.get("rule_code") or _KPI_RULE_CODE),
-        "measurement_unit_id": point.get("measurement_unit_id"),
-        "metric_resource_id": point.get("metric_resource_id"),
-        "object_key": point.get("object_key") or "__all__",
-        "period_minutes": period if isinstance(period, int) else None,
-        "measured_at": measured_at,
-        "value": float(value) if isinstance(value, (int, float)) else None,
-        "source_file": point.get("source_file"),
-        "line_number": line_number if isinstance(line_number, int) else None,
+        "task_id": aggregate.task_id,
+        "network_element_type": aggregate.network_element_type,
+        "source_rule_code": aggregate.source_rule_code,
+        "measurement_unit_id": aggregate.measurement_unit_id,
+        "metric_resource_id": aggregate.metric_resource_id,
+        "object_key": aggregate.object_key or "__all__",
+        "period_minutes": aggregate.period_minutes,
+        "data_date": aggregate.data_date,
+        "raw_row_count": aggregate.raw_row_count,
+        "point_count": aggregate.point_count,
+        "valid_count": aggregate.valid_count,
+        "zero_value_count": aggregate.zero_value_count,
+        "empty_count": aggregate.empty_count,
+        "not_applicable_count": aggregate.not_applicable_count,
+        "parse_error_count": aggregate.parse_error_count,
+        "non_finite_count": aggregate.non_finite_count,
+        "invalid_time_count": aggregate.invalid_time_count,
+        "unreadable_count": aggregate.unreadable_count,
+        "has_unreadable": aggregate.has_unreadable,
+        "value_sum": aggregate.value_sum,
+        "value_min": aggregate.value_min,
+        "value_max": aggregate.value_max,
+        "value_latest": aggregate.value_latest,
+        "latest_point_order": aggregate.latest_point_order,
+        "first_valid_at": _as_utc(aggregate.first_valid_at),
+        "last_valid_at": _as_utc(aggregate.last_valid_at),
+        "numerator_sum": aggregate.numerator_sum,
+        "denominator_sum": aggregate.denominator_sum,
+        "numerator_count": aggregate.numerator_count,
+        "denominator_count": aggregate.denominator_count,
+        "paired_count": aggregate.paired_count,
+        "zero_denominator_count": aggregate.zero_denominator_count,
+        "both_zero_count": aggregate.both_zero_count,
+        "raw_value_sum": aggregate.raw_value_sum,
+        "raw_value_weight_sum": aggregate.raw_value_weight_sum,
+        "raw_pair_count": aggregate.raw_pair_count,
+        "source_files": list(aggregate.source_files),
+        "primary_source_file": aggregate.primary_source_file,
+        "created_at": created_at,
+        "updated_at": _as_utc(aggregate.updated_at) or created_at,
     }
 
 
-def _kpi_insert_batches(points: Iterable[dict[str, Any]], task_id: str) -> Iterable[list[dict[str, Any]]]:
-    """把 KPI 输入流切成固定大小批次，避免 ORM 身份映射保存全部行。"""
-    batch: list[dict[str, Any]] = []
-    for point in points:
-        row = _kpi_row_values(task_id, point)
-        if row is None:
-            continue
-        batch.append(row)
-        if len(batch) >= _KPI_INSERT_BATCH_SIZE:
-            yield batch
-            batch = []
-    if batch:
-        yield batch
+def _daily_aggregate_payload(row: TaskKpiMetricDailyAggregateV6) -> dict[str, Any]:
+    return {
+        "task_id": row.task_id,
+        "network_element_type": row.network_element_type,
+        "source_rule_code": row.source_rule_code,
+        "measurement_unit_id": row.measurement_unit_id,
+        "metric_resource_id": row.metric_resource_id,
+        "object_key": row.object_key,
+        "period_minutes": row.period_minutes,
+        "data_date": row.data_date,
+        "raw_row_count": row.raw_row_count,
+        "point_count": row.point_count,
+        "valid_count": row.valid_count,
+        "zero_value_count": row.zero_value_count,
+        "empty_count": row.empty_count,
+        "not_applicable_count": row.not_applicable_count,
+        "parse_error_count": row.parse_error_count,
+        "non_finite_count": row.non_finite_count,
+        "invalid_time_count": row.invalid_time_count,
+        "unreadable_count": row.unreadable_count,
+        "has_unreadable": row.has_unreadable,
+        "value_sum": row.value_sum,
+        "value_min": row.value_min,
+        "value_max": row.value_max,
+        "value_latest": row.value_latest,
+        "latest_point_order": row.latest_point_order,
+        "first_valid_at": _as_utc(row.first_valid_at),
+        "last_valid_at": _as_utc(row.last_valid_at),
+        "numerator_sum": row.numerator_sum,
+        "denominator_sum": row.denominator_sum,
+        "numerator_count": row.numerator_count,
+        "denominator_count": row.denominator_count,
+        "paired_count": row.paired_count,
+        "zero_denominator_count": row.zero_denominator_count,
+        "both_zero_count": row.both_zero_count,
+        "raw_value_sum": row.raw_value_sum,
+        "raw_value_weight_sum": row.raw_value_weight_sum,
+        "raw_pair_count": row.raw_pair_count,
+        "source_files": list(row.source_files or []),
+        "primary_source_file": row.primary_source_file,
+        "created_at": _as_utc(row.created_at),
+        "updated_at": _as_utc(row.updated_at),
+    }
 
 
 def _apply_task_row(record: TaskRecord, task: InspectionTask) -> None:
@@ -609,36 +773,502 @@ def _validate_result_scope(
         )
 
 
-def _validate_point_scope(
-    point: KpiPointData,
+def _validate_daily_aggregate_scope(
+    aggregate: KpiDailyAggregateData,
     *,
     task_id: str,
     network_element_type: str,
     scope_ids: set[tuple[str, str]],
 ) -> None:
-    identity = (point.measurement_unit_id, point.metric_resource_id)
-    if point.task_id != task_id or point.network_element_type != network_element_type or identity not in scope_ids:
+    identity = (aggregate.measurement_unit_id, aggregate.metric_resource_id)
+    if (
+        aggregate.task_id != task_id
+        or aggregate.network_element_type != network_element_type
+        or identity not in scope_ids
+    ):
         raise KpiV6DataError(
-            "kpi_point_scope_mismatch",
-            "KPI 点不属于任务冻结范围",
+            "kpi_daily_aggregate_scope_mismatch",
+            "KPI 日聚合不属于任务冻结范围",
             409,
         )
+
+
+def _upsert_daily_aggregates_in_session(
+    session: Session,
+    task_id: str,
+    aggregates: Iterable[KpiDailyAggregateData],
+) -> None:
+    """按稳定身份更新已有日聚合；同批新增行延后 flush 以保留唯一约束校验。"""
+    rows = list(aggregates)
+    if any(row.task_id != task_id for row in rows):
+        raise KpiV6DataError("kpi_daily_aggregate_task_mismatch", "KPI 日聚合任务不一致", 400)
+    existing = {
+        _daily_aggregate_identity_from_row(row): row
+        for row in session.query(TaskKpiMetricDailyAggregateV6)
+        .filter(TaskKpiMetricDailyAggregateV6.task_id == task_id)
+        .all()
+    }
+    for aggregate in rows:
+        values = _daily_aggregate_row_values(aggregate)
+        identity = _daily_aggregate_identity(aggregate)
+        row = existing.get(identity)
+        if row is None:
+            row = TaskKpiMetricDailyAggregateV6(**values)
+            session.add(row)
+            existing[identity] = row
+            continue
+        created_at = _as_utc(row.created_at) or values["created_at"]
+        for field, value in values.items():
+            setattr(row, field, value)
+        row.created_at = created_at
+
+
+def _daily_aggregate_identity_from_row(row: TaskKpiMetricDailyAggregateV6) -> _DailyAggregateIdentity:
+    return (
+        row.network_element_type,
+        row.source_rule_code,
+        row.measurement_unit_id,
+        row.metric_resource_id,
+        row.object_key,
+        row.period_minutes,
+        row.data_date,
+    )
+
+
+def upsert_kpi_daily_aggregates_v6(task_id: str, aggregates: Iterable[KpiDailyAggregateData]) -> None:
+    """按复合身份批量新增或覆盖任务 KPI 日聚合。"""
+    with session_factory() as session:
+        _upsert_daily_aggregates_in_session(session, task_id, aggregates)
+        session.commit()
+
+
+def replace_kpi_daily_aggregates_v6(
+    task_id: str,
+    aggregates: Iterable[KpiDailyAggregateData],
+    *,
+    source_rule_codes: set[str] | None = None,
+) -> None:
+    """原子替换任务日聚合；指定来源规则时只清理这些规则的行。"""
+    rows = list(aggregates)
+    if any(row.task_id != task_id for row in rows):
+        raise KpiV6DataError("kpi_daily_aggregate_task_mismatch", "KPI 日聚合任务不一致", 400)
+    with session_factory() as session:
+        query = session.query(TaskKpiMetricDailyAggregateV6).filter(TaskKpiMetricDailyAggregateV6.task_id == task_id)
+        if source_rule_codes is not None:
+            if any(row.source_rule_code not in source_rule_codes for row in rows):
+                raise KpiV6DataError(
+                    "kpi_daily_aggregate_source_rule_mismatch",
+                    "KPI 日聚合来源规则不在替换范围内",
+                    400,
+                )
+            if source_rule_codes:
+                query = query.filter(TaskKpiMetricDailyAggregateV6.source_rule_code.in_(source_rule_codes))
+            else:
+                query = query.filter(TaskKpiMetricDailyAggregateV6.id < 0)
+        query.delete(synchronize_session=False)
+        _upsert_daily_aggregates_in_session(session, task_id, rows)
+        session.commit()
+
+
+def list_kpi_daily_aggregates_v6(
+    task_id: str,
+    *,
+    network_element_type: str,
+    source_rule_code: str | None = None,
+    measurement_unit_id: str | None = None,
+    metric_resource_id: str | None = None,
+    object_key: str | None = None,
+    period_minutes: int | None | object = _UNSET,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> list[dict[str, Any]]:
+    """按任务作用域读取日聚合；日期上下界均为包含语义。"""
+    _validate_network_scope(network_element_type, allow_none=False)
+    with session_factory() as session:
+        query = session.query(TaskKpiMetricDailyAggregateV6).filter(
+            TaskKpiMetricDailyAggregateV6.task_id == task_id,
+            TaskKpiMetricDailyAggregateV6.network_element_type == network_element_type,
+        )
+        if source_rule_code is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.source_rule_code == source_rule_code)
+        if measurement_unit_id is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.measurement_unit_id == measurement_unit_id)
+        if metric_resource_id is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.metric_resource_id == metric_resource_id)
+        if object_key is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.object_key == (object_key or "__all__"))
+        if period_minutes is not _UNSET:
+            if period_minutes is None:
+                query = query.filter(TaskKpiMetricDailyAggregateV6.period_minutes.is_(None))
+            else:
+                query = query.filter(TaskKpiMetricDailyAggregateV6.period_minutes == int(period_minutes))
+        if start_date is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.data_date >= start_date)
+        if end_date is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.data_date <= end_date)
+        rows = query.order_by(
+            TaskKpiMetricDailyAggregateV6.data_date,
+            TaskKpiMetricDailyAggregateV6.id,
+        ).all()
+        return [_daily_aggregate_payload(row) for row in rows]
+
+
+def list_kpi_daily_aggregates_v6_for_tasks(
+    task_ids: Iterable[str],
+    *,
+    network_element_type: str,
+    source_rule_code: str | None = None,
+    measurement_unit_id: str | None = None,
+    metric_resource_id: str | None = None,
+    object_key: str | None = None,
+    period_minutes: int | None | object = _UNSET,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """一次查询多个任务的同维度日聚合，并按 task_id 分组返回。"""
+    _validate_network_scope(network_element_type, allow_none=False)
+    ids = sorted({str(task_id) for task_id in task_ids if task_id})
+    if not ids:
+        return {}
+    with session_factory() as session:
+        query = session.query(TaskKpiMetricDailyAggregateV6).filter(
+            TaskKpiMetricDailyAggregateV6.task_id.in_(ids),
+            TaskKpiMetricDailyAggregateV6.network_element_type == network_element_type,
+        )
+        if source_rule_code is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.source_rule_code == source_rule_code)
+        if measurement_unit_id is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.measurement_unit_id == measurement_unit_id)
+        if metric_resource_id is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.metric_resource_id == metric_resource_id)
+        if object_key is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.object_key == (object_key or "__all__"))
+        if period_minutes is not _UNSET:
+            if period_minutes is None:
+                query = query.filter(TaskKpiMetricDailyAggregateV6.period_minutes.is_(None))
+            else:
+                query = query.filter(TaskKpiMetricDailyAggregateV6.period_minutes == int(period_minutes))
+        if start_date is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.data_date >= start_date)
+        if end_date is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.data_date <= end_date)
+        rows = query.order_by(
+            TaskKpiMetricDailyAggregateV6.task_id,
+            TaskKpiMetricDailyAggregateV6.data_date,
+            TaskKpiMetricDailyAggregateV6.id,
+        ).all()
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        grouped.setdefault(row.task_id, []).append(_daily_aggregate_payload(row))
+    return grouped
+
+
+def list_kpi_history_candidates(
+    task_ids: Iterable[str],
+    *,
+    network_element_type: str,
+    measurement_unit_id: str,
+    metric_resource_id: str,
+) -> list[KpiHistoryCandidateData]:
+    """批量读取同网元、同测量单元和同指标的历史候选身份。"""
+    _validate_network_scope(network_element_type, allow_none=False)
+    ids = sorted({str(task_id) for task_id in task_ids if task_id})
+    if not ids:
+        return []
+    with session_factory() as session:
+        rows = (
+            session.query(
+                TaskRecord.task_id,
+                TaskRecord.version,
+                TaskKpiMetricResultV6.source_rule_code,
+            )
+            .join(TaskKpiScopeSnapshot, TaskKpiScopeSnapshot.task_id == TaskRecord.task_id)
+            .join(TaskKpiMetricResultV6, TaskKpiMetricResultV6.task_id == TaskRecord.task_id)
+            .filter(
+                TaskRecord.task_id.in_(ids),
+                TaskKpiScopeSnapshot.network_element_type == network_element_type,
+                TaskKpiMetricResultV6.network_element_type == network_element_type,
+                TaskKpiMetricResultV6.measurement_unit_id == measurement_unit_id,
+                TaskKpiMetricResultV6.metric_resource_id == metric_resource_id,
+            )
+            .all()
+        )
+    by_task = {
+        row.task_id: KpiHistoryCandidateData(
+            task_id=row.task_id,
+            version=row.version,
+            source_rule_code=row.source_rule_code,
+        )
+        for row in rows
+    }
+    return [by_task[task_id] for task_id in ids if task_id in by_task]
+
+
+def list_kpi_daily_aggregate_task_ids_v6(
+    task_ids: Iterable[str],
+    *,
+    network_element_type: str,
+    source_rule_code: str | None = None,
+) -> set[str]:
+    """返回已有日聚合的任务 ID 集合，用于区分无数据和维度不匹配。"""
+    _validate_network_scope(network_element_type, allow_none=False)
+    ids = sorted({str(task_id) for task_id in task_ids if task_id})
+    if not ids:
+        return set()
+    with session_factory() as session:
+        query = session.query(TaskKpiMetricDailyAggregateV6.task_id).filter(
+            TaskKpiMetricDailyAggregateV6.task_id.in_(ids),
+            TaskKpiMetricDailyAggregateV6.network_element_type == network_element_type,
+        )
+        if source_rule_code is not None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.source_rule_code == source_rule_code)
+        return {str(task_id) for (task_id,) in query.distinct().all()}
+
+
+def get_kpi_daily_aggregate_value_v6(
+    task_id: str,
+    *,
+    aggregation: str,
+    network_element_type: str,
+    source_rule_code: str,
+    measurement_unit_id: str,
+    metric_resource_id: str,
+    object_key: str,
+    period_minutes: int | None,
+    data_date: date,
+) -> float | None:
+    """从固化日统计确定性重算 latest/mean/sum/max/min。"""
+    if aggregation not in {"latest", "mean", "sum", "max", "min"}:
+        raise ValueError(f"unsupported KPI daily aggregation: {aggregation}")
+    with session_factory() as session:
+        query = session.query(TaskKpiMetricDailyAggregateV6).filter(
+            TaskKpiMetricDailyAggregateV6.task_id == task_id,
+            TaskKpiMetricDailyAggregateV6.network_element_type == network_element_type,
+            TaskKpiMetricDailyAggregateV6.source_rule_code == source_rule_code,
+            TaskKpiMetricDailyAggregateV6.measurement_unit_id == measurement_unit_id,
+            TaskKpiMetricDailyAggregateV6.metric_resource_id == metric_resource_id,
+            TaskKpiMetricDailyAggregateV6.object_key == (object_key or "__all__"),
+            TaskKpiMetricDailyAggregateV6.data_date == data_date,
+        )
+        if period_minutes is None:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.period_minutes.is_(None))
+        else:
+            query = query.filter(TaskKpiMetricDailyAggregateV6.period_minutes == period_minutes)
+        row = query.one_or_none()
+        if row is None or row.valid_count <= 0:
+            return None
+        if aggregation == "latest":
+            return row.value_latest
+        if aggregation == "mean":
+            return None if row.value_sum is None else row.value_sum / row.valid_count
+        if aggregation == "sum":
+            return row.value_sum
+        if aggregation == "max":
+            return row.value_max
+        return row.value_min
+
+
+def _point_file_from_row(row: TaskKpiPointFile) -> KpiPointFileData:
+    return KpiPointFileData(
+        file_id=row.file_id,
+        generation_id=row.generation_id,
+        task_id=row.task_id,
+        network_element_type=row.network_element_type,
+        source_rule_code=row.source_rule_code,
+        measurement_unit_id=row.measurement_unit_id,
+        metric_resource_id=row.metric_resource_id,
+        partition_key=row.partition_key,
+        data_date=row.data_date,
+        relative_path=row.relative_path,
+        sha256=row.sha256,
+        byte_count=row.byte_count,
+        row_count=row.row_count,
+        row_group_count=row.row_group_count,
+        min_measured_at=_as_utc(row.min_measured_at),
+        max_measured_at=_as_utc(row.max_measured_at),
+        min_object_key=row.min_object_key,
+        max_object_key=row.max_object_key,
+        created_at=_as_utc(row.created_at) or datetime.now(UTC),
+        purged_at=_as_utc(row.purged_at),
+    )
+
+
+def _point_generation_from_row(
+    row: TaskKpiPointGeneration,
+    *,
+    files: Iterable[TaskKpiPointFile] = (),
+) -> KpiPointGenerationData:
+    return KpiPointGenerationData(
+        generation_id=row.generation_id,
+        task_id=row.task_id,
+        network_element_type=row.network_element_type,
+        source_rule_code=row.source_rule_code,
+        owner_key=row.owner_key,
+        rule_version=row.rule_version,
+        generation_seq=row.generation_seq,
+        status=row.status,
+        manifest_path=row.manifest_path,
+        manifest_digest=row.manifest_digest,
+        schema_version=row.schema_version,
+        file_count=row.file_count,
+        point_count=row.point_count,
+        byte_count=row.byte_count,
+        min_measured_at=_as_utc(row.min_measured_at),
+        max_measured_at=_as_utc(row.max_measured_at),
+        failure_reason=row.failure_reason,
+        files_purged_at=_as_utc(row.files_purged_at),
+        created_at=_as_utc(row.created_at) or datetime.now(UTC),
+        validated_at=_as_utc(row.validated_at),
+        activated_at=_as_utc(row.activated_at),
+        superseded_at=_as_utc(row.superseded_at),
+        cleaned_at=_as_utc(row.cleaned_at),
+        files=tuple(_point_file_from_row(item) for item in files),
+    )
+
+
+def get_active_kpi_point_generation_v6(
+    task_id: str,
+    *,
+    network_element_type: str,
+    source_rule_code: str,
+) -> KpiPointGenerationData | None:
+    """只查 SQLite 读取 scope 的 active generation 与文件清单。"""
+    _validate_network_scope(network_element_type, allow_none=False)
+    with session_factory() as session:
+        generation = (
+            session.query(TaskKpiPointGeneration)
+            .filter(
+                TaskKpiPointGeneration.task_id == task_id,
+                TaskKpiPointGeneration.network_element_type == network_element_type,
+                TaskKpiPointGeneration.source_rule_code == source_rule_code,
+                TaskKpiPointGeneration.status == "active",
+            )
+            .one_or_none()
+        )
+        if generation is None:
+            return None
+        files = (
+            session.query(TaskKpiPointFile)
+            .filter(TaskKpiPointFile.generation_id == generation.generation_id)
+            .order_by(TaskKpiPointFile.file_id)
+            .all()
+        )
+        return _point_generation_from_row(generation, files=files)
+
+
+def list_active_kpi_point_source_rules_v6(
+    task_id: str,
+    *,
+    network_element_type: str,
+) -> frozenset[str]:
+    """返回任务网元作用域内已有 active generation 的来源规则集合。"""
+    _validate_network_scope(network_element_type, allow_none=False)
+    with session_factory() as session:
+        rows = (
+            session.query(TaskKpiPointGeneration.source_rule_code)
+            .filter(
+                TaskKpiPointGeneration.task_id == task_id,
+                TaskKpiPointGeneration.network_element_type == network_element_type,
+                TaskKpiPointGeneration.status == "active",
+            )
+            .distinct()
+            .all()
+        )
+        return frozenset(str(row[0]) for row in rows)
+
+
+def _validate_point_generation_scope(
+    generation: KpiPointGenerationData,
+    *,
+    task_id: str,
+    network_element_type: str,
+    scope_ids: set[tuple[str, str]],
+) -> None:
+    if (
+        generation.task_id != task_id
+        or generation.network_element_type != network_element_type
+        or not generation.source_rule_code
+    ):
+        raise KpiV6DataError(
+            "kpi_point_generation_scope_mismatch",
+            "KPI 点 generation 不属于任务冻结范围",
+            409,
+        )
+    files = tuple(generation.files)
+    if generation.file_count != len(files) or generation.point_count != sum(item.row_count for item in files):
+        raise KpiV6DataError(
+            "kpi_point_generation_manifest_mismatch",
+            "KPI 点 generation 清单计数不一致",
+            409,
+        )
+    if generation.byte_count != sum(item.byte_count for item in files):
+        raise KpiV6DataError(
+            "kpi_point_generation_manifest_mismatch",
+            "KPI 点 generation 字节数不一致",
+            409,
+        )
+    expected_prefix = f"kpi/points/{generation.generation_id}/"
+    if generation.manifest_path != f"{expected_prefix}manifest.json":
+        raise KpiV6DataError(
+            "kpi_point_generation_path_invalid",
+            "KPI 点 generation manifest 路径非法",
+            409,
+        )
+    seen_file_ids: set[str] = set()
+    seen_paths: set[str] = set()
+    for item in files:
+        identity = (item.measurement_unit_id, item.metric_resource_id)
+        if (
+            item.generation_id != generation.generation_id
+            or item.task_id != task_id
+            or item.network_element_type != network_element_type
+            or item.source_rule_code != generation.source_rule_code
+            or identity not in scope_ids
+        ):
+            raise KpiV6DataError(
+                "kpi_point_file_scope_mismatch",
+                "KPI 点文件不属于 generation 冻结范围",
+                409,
+            )
+        if item.file_id in seen_file_ids or item.relative_path in seen_paths:
+            raise KpiV6DataError(
+                "kpi_point_file_duplicate",
+                "KPI 点文件标识或路径重复",
+                409,
+            )
+        seen_file_ids.add(item.file_id)
+        seen_paths.add(item.relative_path)
+        relative = item.relative_path
+        if (
+            not relative.startswith(expected_prefix)
+            or relative.startswith("/")
+            or "\\" in relative
+            or "\x00" in relative
+            or any(part in {"", ".", ".."} for part in relative.split("/"))
+        ):
+            raise KpiV6DataError(
+                "kpi_point_generation_path_invalid",
+                "KPI 点 generation 文件路径非法",
+                409,
+            )
 
 
 def publish_kpi_v6_snapshot(
     task: InspectionTask,
     *,
     metric_results: Iterable[KpiMetricResultData],
-    metric_points: Iterable[KpiPointData],
+    daily_aggregates: Iterable[KpiDailyAggregateData],
+    point_generations: Iterable[KpiPointGenerationData] = (),
     replace_source_rule_codes: set[str] | None = None,
 ) -> None:
-    """单事务发布 v6 KPI 结果、点与任务摘要。
+    """单事务发布 v6 KPI generation、最终结果、日聚合与任务摘要。
 
     ``replace_source_rule_codes`` 为 None 时全量替换；否则只替换给定来源规则的
-    结果与点，用于单规则或增量重跑。
+    结果与日聚合，用于单规则或增量重跑。
     """
     results = list(metric_results)
-    points = list(metric_points)
+    aggregates = list(daily_aggregates)
+    generations = list(point_generations)
     with session_factory() as session:
         snapshot = session.get(TaskKpiScopeSnapshot, task.task_id)
         if snapshot is None:
@@ -667,34 +1297,161 @@ def publish_kpi_v6_snapshot(
                 network_element_type=network_element_type,
                 scope_ids=scope_ids,
             )
-        for point in points:
-            _validate_point_scope(
-                point,
+        for aggregate in aggregates:
+            _validate_daily_aggregate_scope(
+                aggregate,
                 task_id=task.task_id,
                 network_element_type=network_element_type,
                 scope_ids=scope_ids,
             )
+        generation_scopes: set[tuple[str, str]] = set()
+        generation_ids: set[str] = set()
+        for generation in generations:
+            _validate_point_generation_scope(
+                generation,
+                task_id=task.task_id,
+                network_element_type=network_element_type,
+                scope_ids=scope_ids,
+            )
+            generation_scope = (generation.network_element_type, generation.source_rule_code)
+            if generation_scope in generation_scopes or generation.generation_id in generation_ids:
+                raise KpiV6DataError(
+                    "kpi_point_generation_duplicate",
+                    "同一发布批次不能重复 generation scope 或 ID",
+                    409,
+                )
+            generation_scopes.add(generation_scope)
+            generation_ids.add(generation.generation_id)
         if replace_source_rule_codes is not None:
             allowed_codes = set(replace_source_rule_codes)
             if any(result.source_rule_code not in allowed_codes for result in results) or any(
-                point.source_rule_code not in allowed_codes for point in points
+                aggregate.source_rule_code not in allowed_codes for aggregate in aggregates
             ):
                 raise KpiV6DataError(
                     "kpi_incremental_publish_scope_mismatch",
                     "增量发布的行必须属于待替换来源规则",
                     409,
                 )
+            if any(generation.source_rule_code not in allowed_codes for generation in generations):
+                raise KpiV6DataError(
+                    "kpi_incremental_publish_scope_mismatch",
+                    "增量发布的 generation 必须属于待替换来源规则",
+                    409,
+                )
 
         _upsert_task_row(session, task)
+        now = datetime.now(UTC)
+        if replace_source_rule_codes is None:
+            active_generations = (
+                session.query(TaskKpiPointGeneration)
+                .filter(
+                    TaskKpiPointGeneration.task_id == task.task_id,
+                    TaskKpiPointGeneration.network_element_type == network_element_type,
+                    TaskKpiPointGeneration.status == "active",
+                )
+                .all()
+            )
+            for active_generation in active_generations:
+                generation_scope = (
+                    active_generation.network_element_type,
+                    active_generation.source_rule_code,
+                )
+                if generation_scope not in generation_scopes:
+                    active_generation.status = "superseded"
+                    active_generation.superseded_at = now
+            session.flush()
+
+        for generation in generations:
+            active = (
+                session.query(TaskKpiPointGeneration)
+                .filter(
+                    TaskKpiPointGeneration.task_id == task.task_id,
+                    TaskKpiPointGeneration.network_element_type == network_element_type,
+                    TaskKpiPointGeneration.source_rule_code == generation.source_rule_code,
+                    TaskKpiPointGeneration.status == "active",
+                )
+                .one_or_none()
+            )
+            if active is not None and active.manifest_digest == generation.manifest_digest:
+                continue
+            existing_generation = session.get(TaskKpiPointGeneration, generation.generation_id)
+            if existing_generation is not None:
+                raise KpiV6DataError(
+                    "kpi_point_generation_conflict",
+                    "KPI 点 generation ID 已存在",
+                    409,
+                )
+            if active is not None:
+                active.status = "superseded"
+                active.superseded_at = now
+                session.flush()
+
+            row = TaskKpiPointGeneration(
+                generation_id=generation.generation_id,
+                task_id=generation.task_id,
+                network_element_type=generation.network_element_type,
+                source_rule_code=generation.source_rule_code,
+                owner_key=generation.owner_key,
+                rule_version=generation.rule_version,
+                generation_seq=generation.generation_seq,
+                status="active",
+                manifest_path=generation.manifest_path,
+                manifest_digest=generation.manifest_digest,
+                schema_version=generation.schema_version,
+                file_count=generation.file_count,
+                point_count=generation.point_count,
+                byte_count=generation.byte_count,
+                min_measured_at=_as_utc(generation.min_measured_at),
+                max_measured_at=_as_utc(generation.max_measured_at),
+                failure_reason=generation.failure_reason,
+                files_purged_at=_as_utc(generation.files_purged_at),
+                created_at=_as_utc(generation.created_at) or now,
+                validated_at=_as_utc(generation.validated_at) or now,
+                activated_at=now,
+                superseded_at=None,
+                cleaned_at=None,
+            )
+            session.add(row)
+            for item in generation.files:
+                session.add(
+                    TaskKpiPointFile(
+                        file_id=item.file_id,
+                        generation_id=item.generation_id,
+                        task_id=item.task_id,
+                        network_element_type=item.network_element_type,
+                        source_rule_code=item.source_rule_code,
+                        measurement_unit_id=item.measurement_unit_id,
+                        metric_resource_id=item.metric_resource_id,
+                        partition_key=item.partition_key,
+                        data_date=item.data_date,
+                        relative_path=item.relative_path,
+                        sha256=item.sha256,
+                        byte_count=item.byte_count,
+                        row_count=item.row_count,
+                        row_group_count=item.row_group_count,
+                        min_measured_at=_as_utc(item.min_measured_at),
+                        max_measured_at=_as_utc(item.max_measured_at),
+                        min_object_key=item.min_object_key,
+                        max_object_key=item.max_object_key,
+                        created_at=_as_utc(item.created_at) or now,
+                        purged_at=_as_utc(item.purged_at),
+                    )
+                )
+            session.flush()
+
         result_delete = session.query(TaskKpiMetricResultV6).filter(TaskKpiMetricResultV6.task_id == task.task_id)
-        point_delete = session.query(TaskKpiPointV6).filter(TaskKpiPointV6.task_id == task.task_id)
+        aggregate_delete = session.query(TaskKpiMetricDailyAggregateV6).filter(
+            TaskKpiMetricDailyAggregateV6.task_id == task.task_id
+        )
         if replace_source_rule_codes is None:
             result_delete.delete()
-            point_delete.delete()
+            aggregate_delete.delete()
         elif replace_source_rule_codes:
             codes = sorted(replace_source_rule_codes)
             result_delete.filter(TaskKpiMetricResultV6.source_rule_code.in_(codes)).delete(synchronize_session=False)
-            point_delete.filter(TaskKpiPointV6.source_rule_code.in_(codes)).delete(synchronize_session=False)
+            aggregate_delete.filter(TaskKpiMetricDailyAggregateV6.source_rule_code.in_(codes)).delete(
+                synchronize_session=False
+            )
 
         for result in results:
             session.add(
@@ -720,24 +1477,19 @@ def publish_kpi_v6_snapshot(
                     published_at=result.published_at,
                 )
             )
-        for point in points:
-            session.add(
-                TaskKpiPointV6(
-                    task_id=point.task_id,
-                    network_element_type=point.network_element_type,
-                    source_rule_code=point.source_rule_code,
-                    measurement_unit_id=point.measurement_unit_id,
-                    metric_resource_id=point.metric_resource_id,
-                    object_key=point.object_key,
-                    period_minutes=point.period_minutes,
-                    measured_at=point.measured_at,
-                    value=point.value,
-                    source_file=point.source_file,
-                    line_number=point.line_number,
-                    point_fingerprint=point.point_fingerprint,
-                )
-            )
         session.flush()
+        _upsert_daily_aggregates_in_session(session, task.task_id, aggregates)
+        session.flush()
+        latest_measured_at = (
+            session.query(func.max(TaskKpiPointGeneration.max_measured_at))
+            .filter(
+                TaskKpiPointGeneration.task_id == task.task_id,
+                TaskKpiPointGeneration.network_element_type == network_element_type,
+                TaskKpiPointGeneration.status == "active",
+            )
+            .scalar()
+        )
+        snapshot.latest_measured_at = _as_utc(latest_measured_at)
         session.commit()
 
 
@@ -808,59 +1560,6 @@ def get_kpi_metric_result_v6(
         return _metric_result_payload(row) if row is not None else None
 
 
-def _kpi_point_v6_payload(row: TaskKpiPointV6) -> dict[str, Any]:
-    return {
-        "task_id": row.task_id,
-        "network_element_type": row.network_element_type,
-        "source_rule_code": row.source_rule_code,
-        "measurement_unit_id": row.measurement_unit_id,
-        "metric_resource_id": row.metric_resource_id,
-        "object_key": row.object_key or "__all__",
-        "period_minutes": row.period_minutes,
-        "measured_at": _as_utc(row.measured_at),
-        "value": row.value,
-        "source_file": row.source_file,
-        "line_number": row.line_number,
-        "point_fingerprint": row.point_fingerprint,
-    }
-
-
-def list_kpi_points_v6(
-    task_id: str,
-    *,
-    network_element_type: str,
-    measurement_unit_id: str | None = None,
-    metric_resource_id: str | None = None,
-    start_at: datetime | None = None,
-    end_at: datetime | None = None,
-) -> list[dict[str, Any]]:
-    """读取指定任务与网元类型的 v6 KPI 点，可按复合身份和时间窗过滤。"""
-    _validate_network_scope(network_element_type, allow_none=False)
-    start = _as_utc(start_at)
-    end = _as_utc(end_at)
-    if start_at is not None and start is None:
-        return []
-    if end_at is not None and end is None:
-        return []
-    if start is not None and end is not None and start >= end:
-        return []
-    with session_factory() as session:
-        query = session.query(TaskKpiPointV6).filter(
-            TaskKpiPointV6.task_id == task_id,
-            TaskKpiPointV6.network_element_type == network_element_type,
-        )
-        if measurement_unit_id is not None:
-            query = query.filter(TaskKpiPointV6.measurement_unit_id == measurement_unit_id)
-        if metric_resource_id is not None:
-            query = query.filter(TaskKpiPointV6.metric_resource_id == metric_resource_id)
-        if start is not None:
-            query = query.filter(TaskKpiPointV6.measured_at >= start)
-        if end is not None:
-            query = query.filter(TaskKpiPointV6.measured_at < end)
-        rows = query.order_by(TaskKpiPointV6.measured_at, TaskKpiPointV6.id).all()
-        return [_kpi_point_v6_payload(row) for row in rows]
-
-
 def _kpi_scope_metric_name(
     row: TaskKpiScopeItem,
     resource_map: dict[str, KpiV6MeasurementResource],
@@ -884,7 +1583,7 @@ def get_kpi_workbench_source_data(
 
     任务不存在返回 ``None``；任务存在但缺少 KPI 快照时以
     ``snapshot_present=False`` 返回，由服务层统一映射为重建提示。最新测量
-    时间只供任务汇总使用，默认不读取 KPI 点表。
+    时间只供任务汇总使用，按需从 active generation 汇总，不读取快照列。
     """
     with session_factory() as session:
         task = session.get(TaskRecord, task_id)
@@ -1005,12 +1704,17 @@ def get_kpi_workbench_source_data(
         )
         frozen_at = _as_utc(snapshot.frozen_at)
         assert frozen_at is not None
-        latest_measured_at: datetime | None = None
+        latest_measured_at = None
         if include_latest_measured_at:
-            point_query = session.query(TaskKpiPointV6.measured_at).filter(TaskKpiPointV6.task_id == task_id)
+            latest_query = session.query(func.max(TaskKpiPointGeneration.max_measured_at)).filter(
+                TaskKpiPointGeneration.task_id == task_id,
+                TaskKpiPointGeneration.status == "active",
+            )
             if network_element_type is not None:
-                point_query = point_query.filter(TaskKpiPointV6.network_element_type == network_element_type)
-            latest_measured_at = _as_utc(point_query.order_by(TaskKpiPointV6.measured_at.desc()).limit(1).scalar())
+                latest_query = latest_query.filter(
+                    TaskKpiPointGeneration.network_element_type == network_element_type,
+                )
+            latest_measured_at = _as_utc(latest_query.scalar())
         return KpiWorkbenchSourceData(
             task_id=task_id,
             network_element_type=network_element_type,
@@ -1031,18 +1735,14 @@ def publish_snapshot(
     task: InspectionTask,
     *,
     rule_results: Iterable[RuleResult],
-    kpi_points: Iterable[dict[str, Any]],
 ) -> None:
-    """单事务整批替换本任务的规则结果与 KPI 点，并同步任务行。"""
+    """单事务整批替换本任务的规则结果，并同步任务行。"""
     results = list(rule_results)
     with session_factory() as session:
         _upsert_task_row(session, task)
         session.query(TaskRuleResult).filter(TaskRuleResult.task_id == task.task_id).delete()
-        session.query(TaskKpiPoint).filter(TaskKpiPoint.task_id == task.task_id).delete()
         for result in results:
             session.add(_rule_row(task.task_id, result))
-        for batch in _kpi_insert_batches(kpi_points, task.task_id):
-            session.execute(insert(TaskKpiPoint), batch)
         session.commit()
 
 
@@ -1399,62 +2099,6 @@ def get_rule_result(task_id: str, rule_code: str) -> RuleResult | None:
             return None
 
 
-def list_kpi_points(task_id: str) -> list[dict[str, Any]]:
-    """返回任务 KPI 历史点；字段与 ``kpi/history/index.jsonl`` 一一对应。"""
-    with session_factory() as session:
-        rows = (
-            session.query(TaskKpiPoint)
-            .filter(TaskKpiPoint.task_id == task_id)
-            .order_by(TaskKpiPoint.measured_at, TaskKpiPoint.id)
-            .all()
-        )
-        return [_kpi_point_payload(row) for row in rows if row.measured_at is not None]
-
-
-def _kpi_point_payload(row: TaskKpiPoint) -> dict[str, Any]:
-    """把持久化 KPI 点转换为展示层稳定字段。"""
-    return {
-        "task_id": row.task_id,
-        "measurement_unit_id": row.measurement_unit_id,
-        "metric_resource_id": row.metric_resource_id,
-        "object_key": row.object_key or "__all__",
-        "period_minutes": row.period_minutes,
-        "measured_at": _as_utc(row.measured_at),
-        "value": row.value,
-        "source_file": row.source_file,
-        "line_number": row.line_number,
-    }
-
-
-def list_kpi_points_for_metric(
-    task_id: str,
-    measurement_unit_id: str,
-    metric_resource_id: str,
-    *,
-    start_at: datetime,
-    end_at: datetime,
-) -> list[dict[str, Any]]:
-    """按任务、测量单元、指标和左闭右开时间窗读取 KPI 点。"""
-    start = _as_utc(start_at)
-    end = _as_utc(end_at)
-    if start is None or end is None or start >= end:
-        return []
-    with session_factory() as session:
-        rows = (
-            session.query(TaskKpiPoint)
-            .filter(
-                TaskKpiPoint.task_id == task_id,
-                TaskKpiPoint.measurement_unit_id == measurement_unit_id,
-                TaskKpiPoint.metric_resource_id == metric_resource_id,
-                TaskKpiPoint.measured_at >= start,
-                TaskKpiPoint.measured_at < end,
-            )
-            .order_by(TaskKpiPoint.measured_at, TaskKpiPoint.id)
-            .all()
-        )
-        return [_kpi_point_payload(row) for row in rows if row.measured_at is not None]
-
-
 def list_previous_completed_task_ids(
     device_id: str,
     *,
@@ -1463,28 +2107,23 @@ def list_previous_completed_task_ids(
 ) -> list[str]:
     """返回同设备、指定时刻前最近完成的候选任务 ID。"""
     before = _as_utc(completed_before)
-    if before is None or not device_id or limit <= 0:
+    normalized = str(device_id).strip()
+    if before is None or not normalized or limit <= 0:
         return []
     with session_factory() as session:
-        records = (
+        rows = (
             session.query(TaskRecord)
             .filter(
                 TaskRecord.status == "completed",
                 TaskRecord.completed_at.is_not(None),
                 TaskRecord.completed_at < before,
+                func.json_extract(TaskRecord.customer, "$.device_id") == normalized,
             )
             .order_by(TaskRecord.completed_at.desc(), TaskRecord.task_id.desc())
+            .limit(limit)
             .all()
         )
-    matched: list[str] = []
-    for record in records:
-        customer = record.customer if isinstance(record.customer, dict) else {}
-        if str(customer.get("device_id") or "") != device_id:
-            continue
-        matched.append(record.task_id)
-        if len(matched) >= limit:
-            break
-    return matched
+    return [record.task_id for record in rows]
 
 
 @dataclass(slots=True)
@@ -1499,25 +2138,48 @@ class TaskRecordView:
     completed_at: datetime | None
     version: str | None
     device_id: str | None
+    product: str | None
+    rule_network_element_type: str | None
 
 
 def list_task_records() -> list[TaskRecordView]:
     """返回全部任务行视图，供留存排序与 KPI 候选筛选使用。"""
     with session_factory() as session:
         records = session.query(TaskRecord).all()
-        return [
-            TaskRecordView(
-                task_id=record.task_id,
-                name=record.name,
-                status=record.status,
-                created_at=record.created_at,
-                last_run_at=record.last_run_at,
-                completed_at=record.completed_at,
-                version=record.version,
-                device_id=(record.customer or {}).get("device_id"),
-            )
-            for record in records
-        ]
+        return [_task_record_view(record) for record in records]
+
+
+def list_task_records_for_device(device_id: str) -> list[TaskRecordView]:
+    """在 SQLite 中按任务客户 JSON 的设备 ID 过滤任务候选。"""
+    normalized = str(device_id).strip()
+    if not normalized:
+        return []
+    with session_factory() as session:
+        records = (
+            session.query(TaskRecord)
+            .filter(func.json_extract(TaskRecord.customer, "$.device_id") == normalized)
+            .order_by(TaskRecord.completed_at.desc(), TaskRecord.task_id.desc())
+            .all()
+        )
+        return [_task_record_view(record) for record in records]
+
+
+def _task_record_view(record: TaskRecord) -> TaskRecordView:
+    customer = record.customer if isinstance(record.customer, dict) else {}
+    return TaskRecordView(
+        task_id=record.task_id,
+        name=record.name,
+        status=record.status,
+        created_at=record.created_at,
+        last_run_at=record.last_run_at,
+        completed_at=record.completed_at,
+        version=record.version,
+        device_id=customer.get("device_id"),
+        product=customer.get("product"),
+        rule_network_element_type=(
+            str(record.rule_network_element_type).strip().upper() if record.rule_network_element_type else None
+        ),
+    )
 
 
 @dataclass(slots=True)
@@ -1573,9 +2235,36 @@ def overview_counts() -> OverviewCounts:
 
 
 def delete_task_data(session: Session, task_id: str) -> None:
-    """删除任务的规则结果、KPI 点与任务行；调用方负责先删文件现场。"""
-    session.query(TaskRuleResult).filter(TaskRuleResult.task_id == task_id).delete()
-    session.query(TaskKpiPoint).filter(TaskKpiPoint.task_id == task_id).delete()
+    """删除任务全部派生数据，永久保留四类局点台账资产。
+
+    调用方负责先删文件现场；本函数只管理 SQLite 派生行。按外键依赖从叶到根
+    显式删除，避免依赖 SQLite 隐式级联设置。
+    """
+    session.query(TaskKpiPointFile).filter(TaskKpiPointFile.task_id == task_id).delete(synchronize_session=False)
+    session.query(TaskKpiPointReadLease).filter(TaskKpiPointReadLease.task_id == task_id).delete(
+        synchronize_session=False
+    )
+    session.query(TaskKpiPointGeneration).filter(TaskKpiPointGeneration.task_id == task_id).delete(
+        synchronize_session=False
+    )
+    session.query(TaskKpiPointGenerationLock).filter(TaskKpiPointGenerationLock.task_id == task_id).delete(
+        synchronize_session=False
+    )
+    session.query(TaskKpiMetricDailyAggregateV6).filter(TaskKpiMetricDailyAggregateV6.task_id == task_id).delete(
+        synchronize_session=False
+    )
+    session.query(TaskKpiMetricResultV6).filter(TaskKpiMetricResultV6.task_id == task_id).delete(
+        synchronize_session=False
+    )
+    session.query(TaskKpiScopeItem).filter(TaskKpiScopeItem.task_id == task_id).delete(synchronize_session=False)
+    session.query(TaskRuleScopeItem).filter(TaskRuleScopeItem.task_id == task_id).delete(synchronize_session=False)
+    session.query(TaskKpiScopeSnapshot).filter(TaskKpiScopeSnapshot.task_id == task_id).delete(
+        synchronize_session=False
+    )
+    session.query(TaskRuleScopeSnapshot).filter(TaskRuleScopeSnapshot.task_id == task_id).delete(
+        synchronize_session=False
+    )
+    session.query(TaskRuleResult).filter(TaskRuleResult.task_id == task_id).delete(synchronize_session=False)
     record = session.get(TaskRecord, task_id)
     if record is not None:
         session.delete(record)
@@ -1584,32 +2273,25 @@ def delete_task_data(session: Session, task_id: str) -> None:
 # ---- 启动回填（幂等，必须先于任何留存清理） ----
 
 
+def has_task_data_purge_fence(task_id: str) -> bool:
+    """任务逻辑删除后，持久化 job 阻止残留现场被启动回填重新导入。"""
+    with session_factory() as session:
+        row = (
+            session.query(TaskDataPurgeJob.job_id)
+            .filter(
+                TaskDataPurgeJob.task_id == task_id,
+                TaskDataPurgeJob.job_kind == "task_data",
+            )
+            .first()
+        )
+        return row is not None
+
+
 def _read_json_file(path: Path) -> object | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return None
-
-
-def _read_kpi_index(task_dir: Path, task_id: str) -> Iterable[dict[str, Any]]:
-    """逐行读取任务私有 KPI 索引；坏行跳过，不阻断回填。"""
-    path = task_dir / "kpi" / "history" / "index.jsonl"
-    if not path.is_file():
-        return
-    try:
-        with path.open("r", encoding="utf-8") as fh:
-            for line in fh:
-                if not line.strip():
-                    continue
-                try:
-                    raw = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if not isinstance(raw, dict) or raw.get("task_id") != task_id:
-                    continue
-                yield raw
-    except (OSError, UnicodeDecodeError):
-        logger.warning("task_backfill_index_unreadable", task_id=task_id, path=str(path))
 
 
 def _read_rule_results(task_dir: Path, task_id: str) -> list[RuleResult]:
@@ -1740,15 +2422,11 @@ def publish_from_scene(
     task: InspectionTask,
     *,
     output: Path | None = None,
-    include_kpi: bool = True,
 ) -> None:
-    """读取任务现场并整批发布到 SQLite；单个坏规则或 KPI 行跳过。
+    """读取任务现场并整批发布任务行与规则结果；单条坏规则跳过。
 
     准备摘要只在现场可计算时写入，避免覆盖既有值；``preparation`` 计算函数保持
     执行期语义不变，读取方一律以任务行中的快照为准。
-
-    ``include_kpi=False`` 只发布任务行与规则结果，供终态先可见；KPI 随后通过
-    :func:`publish_kpi_from_scene` 独立镜像，失败不回滚任务终态。
     """
     base = output or settings.output
     task_dir = base / task.task_id
@@ -1761,29 +2439,7 @@ def publish_from_scene(
     publish_snapshot(
         published,
         rule_results=_read_rule_results(task_dir, task.task_id),
-        kpi_points=_read_kpi_index(task_dir, task.task_id) if include_kpi else (),
     )
-
-
-def publish_kpi_from_scene(task_id: str, *, output: Path | None = None) -> int:
-    """独立镜像现场 KPI 索引到 SQLite，失败由调用方记录且不改变任务终态。"""
-    base = output or settings.output
-    task_dir = base / task_id
-    point_count = 0
-
-    def counted_points() -> Iterable[dict[str, Any]]:
-        nonlocal point_count
-        for point in _read_kpi_index(task_dir, task_id):
-            point_count += 1
-            yield point
-
-    with session_factory() as session:
-        session.query(TaskKpiPoint).filter(TaskKpiPoint.task_id == task_id).delete()
-        for batch in _kpi_insert_batches(counted_points(), task_id):
-            session.execute(insert(TaskKpiPoint), batch)
-        session.commit()
-    logger.info("task_kpi_mirrored", task_id=task_id, kpi_point_count=point_count)
-    return point_count
 
 
 def _row_needs_snapshot(session: Session, task_id: str, rule_results: list[RuleResult]) -> bool:
@@ -1797,12 +2453,25 @@ def import_task_from_output(task_id: str, *, output: Path | None = None, force: 
     """从 ``output/<task_id>/`` 现场回填单个任务；已入库或现场不可读时返回 False。"""
     base = output or settings.output
     task_dir = base / task_id
+    with session_factory() as session:
+        record_exists = session.get(TaskRecord, task_id) is not None
+        if not record_exists:
+            fenced = (
+                session.query(TaskDataPurgeJob.job_id)
+                .filter(
+                    TaskDataPurgeJob.task_id == task_id,
+                    TaskDataPurgeJob.job_kind == "task_data",
+                )
+                .first()
+            )
+            if fenced is not None:
+                return False
     payload = _read_json_file(task_dir / "task.json")
     if not isinstance(payload, dict):
         recovered = _recover_terminal_task_from_scene(task_id, task_dir)
         if recovered is None:
             return False
-        publish_from_scene(recovered, output=base, include_kpi=False)
+        publish_from_scene(recovered, output=base)
         from app.services.store import save_task_meta
 
         save_task_meta(base, recovered)
@@ -1826,14 +2495,6 @@ def import_task_from_output(task_id: str, *, output: Path | None = None, force: 
             if record is not None and not _row_needs_snapshot(session, task_id, rule_results):
                 return False
 
-    kpi_point_count = 0
-
-    def counted_kpi_points() -> Iterable[dict[str, Any]]:
-        nonlocal kpi_point_count
-        for point in _read_kpi_index(task_dir, task_id):
-            kpi_point_count += 1
-            yield point
-
     preparation = task.preparation
     if preparation is None:
         from app.services import preparation as preparation_service
@@ -1856,13 +2517,8 @@ def import_task_from_output(task_id: str, *, output: Path | None = None, force: 
             ),
         }
     )
-    publish_snapshot(merged, rule_results=rule_results, kpi_points=counted_kpi_points())
-    logger.info(
-        "task_backfilled",
-        task_id=task_id,
-        rule_count=len(rule_results),
-        kpi_point_count=kpi_point_count,
-    )
+    publish_snapshot(merged, rule_results=rule_results)
+    logger.info("task_backfilled", task_id=task_id, rule_count=len(rule_results))
     return True
 
 

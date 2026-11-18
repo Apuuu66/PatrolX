@@ -20,6 +20,7 @@ from pathlib import Path
 
 PACKAGE_NAME = "ZZapp01BCN_app_Problem_scene_333.zip"
 NO_KPI_PACKAGE_NAME = "ZZapp01BCN_app_Problem_scene_333_without_kpi.zip"
+REPRESENTATIVE_KPI_PACKAGE_NAME = "ZZapp01BCN_app_Problem_scene_333_representative_kpi.zip"
 BASE = "ZZapp01BCN_app Problem scene_333/333/app Problem scene"
 UMF_SCENE_ROOT = "Outer Device/Problem 038/wrapper/UMF Problem Scene"
 FIXED_DATE = (2026, 9, 18, 9, 0, 0)
@@ -1184,7 +1185,7 @@ def _kpi_v6_workbench_csv(network_element_type: str) -> str:
         source_values[_KPI_V6_WORKBENCH_CREATION_RATE_ALIASES[0]] = ("", "")
         source_values[_KPI_V6_WORKBENCH_DATA_CHANNEL_RATE_ALIASES[0]] = ("74.0", "78.0")
 
-    for index, day_offset in enumerate((1, 0)):
+    for index, day_offset in enumerate(range(6, -1, -1)):
         measured_at = start - timedelta(days=day_offset)
         row: dict[str, object] = {
             "container": "pod-call-media-a",
@@ -1193,7 +1194,8 @@ def _kpi_v6_workbench_csv(network_element_type: str) -> str:
             "周期(分钟)": 15,
         }
         for column in metric_columns:
-            row[column] = source_values[column][index]
+            yesterday, today = source_values[column]
+            row[column] = (yesterday, yesterday, yesterday, yesterday, yesterday, yesterday, today)[index]
         writer.writerow(row)
     return (
         f"设备类型：{network_element_type}\n测量单元名称：{KPI_V6_WORKBENCH_MEASUREMENT_UNIT_NAME}\n{buffer.getvalue()}"
@@ -1358,8 +1360,17 @@ def build_kpi_v6_log_supplement_fixture(directory: Path) -> Path:
     return output
 
 
-def build_real_package(directory: Path, *, include_kpi: bool = True) -> Path:
-    """生成固定内容的真实结构样例包；``include_kpi=False`` 生成 KPI 缺失边界包。"""
+def build_real_package(
+    directory: Path,
+    *,
+    include_kpi: bool = True,
+    representative_kpi: bool = False,
+) -> Path:
+    """生成固定内容的真实结构样例包。
+
+    ``include_kpi=False`` 生成 KPI 缺失边界包；``representative_kpi=True``
+    只裁剪 UMF 场景中重复的 KPI 点文件，保留规则解析所需的中英文输入。
+    """
     alarm_buffer = io.BytesIO()
     with zipfile.ZipFile(alarm_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         _add_bytes(zf, "alarm_history_202609010101137101_001.csv", ALARM_CSV_001.encode("utf-8"))
@@ -1439,6 +1450,13 @@ def build_real_package(directory: Path, *, include_kpi: bool = True) -> Path:
         f"ne333_Call_Session_API_Statistics_15_{index:02d}_202609180000.csv": repeated_call_kpi for index in range(73)
     }
     umf_kpi_members["ne333_Call_Session_API_Statistics_15_73_202609180000.csv"] = _english_call_kpi().encode("utf-8")
+    if representative_kpi:
+        umf_kpi_members = {
+            "ne333_Call_Session_API_Statistics_15_00_202609180000.csv": repeated_call_kpi,
+            "ne333_Call_Session_API_Statistics_15_73_202609180000.csv": umf_kpi_members[
+                "ne333_Call_Session_API_Statistics_15_73_202609180000.csv"
+            ],
+        }
     umf_kpi_buffer = _zip_bytes(umf_kpi_members)
     mesh_metrics_buffer = _zip_bytes(
         {
@@ -1475,7 +1493,13 @@ def build_real_package(directory: Path, *, include_kpi: bool = True) -> Path:
     )
 
     directory.mkdir(parents=True, exist_ok=True)
-    output = directory / (PACKAGE_NAME if include_kpi else NO_KPI_PACKAGE_NAME)
+    if not include_kpi:
+        package_name = NO_KPI_PACKAGE_NAME
+    elif representative_kpi:
+        package_name = REPRESENTATIVE_KPI_PACKAGE_NAME
+    else:
+        package_name = PACKAGE_NAME
+    output = directory / package_name
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as zf:
         _add_bytes(
             zf,

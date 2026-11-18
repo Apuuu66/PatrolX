@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
 from app.core.config import settings
 from app.models.db import init_db
-from app.services.kpi_history import index_path
 from app.services.kpi_measurement_units import (
     discover_measurement_bindings,
     import_resource_csv,
@@ -17,6 +15,7 @@ from app.services.kpi_measurement_units import (
     io,
     update_manual_metric,
 )
+from app.services.kpi_point_store import iter_generation_points, load_point_generation
 
 HEADER = "container,测量开始时间,测量结束时间,周期(分钟),呼叫请求次数(次)\n"
 
@@ -115,10 +114,180 @@ def test_disabled_metric_is_excluded_from_inspection_and_history(tmp_path: Path)
 
     unit = result["measurement_units"][0]
     assert [metric["raw_source_name"] for metric in unit["metrics"]] == ["呼叫请求次数(次)"]
-    history = index_path(settings.output, "task-disabled")
-    records = [json.loads(line) for line in history.read_text(encoding="utf-8").splitlines()]
-    assert len(records) == 1
-    assert records[0]["metric_resource_id"] != disabled["resource_id"]
+    point_generation = result["point_generation"]
+    assert set(point_generation) >= {
+        "generation_id",
+        "manifest_path",
+        "manifest_digest",
+        "file_count",
+        "point_count",
+    }
+    generation = load_point_generation(
+        settings.output / "task-disabled",
+        point_generation["generation_id"],
+    )
+    points = list(iter_generation_points(settings.output / "task-disabled", generation.generation_id))
+    assert len(points) == 1
+    assert points[0]["metric_resource_id"] != disabled["resource_id"]
+
+
+def test_point_generation_only_contains_frozen_scope(tmp_path: Path) -> None:
+    import_resource_csv(
+        io.StringIO(
+            "资源id,中文描述,英文描述\n"
+            "MU_CALL,呼叫统计,Call Statistics\n"
+            "ME_CALL,呼叫请求次数,Call Requests\n"
+            "ME_OTHER,异常请求次数,Abnormal Requests\n"
+        )
+    )
+    path = tmp_path / "ne333_Call_Statistics_15_0_202609020000.csv"
+    path.write_text(
+        "container,测量开始时间,测量结束时间,周期(分钟),呼叫请求次数(次),异常请求次数(次)\n"
+        "pod-a,2026-09-02 00:00:00,2026-09-02 00:15:00,15,100,7\n",
+        encoding="utf-8",
+    )
+
+    result = inspect_measurement_files(
+        "task-scope-filter",
+        [(path.name, path)],
+        scope_ids={("MU_CALL", "ME_CALL")},
+    )
+
+    assert {metric["metric_resource_id"] for metric in result["measurement_units"][0]["metrics"]} == {
+        "ME_CALL",
+        "ME_OTHER",
+    }
+    point_generation = result["point_generation"]
+    generation = load_point_generation(
+        settings.output / "task-scope-filter",
+        point_generation["generation_id"],
+    )
+    points = list(iter_generation_points(settings.output / "task-scope-filter", generation.generation_id))
+    assert [(point["measurement_unit_id"], point["metric_resource_id"]) for point in points] == [("MU_CALL", "ME_CALL")]
+
+
+def test_multi_measurement_unit_point_sources_do_not_share_aliases(tmp_path: Path) -> None:
+    """点文件只能使用所属 MU 已确认的列别名，不能消费其他 MU 的绑定。"""
+    from datetime import UTC, datetime
+
+    from app.models.db import KpiMeasurementBinding, KpiMeasurementResource, session_factory
+
+    now = datetime.now(UTC)
+    with session_factory() as session:
+        session.add_all(
+            [
+                KpiMeasurementResource(
+                    resource_id="MU_CALL",
+                    kind="mu",
+                    name_zh="呼叫统计",
+                    name_en="Call Statistics",
+                    filename_fragment="Call_Statistics",
+                    enabled=True,
+                    created_at=now,
+                    updated_at=now,
+                ),
+                KpiMeasurementResource(
+                    resource_id="MU_VIDEO",
+                    kind="mu",
+                    name_zh="视频统计",
+                    name_en="Video Statistics",
+                    filename_fragment="Video_Statistics",
+                    enabled=True,
+                    created_at=now,
+                    updated_at=now,
+                ),
+                KpiMeasurementResource(
+                    resource_id="ME_FOO",
+                    kind="me",
+                    name_zh="Foo",
+                    name_en="Foo",
+                    enabled=True,
+                    created_at=now,
+                    updated_at=now,
+                ),
+                KpiMeasurementResource(
+                    resource_id="ME_BAR",
+                    kind="me",
+                    name_zh="Bar",
+                    name_en="Bar",
+                    enabled=True,
+                    created_at=now,
+                    updated_at=now,
+                ),
+                KpiMeasurementBinding(
+                    metric_resource_id="ME_FOO",
+                    measurement_unit_id="MU_CALL",
+                    raw_source_name="Foo",
+                    base_source_name="Foo",
+                    status="confirmed",
+                    enabled=True,
+                    task_id="task-alias-owner",
+                    source_file="Call_Statistics.csv",
+                    created_at=now,
+                    updated_at=now,
+                ),
+                KpiMeasurementBinding(
+                    metric_resource_id="ME_BAR",
+                    measurement_unit_id="MU_VIDEO",
+                    raw_source_name="Bar",
+                    base_source_name="Bar",
+                    status="confirmed",
+                    enabled=True,
+                    task_id="task-alias-owner",
+                    source_file="Video_Statistics.csv",
+                    created_at=now,
+                    updated_at=now,
+                ),
+            ]
+        )
+        session.commit()
+
+    call_path = tmp_path / "ne333_Call_Statistics_15_0_202609020000.csv"
+    call_path.write_text(
+        "container,测量开始时间,测量结束时间,周期(分钟),Bar\npod-a,2026-09-02 00:00:00,2026-09-02 00:15:00,15,11\n",
+        encoding="utf-8",
+    )
+    video_path = tmp_path / "ne333_Video_Statistics_15_0_202609020000.csv"
+    video_path.write_text(
+        "container,测量开始时间,测量结束时间,周期(分钟),Foo\npod-b,2026-09-02 00:00:00,2026-09-02 00:15:00,15,22\n",
+        encoding="utf-8",
+    )
+
+    result = inspect_measurement_files(
+        "task-multi-unit-alias-isolation",
+        [(call_path.name, call_path), (video_path.name, video_path)],
+        scope_ids={("MU_CALL", "ME_FOO"), ("MU_VIDEO", "ME_BAR")},
+    )
+
+    point_generation = result["point_generation"]
+    generation = load_point_generation(
+        settings.output / "task-multi-unit-alias-isolation",
+        point_generation["generation_id"],
+    )
+    assert generation.point_count == 0
+    assert generation.file_count == 0
+    assert (
+        list(
+            iter_generation_points(
+                settings.output / "task-multi-unit-alias-isolation",
+                generation.generation_id,
+            )
+        )
+        == []
+    )
+
+
+def test_empty_inspection_still_returns_empty_generation_metadata() -> None:
+    result = inspect_measurement_files("task-empty-generation", [])
+
+    point_generation = result["point_generation"]
+    assert point_generation["file_count"] == 0
+    assert point_generation["point_count"] == 0
+    generation = load_point_generation(
+        settings.output / "task-empty-generation",
+        point_generation["generation_id"],
+    )
+    assert generation.files == ()
 
 
 def test_all_readings_pass(tmp_path: Path) -> None:

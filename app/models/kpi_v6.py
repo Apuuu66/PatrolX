@@ -700,6 +700,44 @@ class KpiVersionComparisonV6(BaseModel):
     change_value: NumberOrNull = None
 
 
+class KpiEvidenceUnavailableReason(StrEnum):
+    """KPI 明细证据不可用的稳定机读原因。"""
+
+    FILE_MISSING = "file_missing"
+    FILE_CORRUPT = "file_corrupt"
+    READ_FAILED = "read_failed"
+
+
+class KpiEvidenceUnavailableDetail(BaseModel):
+    """证据不可用明细；字段集合与恢复语义固定。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: KpiEvidenceUnavailableReason
+    retryable: bool
+    recovery_hint: str = Field(min_length=1, max_length=256)
+    task_id: str = Field(min_length=1, max_length=64)
+    measurement_unit_id: str = Field(min_length=1, max_length=128)
+    metric_resource_id: str = Field(min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def align_retryable_with_reason(self) -> KpiEvidenceUnavailableDetail:
+        """只有临时读取失败值得自动重试。"""
+        if self.retryable is not (self.reason is KpiEvidenceUnavailableReason.READ_FAILED):
+            raise ValueError("retryable 仅 read_failed 允许为 true")
+        return self
+
+
+class KpiEvidenceUnavailableError(BaseModel):
+    """证据接口 424 的固定错误响应。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: Literal["kpi_evidence_unavailable"]
+    message: str
+    detail: KpiEvidenceUnavailableDetail
+
+
 class KpiTechnicalAnalysisV6(BaseModel):
     task_id: str
     measurement_unit_id: str
@@ -707,3 +745,14 @@ class KpiTechnicalAnalysisV6(BaseModel):
     generated_at: str
     cross_task_history: list[KpiHistoryPointV6]
     version_comparisons: list[KpiVersionComparisonV6]
+    point_data_available: bool
+    point_data_unavailable_reason: KpiEvidenceUnavailableReason | None
+
+    @model_validator(mode="after")
+    def align_point_data_reason(self) -> KpiTechnicalAnalysisV6:
+        """点数据可用性与降级原因互斥。"""
+        if self.point_data_available and self.point_data_unavailable_reason is not None:
+            raise ValueError("point_data_available 为 true 时不得提供降级原因")
+        if not self.point_data_available and self.point_data_unavailable_reason is None:
+            raise ValueError("point_data_available 为 false 时必须提供降级原因")
+        return self

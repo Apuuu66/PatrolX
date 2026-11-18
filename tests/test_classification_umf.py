@@ -598,6 +598,7 @@ def test_deployed_config_contains_us1_us2_and_us3_routes_and_profile_defaults() 
         "umf.mml-file",
         "umf.mml-archive",
         "umf.kpi",
+        "csp.kpi",
         "umf.mesh-metrics",
         "umf.service-logs",
         "umf.chr",

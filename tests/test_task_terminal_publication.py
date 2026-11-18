@@ -69,10 +69,12 @@ def test_kpi_mirror_failure_does_not_block_terminal_publication(
     store.save_system(env.output, task_id, task.system)
     store.save_rule_result(env.output, task_id, rule)
 
-    def broken_kpi_index(_task_dir: Path, _task_id: str):
-        raise OSError("KPI 索引读取失败")
+    def broken_kpi_publish(*_args, **_kwargs):
+        raise OSError("KPI 点文件发布失败")
 
-    monkeypatch.setattr(task_db, "_read_kpi_index", broken_kpi_index)
+    import app.services.kpi_v6_terminal_publish as terminal_publish
+
+    monkeypatch.setattr(terminal_publish, "publish_kpi_v6_from_scene", broken_kpi_publish)
 
     if publisher == "cli":
         from app.cli import _publish_terminal
@@ -89,4 +91,11 @@ def test_kpi_mirror_failure_does_not_block_terminal_publication(
     saved = store.load_task_meta(env.output, task_id)
     assert saved is not None
     assert saved.status.value == "completed"
-    assert task_db.list_kpi_points(task_id) == []
+    assert (
+        task_db.get_active_kpi_point_generation_v6(
+            task_id,
+            network_element_type="UMF",
+            source_rule_code=KPI_CODE,
+        )
+        is None
+    )

@@ -384,8 +384,13 @@ KPI 以网元类型为隔离边界，以测量单元为唯一日常巡检启停�
 
 #### 旧任务与结果发布
 
-- v6 结果发布以 `task_kpi_scope_snapshots`、`task_kpi_scope_items`、`task_kpi_metric_results_v6` 和
-  `task_kpi_points_v6` 为权威镜像，摘要、指标结果和点在同一发布事务中替换。
+- v6 核心结果以 `task_kpi_scope_snapshots`、`task_kpi_scope_items`、`task_kpi_metric_results_v6` 和
+  `task_kpi_metric_daily_aggregates_v6` 为 SQLite 查询来源；逐点数据以 Parquet generation + manifest 为
+  唯一权威来源，SQLite 仅保存 `task_kpi_point_generations` / `task_kpi_point_files` 索引。
+- 同一任务、网元类型和来源规则最多一个 active generation。文件校验、原子切换、最终结果、日聚合和索引发布
+  不得产生新旧混合版本；零 KPI 点使用合法空 generation，不伪装成文件缺失。
+- 核心汇总、筛选、团队关注和趋势只读 SQLite；证据按指标和日期选择目标 Parquet 文件和 row group，技术分析
+  读取 SQLite 历史与 active generation 元数据，在明细不可用时保持 `200` 降级。旧逐点表与 JSONL 不作为长期副本、回退或恢复来源。
 - 旧任务没有 v6 快照时，v6 读取固定返回 `409 task_result_requires_rebuild`。不得从 v5 结果即时推导、
   降级展示或提供回退面板。
 - 唯一升级路径是任务行内全量重建：保持同一 `task_id`，按当前规则归属和 KPI 配置生成新快照；

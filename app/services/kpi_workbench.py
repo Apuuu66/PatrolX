@@ -12,16 +12,25 @@ from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal, TypeVar
 
+from app.core.config import settings
+from app.core.logging import get_logger
 from app.models import kpi_v6 as schemas
+from app.services.kpi_point_publish import acquire_read_lease, release_read_lease
+from app.services.kpi_point_store import KpiPointStoreError, read_generation_evidence
 from app.services.task_db import (
     KpiWorkbenchFocusItemData,
     KpiWorkbenchScopeItemData,
     KpiWorkbenchSourceData,
+    get_active_kpi_point_generation_v6,
     get_kpi_workbench_source_data,
     get_task_summary,
-    list_kpi_points_v6,
+    list_kpi_daily_aggregates_v6,
+    list_kpi_daily_aggregates_v6_for_tasks,
+    list_kpi_history_candidates,
     list_previous_completed_task_ids,
 )
+
+logger = get_logger("patrolx.kpi_workbench")
 
 _GROUP_ORDER: tuple[schemas.NeedsAttentionGroup, ...] = (
     schemas.NeedsAttentionGroup.FAILURE,
@@ -34,6 +43,12 @@ _GROUP_RANK = {group: rank for rank, group in enumerate(_GROUP_ORDER, start=1)}
 _NO_GROUP_RANK = len(_GROUP_ORDER) + 1
 _FALLBACK_RANK = 2**31
 _NOT_MATCHED_STATUS = object()
+_EVIDENCE_POINT_DAYS = 7
+_EVIDENCE_REASON_BY_STORE_REASON = {
+    "file_missing": schemas.KpiEvidenceUnavailableReason.FILE_MISSING,
+    "file_corrupt": schemas.KpiEvidenceUnavailableReason.FILE_CORRUPT,
+    "read_failed": schemas.KpiEvidenceUnavailableReason.READ_FAILED,
+}
 
 _EnumT = TypeVar("_EnumT", bound=StrEnum)
 
@@ -94,19 +109,36 @@ class KpiWorkbenchMetricNotFound(KpiWorkbenchError):
         )
 
 
+_EVIDENCE_UNAVAILABLE_RECOVERY_HINTS = {
+    schemas.KpiEvidenceUnavailableReason.FILE_MISSING: ("请重新上传数据包或重建该任务以生成 KPI 明细"),
+    schemas.KpiEvidenceUnavailableReason.FILE_CORRUPT: "KPI 明细文件已损坏，请重建该任务",
+    schemas.KpiEvidenceUnavailableReason.READ_FAILED: "暂时无法读取 KPI 明细，请稍后重试",
+}
+
+
 class KpiWorkbenchEvidenceUnavailable(KpiWorkbenchError):
     """单指标证据不可读；不牵连其他结果。"""
 
-    def __init__(self, measurement_unit_id: str, metric_resource_id: str) -> None:
+    def __init__(
+        self,
+        task_id: str,
+        measurement_unit_id: str,
+        metric_resource_id: str,
+        reason: schemas.KpiEvidenceUnavailableReason,
+    ) -> None:
+        detail = schemas.KpiEvidenceUnavailableDetail(
+            reason=reason,
+            retryable=reason is schemas.KpiEvidenceUnavailableReason.READ_FAILED,
+            recovery_hint=_EVIDENCE_UNAVAILABLE_RECOVERY_HINTS[reason],
+            task_id=task_id,
+            measurement_unit_id=measurement_unit_id,
+            metric_resource_id=metric_resource_id,
+        )
         super().__init__(
             "kpi_evidence_unavailable",
-            "指标证据读取失败，请重试",
+            "指标证据当前不可用",
             424,
-            {
-                "retryable": True,
-                "measurement_unit_id": measurement_unit_id,
-                "metric_resource_id": metric_resource_id,
-            },
+            detail.model_dump(mode="json"),
         )
 
 
@@ -588,7 +620,9 @@ def _metric_context(
     source: KpiWorkbenchSourceData,
     measurement_unit_id: str,
     metric_resource_id: str,
-) -> tuple[KpiWorkbenchScopeItemData, dict[str, Any]]:
+    *,
+    allow_missing_result: bool = False,
+) -> tuple[KpiWorkbenchScopeItemData, dict[str, Any] | None]:
     """按冻结范围与已发布结果读取单指标，禁止跨测量单元或任务回退。"""
     scope_item = next(
         (
@@ -610,8 +644,214 @@ def _metric_context(
         None,
     )
     if result is None:
-        raise KpiWorkbenchEvidenceUnavailable(measurement_unit_id, metric_resource_id)
+        if not allow_missing_result:
+            raise KpiWorkbenchEvidenceUnavailable(
+                source.task_id,
+                measurement_unit_id,
+                metric_resource_id,
+                schemas.KpiEvidenceUnavailableReason.FILE_MISSING,
+            )
+        return scope_item, None
     return scope_item, result
+
+
+def _raise_evidence_unavailable(
+    task_id: str,
+    measurement_unit_id: str,
+    metric_resource_id: str,
+    reason: schemas.KpiEvidenceUnavailableReason,
+) -> None:
+    raise KpiWorkbenchEvidenceUnavailable(
+        task_id,
+        measurement_unit_id,
+        metric_resource_id,
+        reason,
+    )
+
+
+def _projected_aggregate_measured_at(aggregate: dict[str, Any]) -> datetime | None:
+    """把日聚合的稳定时间投影回证据桶；日期始终取聚合行，时间优先取首个有效点。"""
+    data_date = aggregate.get("data_date")
+    if not isinstance(data_date, date):
+        return None
+    source_time = aggregate.get("first_valid_at") or aggregate.get("created_at")
+    if not isinstance(source_time, datetime):
+        return datetime(data_date.year, data_date.month, data_date.day, tzinfo=UTC)
+    timezone = source_time.tzinfo or UTC
+    return datetime(
+        data_date.year,
+        data_date.month,
+        data_date.day,
+        source_time.hour,
+        source_time.minute,
+        source_time.second,
+        source_time.microsecond,
+        tzinfo=timezone,
+    )
+
+
+def _project_daily_aggregate_point(aggregate: dict[str, Any]) -> dict[str, Any] | None:
+    measured_at = _projected_aggregate_measured_at(aggregate)
+    if measured_at is None:
+        return None
+    source_files = _string_list(aggregate.get("source_files"))
+    primary_source_file = aggregate.get("primary_source_file")
+    source_file = (
+        primary_source_file
+        if isinstance(primary_source_file, str) and primary_source_file.strip()
+        else (source_files[0] if source_files else None)
+    )
+    return {
+        "metric_resource_id": aggregate.get("metric_resource_id"),
+        "object_key": str(aggregate.get("object_key") or "__all__"),
+        "period_minutes": aggregate.get("period_minutes"),
+        "data_date": aggregate.get("data_date"),
+        "measured_at": measured_at,
+        "value": aggregate.get("value_latest"),
+        "source_file": source_file,
+        "source_files": source_files,
+    }
+
+
+def _load_metric_evidence_points(
+    source: KpiWorkbenchSourceData,
+    result: dict[str, Any],
+    *,
+    measurement_unit_id: str,
+    metric_resource_id: str,
+    metric_ids: list[str],
+    data_date: date,
+) -> dict[str, list[dict[str, Any]]]:
+    """按 active generation 读取单个指标及派生依赖；空 generation 只投影 SQLite 日聚合。"""
+    network_element_type = source.network_element_type or ""
+    source_rule_code = result.get("source_rule_code")
+    if not network_element_type or not isinstance(source_rule_code, str) or not source_rule_code.strip():
+        _raise_evidence_unavailable(
+            source.task_id,
+            measurement_unit_id,
+            metric_resource_id,
+            schemas.KpiEvidenceUnavailableReason.FILE_MISSING,
+        )
+
+    try:
+        generation = get_active_kpi_point_generation_v6(
+            source.task_id,
+            network_element_type=network_element_type,
+            source_rule_code=source_rule_code,
+        )
+    except Exception as exc:
+        logger.exception(
+            "kpi_evidence_generation_lookup_failed",
+            task_id=source.task_id,
+            measurement_unit_id=measurement_unit_id,
+            metric_resource_id=metric_resource_id,
+            source_rule_code=source_rule_code,
+        )
+        _raise_evidence_unavailable(
+            source.task_id,
+            measurement_unit_id,
+            metric_resource_id,
+            schemas.KpiEvidenceUnavailableReason.READ_FAILED,
+        )
+        raise AssertionError("unreachable") from exc
+
+    if generation is None:
+        _raise_evidence_unavailable(
+            source.task_id,
+            measurement_unit_id,
+            metric_resource_id,
+            schemas.KpiEvidenceUnavailableReason.FILE_MISSING,
+        )
+
+    points: list[dict[str, Any]] = []
+    if generation.files:
+        lease = None
+        try:
+            lease = acquire_read_lease(generation.generation_id, source.task_id)
+            evidence = read_generation_evidence(
+                settings.output / source.task_id,
+                generation.generation_id,
+                measurement_unit_id=measurement_unit_id,
+                metric_resource_id=tuple(metric_ids),
+                data_date_from=data_date - timedelta(days=_EVIDENCE_POINT_DAYS - 1),
+                data_date_to=data_date,
+            )
+            points = list(evidence.points)
+        except KpiPointStoreError as exc:
+            reason = _EVIDENCE_REASON_BY_STORE_REASON.get(
+                exc.reason,
+                schemas.KpiEvidenceUnavailableReason.READ_FAILED,
+            )
+            _raise_evidence_unavailable(
+                source.task_id,
+                measurement_unit_id,
+                metric_resource_id,
+                reason,
+            )
+        except Exception as exc:
+            logger.exception(
+                "kpi_evidence_read_failed",
+                task_id=source.task_id,
+                generation_id=generation.generation_id,
+                measurement_unit_id=measurement_unit_id,
+                metric_resource_id=metric_resource_id,
+            )
+            _raise_evidence_unavailable(
+                source.task_id,
+                measurement_unit_id,
+                metric_resource_id,
+                schemas.KpiEvidenceUnavailableReason.READ_FAILED,
+            )
+            raise AssertionError("unreachable") from exc
+        finally:
+            if lease is not None:
+                try:
+                    release_read_lease(lease.lease_id, lease.owner_token)
+                except Exception:
+                    logger.exception(
+                        "kpi_evidence_lease_release_failed",
+                        task_id=source.task_id,
+                        generation_id=generation.generation_id,
+                        lease_id=lease.lease_id,
+                    )
+    else:
+        try:
+            for metric_id in metric_ids:
+                aggregates = list_kpi_daily_aggregates_v6(
+                    source.task_id,
+                    network_element_type=network_element_type,
+                    source_rule_code=source_rule_code,
+                    measurement_unit_id=measurement_unit_id,
+                    metric_resource_id=metric_id,
+                    start_date=data_date - timedelta(days=_EVIDENCE_POINT_DAYS - 1),
+                    end_date=data_date,
+                )
+                points.extend(
+                    point
+                    for aggregate in aggregates
+                    if (point := _project_daily_aggregate_point(aggregate)) is not None
+                )
+        except Exception as exc:
+            logger.exception(
+                "kpi_evidence_aggregate_projection_failed",
+                task_id=source.task_id,
+                measurement_unit_id=measurement_unit_id,
+                metric_resource_id=metric_resource_id,
+            )
+            _raise_evidence_unavailable(
+                source.task_id,
+                measurement_unit_id,
+                metric_resource_id,
+                schemas.KpiEvidenceUnavailableReason.READ_FAILED,
+            )
+            raise AssertionError("unreachable") from exc
+
+    points_by_metric: dict[str, list[dict[str, Any]]] = {metric_id: [] for metric_id in metric_ids}
+    for point in points:
+        stored_metric_id = point.get("metric_resource_id")
+        if isinstance(stored_metric_id, str) and stored_metric_id in points_by_metric:
+            points_by_metric[stored_metric_id].append(point)
+    return points_by_metric
 
 
 def _string_list(value: object) -> list[str]:
@@ -824,10 +1064,14 @@ def _evidence_sources(
     explicit_file = payload.get("source_file")
     if isinstance(explicit_file, str) and explicit_file.strip():
         files.append(explicit_file)
-    for point in [*points, *(extra_points or [])]:
-        source_file = point.get("source_file")
-        if isinstance(source_file, str) and source_file.strip() and source_file not in files:
+    for source_file in _string_list(payload.get("source_files")):
+        if source_file not in files:
             files.append(source_file)
+    if _role(scope_item, result) is schemas.MetricRole.DERIVED:
+        for point in [*points, *(extra_points or [])]:
+            source_file = point.get("source_file")
+            if isinstance(source_file, str) and source_file.strip() and source_file not in files:
+                files.append(source_file)
     names = _raw_source_names(scope_item, result)
     return [
         schemas.KpiMetricSourceV6(
@@ -1025,22 +1269,14 @@ def get_kpi_metric_evidence(
     metric_resource_id: str,
 ) -> schemas.KpiMetricEvidenceV6:
     """组装单指标证据；base 指标只展示源包直出值，不生成计算语义。"""
-    source = _source_or_raise(task_id)
+    source = _source_or_raise(task_id, include_latest_measured_at=True)
     scope_item, result = _metric_context(source, measurement_unit_id, metric_resource_id)
     payload = _payload(result)
-    if payload.get("evidence_available") is False:
-        raise KpiWorkbenchEvidenceUnavailable(measurement_unit_id, metric_resource_id)
-
-    points = list_kpi_points_v6(
-        task_id,
-        network_element_type=source.network_element_type or "",
-        measurement_unit_id=measurement_unit_id,
-        metric_resource_id=metric_resource_id,
-    )
     data_date = source.data_date
     if data_date is None:
-        point_dates = [point_date for point in points if (point_date := _point_date(point)) is not None]
-        data_date = max(point_dates, default=datetime.now(UTC).date())
+        data_date = (
+            source.latest_measured_at.date() if source.latest_measured_at is not None else datetime.now(UTC).date()
+        )
 
     current_status = _current_status(result) or schemas.CurrentHealthStatus.UNABLE_TO_JUDGE
     trend_status = (
@@ -1053,21 +1289,25 @@ def get_kpi_metric_evidence(
     role = _role(scope_item, result)
     daily_aggregation = _metric_daily_aggregation(scope_item)
     derived_definition = _derived_definition(scope_item, payload) if role is schemas.MetricRole.DERIVED else None
-    numerator_points: list[dict[str, Any]] = []
-    denominator_points: list[dict[str, Any]] = []
+    metric_ids = [metric_resource_id]
     if derived_definition is not None:
-        numerator_points = list_kpi_points_v6(
-            task_id,
-            network_element_type=source.network_element_type or "",
-            measurement_unit_id=measurement_unit_id,
-            metric_resource_id=derived_definition.numerator_metric_id,
-        )
-        denominator_points = list_kpi_points_v6(
-            task_id,
-            network_element_type=source.network_element_type or "",
-            measurement_unit_id=measurement_unit_id,
-            metric_resource_id=derived_definition.denominator_metric_id,
-        )
+        metric_ids.extend([derived_definition.numerator_metric_id, derived_definition.denominator_metric_id])
+    metric_ids = list(dict.fromkeys(metric_ids))
+    points_by_metric = _load_metric_evidence_points(
+        source,
+        result,
+        measurement_unit_id=measurement_unit_id,
+        metric_resource_id=metric_resource_id,
+        metric_ids=metric_ids,
+        data_date=data_date,
+    )
+    points = points_by_metric[metric_resource_id]
+    numerator_points = (
+        points_by_metric[derived_definition.numerator_metric_id] if derived_definition is not None else []
+    )
+    denominator_points = (
+        points_by_metric[derived_definition.denominator_metric_id] if derived_definition is not None else []
+    )
     previous_date = data_date - timedelta(days=1)
     overall_points = _overall_points(points)
     overall_period = _overall_period_minutes(points)
@@ -1236,7 +1476,24 @@ def get_kpi_metric_technical_analysis(
 ) -> schemas.KpiTechnicalAnalysisV6:
     """返回同设备已完成任务的指标历史；无设备身份时明确返回空集合。"""
     source = _source_or_raise(task_id)
-    _metric_context(source, measurement_unit_id, metric_resource_id)
+    _, result = _metric_context(
+        source,
+        measurement_unit_id,
+        metric_resource_id,
+        allow_missing_result=True,
+    )
+    source_rule_code = result.get("source_rule_code") if result is not None else None
+    generation = None
+    if source.network_element_type and isinstance(source_rule_code, str) and source_rule_code.strip():
+        generation = get_active_kpi_point_generation_v6(
+            task_id,
+            network_element_type=source.network_element_type,
+            source_rule_code=source_rule_code,
+        )
+    point_data_available = bool(
+        generation is not None and (generation.file_count == 0 or generation.files_purged_at is None)
+    )
+    point_data_unavailable_reason = None if point_data_available else schemas.KpiEvidenceUnavailableReason.FILE_MISSING
     task_summary = get_task_summary(task_id)
     generated_at = datetime.now(UTC).isoformat()
     if task_summary is None or not task_summary.device_id:
@@ -1247,6 +1504,8 @@ def get_kpi_metric_technical_analysis(
             generated_at=generated_at,
             cross_task_history=[],
             version_comparisons=[],
+            point_data_available=point_data_available,
+            point_data_unavailable_reason=point_data_unavailable_reason,
         )
 
     # 历史仍只按同一设备、网元类型、测量单元和指标身份读取；当前合成基线没有
@@ -1269,6 +1528,8 @@ def get_kpi_metric_technical_analysis(
         generated_at=generated_at,
         cross_task_history=history.cross_task_history,
         version_comparisons=history.version_comparisons,
+        point_data_available=point_data_available,
+        point_data_unavailable_reason=point_data_unavailable_reason,
     )
 
 
@@ -1289,69 +1550,68 @@ def _completed_metric_history(
     device_id: str,
     current_version: str | None,
 ) -> _MetricHistory:
-    """读取同设备已完成任务的已发布点，按任务和系统版本生成稳定顺序。"""
+    """用 SQLite 日聚合生成同设备历史；不读取 generation 文件或旧点表。"""
     if task_completed_before is None:
         return _MetricHistory([], [])
-    start_date = (source.data_date or task_completed_before.date()) - timedelta(days=history_days - 1)
+    window_end_date = task_completed_before.date()
+    start_date = (source.data_date or window_end_date) - timedelta(days=history_days - 1)
     candidate_ids = list_previous_completed_task_ids(
         device_id,
         completed_before=task_completed_before,
         limit=max(history_days, version_limit * 5),
     )
+    candidates = list_kpi_history_candidates(
+        candidate_ids,
+        network_element_type=source.network_element_type or "",
+        measurement_unit_id=measurement_unit_id,
+        metric_resource_id=metric_resource_id,
+    )
+    aggregates_by_task = list_kpi_daily_aggregates_v6_for_tasks(
+        [candidate.task_id for candidate in candidates],
+        network_element_type=source.network_element_type or "",
+        measurement_unit_id=measurement_unit_id,
+        metric_resource_id=metric_resource_id,
+        object_key="__all__",
+        start_date=start_date,
+        end_date=window_end_date,
+    )
     history: list[schemas.KpiHistoryPointV6] = []
     by_version: dict[str, list[schemas.KpiVersionComparisonV6]] = defaultdict(list)
-    for candidate_id in candidate_ids:
-        candidate_source = get_kpi_workbench_source_data(candidate_id)
-        if candidate_source is None or not candidate_source.snapshot_present:
-            continue
-        if candidate_source.network_element_type != source.network_element_type:
-            continue
-        points = list_kpi_points_v6(
-            candidate_id,
-            network_element_type=candidate_source.network_element_type or "",
-            measurement_unit_id=measurement_unit_id,
-            metric_resource_id=metric_resource_id,
-            start_at=datetime.combine(start_date, datetime.min.time(), tzinfo=UTC),
-            end_at=task_completed_before,
+    for candidate in candidates:
+        aggregates = aggregates_by_task.get(candidate.task_id, [])
+        if candidate.source_rule_code:
+            aggregates = [
+                aggregate for aggregate in aggregates if aggregate.get("source_rule_code") == candidate.source_rule_code
+            ]
+        latest = next(
+            (aggregate for aggregate in reversed(aggregates) if int(aggregate.get("valid_count") or 0) > 0),
+            None,
         )
-        if not points:
+        if latest is None:
             continue
-        latest_point = points[-1]
-        measured_at = _point_datetime(latest_point)
-        if measured_at is None:
+        measured_date = latest.get("data_date")
+        if not isinstance(measured_date, date):
             continue
-        value = _optional_number(latest_point.get("value"))
+        value = _optional_number(latest.get("value_latest"))
         history.append(
             schemas.KpiHistoryPointV6(
-                task_id=candidate_id,
-                data_date=measured_at.date(),
+                task_id=candidate.task_id,
+                data_date=measured_date,
                 value=value,
                 status="ok" if value is not None else "no_data",
             )
         )
-        candidate_summary = get_task_summary(candidate_id)
-        version = candidate_summary.customer_version if candidate_summary is not None else None
+        version = candidate.version
         if version and version != current_version:
-            current_value = _optional_number(
-                next(
-                    (
-                        item.get("today_value")
-                        for item in candidate_source.metric_results
-                        if str(item.get("measurement_unit_id")) == measurement_unit_id
-                        and str(item.get("metric_resource_id")) == metric_resource_id
-                    ),
-                    None,
-                )
-            )
             by_version[version].append(
                 schemas.KpiVersionComparisonV6(
-                    task_id=candidate_id,
+                    task_id=candidate.task_id,
                     device_id=device_id,
                     version=version,
-                    data_date=measured_at.date(),
-                    current_value=current_value,
+                    data_date=measured_date,
+                    current_value=None,
                     comparison_value=value,
-                    change_value=(current_value - value if current_value is not None and value is not None else None),
+                    change_value=None,
                 )
             )
     current_value = next(

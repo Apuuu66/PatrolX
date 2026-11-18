@@ -1,33 +1,31 @@
 """磁盘现场留存治理：只保留最近 N 个任务现场，数据库长期保留。
 
 保留集合 = 按 ``COALESCE(last_run_at, created_at)`` 倒序前 50 个任务 ∪ 所有
-``pending``/``running`` 任务。清理只删磁盘，不删除或修改任何数据库行；单次删除失败
-只记录结构化日志，由下一次任务结束时的清理重试。
+``pending``/``running`` 任务。清理通过统一 purge job 删除任务现场，不改动任务行和四类
+台账；只把 active generation / 文件索引标记为文件已清理。单次删除失败保留可重试 job，
+由下一次任务结束时的清理重试。
 """
 
 from __future__ import annotations
 
-import shutil
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.core.archive import is_archive
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services import task_db
+from app.models.db import (
+    TaskKpiPointFile,
+    TaskKpiPointGeneration,
+    TaskKpiPointReadLease,
+    session_factory,
+)
+from app.services import kpi_point_publish, task_db
 
 logger = get_logger("patrolx.retention")
 
 MAX_RETAINED_SCENES = 50
 _EXEMPT_STATUSES = {"pending", "running"}
-
-
-def _task_id_for_package(package_name: str) -> str:
-    """由包名派生 task_id；延迟导入避免 cli ↔ services 的模块级导入环。"""
-    from app.cli import generate_task_id
-
-    return generate_task_id(package_name)
 
 
 def _sort_key(record: task_db.TaskRecordView) -> tuple[datetime, str]:
@@ -56,16 +54,84 @@ class CleanupResult:
     removed_packages: list[str] = field(default_factory=list)
     failed_paths: list[str] = field(default_factory=list)
     skipped_unknown: list[str] = field(default_factory=list)
+    blocked_tasks: list[str] = field(default_factory=list)
+    job_ids: list[str] = field(default_factory=list)
 
 
-def _remove_directory(path: Path, result: CleanupResult) -> None:
-    try:
-        shutil.rmtree(path)
-    except OSError as exc:
-        logger.warning("scene_cleanup_failed", path=str(path), error=str(exc), status="failed")
-        result.failed_paths.append(str(path))
+def _has_active_task_lease(task_id: str, *, now: datetime) -> bool:
+    """任务下任一未过期读租约都会阻止 retention 物理清理。"""
+    with session_factory() as session:
+        leases = session.query(TaskKpiPointReadLease).filter(TaskKpiPointReadLease.task_id == task_id).all()
+        return any(not kpi_point_publish.lease_expired({"expires_at": lease.expires_at}, now=now) for lease in leases)
+
+
+def _mark_task_files_purged(task_id: str, *, now: datetime) -> None:
+    """保留 active generation/manifest 行，只标记其文件已随任务现场清理。"""
+    with session_factory() as session:
+        session.query(TaskKpiPointGeneration).filter(
+            TaskKpiPointGeneration.task_id == task_id,
+            TaskKpiPointGeneration.status == "active",
+            TaskKpiPointGeneration.files_purged_at.is_(None),
+        ).update({TaskKpiPointGeneration.files_purged_at: now}, synchronize_session=False)
+        session.query(TaskKpiPointFile).filter(
+            TaskKpiPointFile.task_id == task_id,
+            TaskKpiPointFile.purged_at.is_(None),
+        ).update({TaskKpiPointFile.purged_at: now}, synchronize_session=False)
+        session.commit()
+
+
+def _cleanup_task(
+    task_id: str,
+    *,
+    output_dir: Path,
+    uploads_dir: Path,
+    result: CleanupResult,
+    now: datetime,
+) -> None:
+    """通过 retention purge job 清理单个非保留任务。"""
+    output_path = output_dir / task_id
+    uploads_path = uploads_dir / task_id
+    existing_paths = [path for path in (output_path, uploads_path) if path.exists() or path.is_symlink()]
+    if not existing_paths:
         return
-    result.removed_directories.append(str(path))
+    if _has_active_task_lease(task_id, now=now):
+        result.blocked_tasks.append(task_id)
+        logger.info("scene_cleanup_blocked", task_id=task_id, reason="lease_active")
+        return
+
+    job = kpi_point_publish.enqueue_purge_job(
+        task_id,
+        job_kind="retention",
+        paths=(f"output:{task_id}", f"uploads:{task_id}"),
+        now=now,
+    )
+    result.job_ids.append(job.job_id)
+    claimed = kpi_point_publish.claim_purge_job(job.job_id, now=now)
+    if claimed is None:
+        result.blocked_tasks.append(task_id)
+        logger.info("scene_cleanup_blocked", task_id=task_id, reason="purge_job_busy", job_id=job.job_id)
+        return
+
+    purge_result = kpi_point_publish.run_purge_job(
+        job.job_id,
+        root=output_dir,
+        uploads_root=uploads_dir,
+        now=now,
+    )
+    if purge_result.status != "completed":
+        result.failed_paths.extend(str(path) for path in existing_paths)
+        logger.warning(
+            "scene_cleanup_failed",
+            task_id=task_id,
+            job_id=job.job_id,
+            error_code=purge_result.error_code,
+            next_retry_at=purge_result.next_retry_at,
+            status="failed",
+        )
+        return
+
+    _mark_task_files_purged(task_id, now=now)
+    result.removed_directories.extend(str(path) for path in existing_paths)
 
 
 def cleanup(
@@ -74,14 +140,16 @@ def cleanup(
     uploads: Path | None = None,
     records: list[task_db.TaskRecordView] | None = None,
 ) -> CleanupResult:
-    """清理不在保留集合内的任务现场；只删磁盘，不碰数据库。"""
+    """清理不在保留集合内的任务现场；通过 purge job，不删除任务资产行。"""
     output_dir = output or settings.output
     uploads_dir = uploads or settings.uploads
     rows = task_db.list_task_records() if records is None else records
     known_ids = {record.task_id for record in rows}
     retained = retained_task_ids(rows)
     result = CleanupResult(retained=retained)
+    now = datetime.now(UTC)
 
+    disk_task_ids: set[str] = set()
     for base in (uploads_dir, output_dir):
         if not base.is_dir():
             continue
@@ -92,24 +160,16 @@ def cleanup(
             if task_id not in known_ids:
                 result.skipped_unknown.append(str(child))
                 continue
-            if task_id in retained:
-                continue
-            _remove_directory(child, result)
+            disk_task_ids.add(task_id)
 
-    if uploads_dir.is_dir():
-        for path in sorted(uploads_dir.iterdir()):
-            if not path.is_file() or not is_archive(path):
-                continue
-            derived_id = _task_id_for_package(path.name)
-            if derived_id not in known_ids or derived_id in retained:
-                continue
-            try:
-                path.unlink()
-            except OSError as exc:
-                logger.warning("scene_cleanup_failed", path=str(path), error=str(exc), status="failed")
-                result.failed_paths.append(str(path))
-                continue
-            result.removed_packages.append(str(path))
+    for task_id in sorted(disk_task_ids - retained):
+        _cleanup_task(
+            task_id,
+            output_dir=output_dir,
+            uploads_dir=uploads_dir,
+            result=result,
+            now=now,
+        )
 
     logger.info(
         "scene_cleanup_done",
@@ -117,6 +177,8 @@ def cleanup(
         removed_directory_count=len(result.removed_directories),
         removed_package_count=len(result.removed_packages),
         failed_count=len(result.failed_paths),
+        blocked_count=len(result.blocked_tasks),
+        purge_job_count=len(result.job_ids),
     )
     return result
 

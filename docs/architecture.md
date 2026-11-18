@@ -105,8 +105,8 @@ python build.py lint
   `scripts/create_default_admin.py` 初始化默认管理员，目标管理员已存在时可重置密码。
 - 一次上传一个包，创建一个任务。
 - 任务之间串行消费；任务内按 `EXTRACT → PREPARE → INSPECT → 收尾` 固定屏障执行，`PREPARE` / `INSPECT` 阶段内最多 4 个进程并行（固定并行度，无配置入口）。
-- SQLite 是界面展示数据的唯一来源：任务快照（元数据、运行字段、准备摘要）、规则结果、KPI 历史点、设备台账与 KPI 配置均长期保存在 DB。
-- `uploads/`、`output/` 降级为执行期现场（原始包、解压数据、规则 JSON 副本、执行日志、报告），按留存策略只保留最近 50 个任务的现场。
+- SQLite 是界面汇总查询的权威来源：任务快照（元数据、运行字段、准备摘要）、规则结果、KPI 最终结果、日聚合、generation 与文件清单索引、设备台账和 KPI 配置均保存在 DB；KPI 原始逐点数据只写入 Parquet generation，不进入 SQLite。
+- `uploads/`、`output/` 保存原始包、解压数据、规则 JSON 副本、KPI Parquet/manifest、执行日志和报告，按留存策略只保留最近 50 个任务的现场。
 - 前端通过 `/api/v2` 访问后端，API 客户端由 OpenAPI 生成。
 
 启动：
@@ -167,10 +167,12 @@ python run_online.py
 
 8. **终态发布与留存治理**
    - 任务进入终态时，父进程先用快速事务发布任务行（含 `last_run_at`、`duration_ms`、`preparation`）与全部规则结果（含 `pkg.extract.main`、`pkg.extract.classification`），随后写 `task.json`。
-   - 本次 KPI 历史点在终态可见后独立镜像到 SQLite；镜像失败只记录 `task_kpi_mirror_failed`，不回滚已经提交的任务终态。启动回填可从终态 `system.json` 与规则结果恢复缺失 `task.json` 的任务，无需先等待完整 KPI 索引。
+   - KPI 规则将逐点数据写入任务现场的 Parquet generation；manifest 与文件清单记录 SHA-256、行数、分区和时间范围，Parquet 是逐点数据的唯一权威来源。
+   - v6 终态发布在 SQLite 中整批写入 KPI 范围快照、最终指标结果、日聚合、active generation 与文件清单索引；核心汇总、筛选、关注与趋势查询只读 SQLite，证据按需读取 Parquet，技术分析读取 SQLite 历史与 active generation 元数据，明细不可用时保持 `200` 降级。KPI 发布失败只记录 `task_kpi_v6_publish_failed`，不回滚已经可见的任务终态。
+   - 启动回填可从终态 `system.json` 与规则结果恢复缺失 `task.json` 的任务，但不回填、不读取 KPI 逐点 JSONL，也不从现场重建缺失的历史点。
    - 终态发布完成并写出现场文件后触发留存清理。
-   - 留存清理只删除磁盘现场，不改动任何 DB 行；保留集合 = 按 `COALESCE(last_run_at, created_at)` 倒序的前 50 个任务 ∪ 全部 `pending` / `running` 任务。
-   - 重跑、全量/增量重建与单规则重跑同样整批替换该任务的规则结果与 KPI 历史点：只保留最新一次执行结果，不做版本历史。
+   - 留存清理通过 purge job 只删除磁盘现场，不删除数据库业务行，仅把 active generation 和文件索引标记为文件已清理；保留集合 = 按 `COALESCE(last_run_at, created_at)` 倒序的前 50 个任务 ∪ 全部 `pending` / `running` 任务。
+   - 重跑、全量/增量重建与单规则重跑整批替换任务规则结果、KPI 最终结果与日聚合，并发布新的 active generation；旧 generation 只按清理协议回收，不在查询路径中形成混合版本。
    - 执行日志与报告不入库，随现场清理一同消失；现场缺失时报告/日志接口返回 410 `scene_cleaned`，重跑与重建返回 410 并提示重新上传同名数据包、确认覆盖后全量重建。
    - 界面重传同名包先弹覆盖确认，确认后清空旧任务并用当前数据包全量重建（033 FR-024、034 FR-013）。创建接口的同名 checksum 恢复矩阵仅作探测未命中兜底：现场缺失且 checksum 一致时写回 `uploads/<task_id>/` 现场（不自动重跑），不一致返回 409 `package_checksum_conflict`。
 
@@ -238,17 +240,17 @@ output/
 
 生命周期：
 
-- 数据库长期保留任务行、规则结果与 KPI 历史点（人工删除除外），是界面展示的唯一来源；磁盘现场按“最近 50 个任务”策略自动清理。
+- 数据库保存任务行、规则结果、KPI 最终结果、日聚合及 generation/文件清单索引，作为界面核心查询的权威来源；任务派生数据可按留存或显式删除策略清理，四类局点设备台账是永久资产。
 - `.classification.staging/` 只存在于分类执行期间；发布成功后删除，失败则回滚并清理。
 - manifest v5 是分类目录、entries、ignored、conflicts、failures 和 catalog 的一致性凭据；目录扫描结果不构成事实。
 - 保留集合 = 按 `COALESCE(last_run_at, created_at)` 倒序的前 50 个任务 ∪ 全部 `pending` / `running` 任务（执行中的任务豁免清理）。
 - 清理范围：`uploads/<task_id>/`、`output/<task_id>/` 中不在保留集合内的任务目录，以及 `uploads/` 根目录中可派生已知 task_id 的散包；无法归属到已知任务的目录与散包不删除。
 - 清理触发点：每次任务终态发布完成后（完成/失败/重跑/重建/单规则重跑，含本地 CLI）；创建接口的兜底恢复写回现场不触发清理，界面覆盖重建按删除 + 重建的正常终态触发。
-- 清理只删磁盘、不改 DB：现场被清理后任务列表、详情、规则结果、发现、KPI 趋势与台账仍从 DB 完整可查；删除失败的目录记录结构化日志，由下一次任务结束时的清理重试。
+- retention 只通过 purge job 清理磁盘现场，不删除任务行和四类台账；现场被清理后任务列表、详情、规则结果、发现、KPI 日趋势与台账仍从 DB 可查，KPI 证据因 Parquet 文件已清理返回 `424 kpi_evidence_unavailable`，技术分析保留 `200` 降级。删除失败的目录记录结构化日志，由下一次任务结束时的清理重试。
 - `.main/` 是任务现场的一部分，随现场清理一同删除。
-- 删除任务必须级联删除 `uploads/<task_id>/` 和 `output/<task_id>/`；先删除文件现场，成功后再删除 `tasks`、`task_rule_results`、`task_kpi_points` 记录。
-- 文件现场删除失败返回 `task_delete_failed`，携带任务标识、现场位置、失败路径、原因，以及可选的路径长度与上限；任务保持可列出并允许重试。
-- 升级到本版本时，启动阶段对既有 `output/` 任务做一次幂等回填（任务行、规则结果、KPI 历史点），回填完成前不执行留存清理。
+- 显式删除任务先以事务写入 purge fence 并删除全部任务派生 DB 行，再通过可重试 purge job 删除 `uploads/<task_id>/` 与 `output/<task_id>/`；物理删除失败不回滚逻辑删除，也不影响四类局点设备台账资产。
+- retention 与显式删除都必须使用显式路径、lease/fence 和 purge job，禁止直接 `rmtree`；执行中任务、重跑中任务和未过期证据读取 lease 不得被误删。
+- 升级到本版本时执行一次幂等破坏性迁移，删除旧逐点表及索引、回收 SQLite 空间，并校验台账资产不变；启动回填只恢复任务行与规则结果，不读取旧 JSONL、KPI 点或旧点表。
 
 ## 6. 包分类与解压
 
@@ -517,7 +519,7 @@ InspectionTask
 
 - 任务、系统、规则、发现使用契约 Schema 定义。
 - 本地 CLI 和在线 API 返回同一套结构，且都写入同一个 SQLite 快照，双模式结果一致。
-- 界面展示数据（任务列表/详情、规则结果、发现、指标、KPI 趋势）唯一来源是 SQLite：规则结果按 `task_id + rule_code` 最新一次执行整批替换，不做版本历史。
+- 界面核心查询（任务列表/详情、规则结果、发现、KPI 指标与日趋势）唯一来源是 SQLite：规则结果按 `task_id + rule_code` 最新一次执行整批替换，不做版本历史；KPI 单指标证据不属于核心查询，按需读取 Parquet。
 - 规则结果 JSON 同时留在 `output/<task_id>/rules/` 作为执行期现场副本，供报告渲染与单规则重跑复用；现场缺失不影响界面查询。
 - `metric.key` 是跨任务稳定标识，不可随意变更。
 
@@ -525,9 +527,9 @@ InspectionTask
 
 默认存储：
 
-- SQLite：任务快照（元数据、运行字段 `last_run_at` / `duration_ms`、准备摘要、包 checksum）、任务规则/KPI 范围快照、v6 KPI 结果与历史点、团队关注、规则网元归属与审计、局点设备台账资产，以及按网元类型隔离的 v6 测量单元、绑定、派生和维护口径。
+- SQLite：任务快照（元数据、运行字段 `last_run_at` / `duration_ms`、准备摘要、包 checksum）、任务规则/KPI 范围快照、v6 KPI 最终结果、日聚合、generation/文件清单索引、团队关注、规则网元归属与审计、局点设备台账资产，以及按网元类型隔离的 v6 测量单元、绑定、派生和维护口径。
 - KPI 基础资源：`deploy/data/kpi/base/` 只保存基础指标和预留单位；Git 是基础资源权威来源，SQLite 是动态口径权威来源。
-- 文件：原始包、解压数据、规则结果副本、报告、执行日志、任务 KPI 快照和任务台账证据 `inventory.json`；文件是执行期现场，不是界面展示的数据源。
+- 文件：原始包、解压数据、规则结果副本、报告、执行日志、KPI Parquet generation/manifest 和任务台账证据 `inventory.json`；文件是执行期现场，其中 KPI Parquet 是该任务逐点证据的唯一来源。
 - 结果文档按任务 → 规则平铺组织。
 - 磁盘现场留存：`uploads/<task_id>/` 与 `output/<task_id>/` 只保留最近 50 个任务（按 `COALESCE(last_run_at, created_at)` 倒序），执行中任务豁免；无配置入口，删除失败下次任务结束时重试。
 - 现场缺失语义：报告与执行日志接口返回 410 `scene_cleaned`；重跑/重建返回 410 并提示重新上传同名数据包、确认覆盖后全量重建；界面重传同名包先覆盖确认再全量重建，创建接口保留 checksum 兜底矩阵（一致写回现场、不一致 409 `package_checksum_conflict`）。
@@ -613,11 +615,13 @@ KPI CSV 允许表头前存在 `key：value` 元数据行；中英文表头互斥
 - **结果工作台**：默认“需处理”，另有“团队关注”和“全部指标”；汇总、视图计数与过滤均由 v6 服务端
   统一计算。证据按指标按需读取，单个证据失败不阻断汇总或其他行。页面不提供健康分、风险排序、
   旧 KPI 总览或独立单任务趋势入口。
-- **结果形态**：任务 KPI 范围和结果发布到 `task_kpi_scope_snapshots`、`task_kpi_scope_items`、
-  `task_kpi_metric_results_v6` 与 `task_kpi_points_v6`；`metadata.measurement_units[]` 和
-  `metadata.daily_health` 仍作为规则结果现场副本。SQLite 是工作台查询的权威来源。
-- **历史**：任务结果组织完成后维护任务私有历史索引；跨任务趋势和版本对比只在证据抽屉的次级技术分析中
-  按需读取，不参与首屏汇总、需处理分组或排序。
+- **结果形态**：任务 KPI 范围和最终结果发布到 `task_kpi_scope_snapshots`、`task_kpi_scope_items`、
+  `task_kpi_metric_results_v6` 与 `task_kpi_metric_daily_aggregates_v6`；逐点数据发布到
+  `output/<task_id>/kpi/points/<generation_id>/` 下的 Parquet + manifest，SQLite 只保留
+  `task_kpi_point_generations` / `task_kpi_point_files` 索引。`metadata.measurement_units[]` 和
+  `metadata.daily_health` 仍作为规则结果现场副本。
+- **历史**：7 日趋势、跨任务历史和版本对比读取 SQLite 日聚合与最终结果；单指标证据只在现有证据抽屉中
+  按需读取对应 generation 的目标 Parquet 文件，不参与首屏汇总、需处理分组或排序。
 
 #### 规则网元归属
 

@@ -40,6 +40,7 @@ def _rule(
     *,
     source_patterns: list[str] | None,
     prepare: PrepareSpec | None = None,
+    run_on_no_match: bool = False,
 ) -> None:
     registry.register(
         Inspector(
@@ -55,6 +56,7 @@ def _rule(
             source_patterns=source_patterns,
             run=run,
             prepare=prepare,
+            run_on_no_match=run_on_no_match,
         )
     )
 
@@ -658,6 +660,40 @@ def test_single_rule_rerun_hashes_package_once_per_context(tmp_path: Path, monke
 
     assert checksum_calls == [package]
     assert main_calls == [sha256_file(package), sha256_file(package)]
+
+
+def test_run_on_no_match_executes_rule_with_empty_sources_but_preserves_skip(
+    tmp_path: Path,
+) -> None:
+    """显式声明无匹配仍执行的规则必须收到空来源并自行返回 SKIP 语义。"""
+    _file(tmp_path, "basic/a.txt")
+    write_catalog_manifest(tmp_path, ["basic/a.txt"])
+    registry = RuleRegistry()
+    observed_files: list[tuple[str, ...]] = []
+
+    def inspect(ctx: RuleContext) -> object:
+        observed_files.append(tuple(path.as_posix() for path in ctx.files))
+        return make_result(
+            registry.get("rule.empty"),
+            status=RuleStatus.SKIP,
+            summary="没有可巡检源文件",
+            skip_reason="没有可巡检源文件",
+            metadata={"empty_generation": True},
+        )
+
+    _rule(
+        registry,
+        "rule.empty",
+        inspect,
+        source_patterns=[r"kpi/.*\.csv"],
+        run_on_no_match=True,
+    )
+    result = Executor(registry).run_all(_context(tmp_path))["rule.empty"]
+
+    assert observed_files == [()]
+    assert result.status == RuleStatus.SKIP
+    assert result.skip_reason == "没有可巡检源文件"
+    assert result.metadata == {"empty_generation": True}
 
 
 def test_no_match_skip_reason_reports_v5_context(tmp_path: Path) -> None:

@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from app.core.archive import is_archive
 from app.core.checksum import sha256_file
 from app.core.config import settings
-from app.core.logging import get_logger
+from app.core.logging import configure_logging, get_logger
 from app.core.metrics import TASKS_TOTAL
 from app.inspectors.pkg import EXTRACT_MANIFEST
 from app.inspectors.registry import registry
@@ -301,6 +301,16 @@ def _load_old_task(task_id: str) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _publish_kpi_v6_safely(task: InspectionTask, *, output_root: Path | None = None) -> None:
+    """发布 KPI v6 终态；失败只记日志，不回滚已经完成的规则重跑。"""
+    try:
+        from app.services.kpi_v6_terminal_publish import publish_kpi_v6_from_scene
+
+        publish_kpi_v6_from_scene(task, output=output_root or settings.output)
+    except Exception:  # noqa: BLE001 - v6 发布失败不得把已完成任务改回失败
+        logger.exception("task_kpi_v6_publish_failed", task_id=task.task_id)
+
+
 def _publish_terminal(
     task: InspectionTask,
     publish: Callable[[InspectionTask], None] | None,
@@ -320,18 +330,9 @@ def _publish_terminal(
         # 再写 task.json；KPI 镜像独立执行，不能阻塞终态可见。
         from app.services import task_db
 
-        task_db.publish_from_scene(task, output=base, include_kpi=False)
+        task_db.publish_from_scene(task, output=base)
         store.save_task_meta(base, task)
-        try:
-            task_db.publish_kpi_from_scene(task.task_id, output=base)
-        except Exception:  # noqa: BLE001 - KPI 镜像失败不得把已完成任务改回失败
-            logger.exception("task_kpi_mirror_failed", task_id=task.task_id)
-        try:
-            from app.services.kpi_v6_terminal_publish import publish_kpi_v6_from_scene
-
-            publish_kpi_v6_from_scene(task, output=base)
-        except Exception:  # noqa: BLE001 - v6 发布失败不得把已完成任务改回失败
-            logger.exception("task_kpi_v6_publish_failed", task_id=task.task_id)
+        _publish_kpi_v6_safely(task, output_root=base)
         # 本地模式与在线模式共用留存清理语义：终态发布后清理超期现场。
         from app.services import retention
 
@@ -756,6 +757,10 @@ def run_single_rule(
         task_path = settings.output / task_id / "task.json"
         store.write_json_atomic(task_path, old)
     report = render_report(settings.output, task_id, system, completed_at=store.now_utc())
+    if old and code == "kpi.measurement_units":
+        published_task = store.load_task_meta(settings.output, task_id) or task_db.get_task(task_id)
+        if published_task is not None:
+            _publish_kpi_v6_safely(published_task)
     result = executor.collected[code]
     print(
         f"规则 {code}: {result.status.value} | {result.summary or ''} | "
@@ -890,6 +895,7 @@ def _classification_diagnostic_error(summary: str, exc: Exception) -> RuleDepend
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_logging()
     parser = argparse.ArgumentParser(prog="patrolx", description="PatrolX 本地开发模式")
     parser.set_defaults(task_id=None)
     sub = parser.add_subparsers(dest="cmd")

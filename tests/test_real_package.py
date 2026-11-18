@@ -152,6 +152,22 @@ def test_real_package_fixture_variants_are_repeatable(tmp_path: Path) -> None:
         )
 
 
+def test_real_package_representative_kpi_variant_preserves_rule_inputs(tmp_path: Path) -> None:
+    """紧凑变体只裁剪重复点文件，仍保留中英文 KPI 规则输入。"""
+    package = build_real_package(tmp_path / "representative", representative_kpi=True)
+    kpi_name = (
+        "Outer Device/Problem 038/wrapper/UMF Problem Scene/Performance Measurement Results/PerfResult_20260918.zip"
+    )
+    with zipfile.ZipFile(package) as archive:
+        with zipfile.ZipFile(io.BytesIO(archive.read(kpi_name))) as kpi_archive:
+            members = kpi_archive.namelist()
+            assert len(members) == 2
+            contents = [kpi_archive.read(name).decode("utf-8") for name in members]
+
+    assert any("呼叫请求次数" in content for content in contents)
+    assert any("Media Resource Creation Success Rate(%)" in content for content in contents)
+
+
 def test_umf_fixture_covers_real_directory_routes_and_archive_members(tmp_path: Path) -> None:
     """UMF 合成目录覆盖外层包装、大小写、74 KPI、14 MESH 和未命中文件。"""
     package = build_real_package(tmp_path / "first")

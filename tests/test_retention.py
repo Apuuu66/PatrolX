@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import shutil
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,8 +14,15 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.models.db import TaskRecord, session_factory
-from app.services import retention
+from app.models.db import (
+    TaskDataPurgeJob,
+    TaskKpiPointFile,
+    TaskKpiPointGeneration,
+    TaskKpiPointReadLease,
+    TaskRecord,
+    session_factory,
+)
+from app.services import kpi_point_publish, retention
 from tests.baseline_helpers import Env, setup_env, upload_package, wait_for_task
 
 client = TestClient(app)
@@ -56,6 +62,85 @@ def _seed(
     (env.output / task_id).mkdir(parents=True, exist_ok=True)
     (env.output / task_id / "task.json").write_text("{}", encoding="utf-8")
     return task_id
+
+
+def _seed_generation(task_id: str) -> tuple[str, str]:
+    """为保留任务创建一条 active generation 及文件索引。"""
+    generation_id = f"gen-{task_id}"
+    file_id = f"file-{task_id}"
+    (Path(retention.settings.output) / task_id / "kpi" / "points" / generation_id).mkdir(parents=True, exist_ok=True)
+    with session_factory() as session:
+        session.add(
+            TaskKpiPointGeneration(
+                generation_id=generation_id,
+                task_id=task_id,
+                network_element_type="UMF",
+                source_rule_code="kpi.measurement_units",
+                owner_key="UMF:kpi.measurement_units",
+                rule_version="3.4.0",
+                generation_seq=1,
+                status="active",
+                manifest_path=f"kpi/points/{generation_id}/manifest.json",
+                manifest_digest="a" * 64,
+                schema_version=1,
+                file_count=1,
+                point_count=1,
+                byte_count=128,
+                min_measured_at=BASE,
+                max_measured_at=BASE,
+                failure_reason=None,
+                files_purged_at=None,
+                created_at=BASE,
+                validated_at=BASE,
+                activated_at=BASE,
+                superseded_at=None,
+                cleaned_at=None,
+            )
+        )
+        session.add(
+            TaskKpiPointFile(
+                file_id=file_id,
+                generation_id=generation_id,
+                task_id=task_id,
+                network_element_type="UMF",
+                source_rule_code="kpi.measurement_units",
+                measurement_unit_id="MU-1",
+                metric_resource_id="ME-SUCCESS-RATE",
+                partition_key="UMF/kpi/measurement_units/MU-1/ME-SUCCESS-RATE/2026-09-01",
+                data_date=BASE.date(),
+                relative_path=f"kpi/points/{generation_id}/part-0.parquet",
+                sha256="b" * 64,
+                byte_count=128,
+                row_count=1,
+                row_group_count=1,
+                min_measured_at=BASE,
+                max_measured_at=BASE,
+                min_object_key="pod-a",
+                max_object_key="pod-a",
+                created_at=BASE,
+                purged_at=None,
+            )
+        )
+        session.commit()
+    return generation_id, file_id
+
+
+def _seed_lease(task_id: str, generation_id: str, *, expires_at: datetime) -> str:
+    lease_id = f"lease-{task_id}"
+    with session_factory() as session:
+        session.add(
+            TaskKpiPointReadLease(
+                lease_id=lease_id,
+                generation_id=generation_id,
+                task_id=task_id,
+                owner_token="reader",
+                acquired_at=BASE,
+                heartbeat_at=BASE,
+                expires_at=expires_at,
+            )
+        )
+        session.commit()
+    return lease_id
 
 
 def _disk_task_ids(env: Env) -> set[str]:
@@ -132,27 +217,101 @@ def test_never_run_tasks_sort_by_created_at(monkeypatch, tmp_path: Path) -> None
 
 
 def test_cleanup_failure_is_logged_and_other_removals_continue(monkeypatch, tmp_path: Path, capsys) -> None:
-    """单个目录删除失败只记录日志并留待下次重试，不影响其他任务的清理。"""
+    """单个任务 purge 失败保留可重试 job，不影响其他任务的清理。"""
     env = setup_env(tmp_path, monkeypatch)
     ids = [_seed(env, index=index) for index in range(52)]
     failing = env.output / ids[0]
-    real_rmtree = shutil.rmtree
+    real_remove_path = kpi_point_publish._remove_path
 
-    def flaky_rmtree(path: str | Path, *args, **kwargs) -> None:
-        if Path(path) == failing:
+    def flaky_remove_path(path: Path, relative_path: str) -> None:
+        if path.resolve(strict=False) == failing.resolve(strict=False):
             raise OSError("模拟删除失败")
-        real_rmtree(path, *args, **kwargs)
+        real_remove_path(path, relative_path)
 
-    monkeypatch.setattr(retention.shutil, "rmtree", flaky_rmtree)
+    monkeypatch.setattr(kpi_point_publish, "_remove_path", flaky_remove_path)
 
     result = retention.cleanup()
 
-    assert result.failed_paths == [str(failing)]
-    assert failing.is_dir(), "删除失败的任务现场保留，等待下次清理重试"
+    assert str(failing) in result.failed_paths
+    assert failing.is_dir(), "删除失败的任务现场保留，等待 job 重试"
     assert not (env.output / ids[1]).exists(), "其他超期任务继续清理"
     assert not (env.uploads / ids[1]).exists()
+    with session_factory() as session:
+        job = (
+            session.query(TaskDataPurgeJob)
+            .filter(
+                TaskDataPurgeJob.task_id == ids[0],
+                TaskDataPurgeJob.job_kind == "retention",
+            )
+            .one()
+        )
+        assert job.status == "failed"
+        assert job.error_code == "purge_io_failed"
+        assert job.next_retry_at is not None
     captured = capsys.readouterr()
     assert "scene_cleanup_failed" in captured.out + captured.err, "删除失败必须留日志"
+
+
+def test_retention_marks_active_generation_files_purged_without_deleting_manifest(monkeypatch, tmp_path: Path) -> None:
+    """Retention 通过 purge job 删文件，但 active generation、文件索引和任务行继续保留。"""
+    env = setup_env(tmp_path, monkeypatch)
+    ids = [_seed(env, index=index) for index in range(51)]
+    generation_id, file_id = _seed_generation(ids[0])
+
+    result = retention.cleanup()
+
+    assert str(env.output / ids[0]) in result.removed_directories
+    assert not (env.output / ids[0]).exists()
+    assert not (env.uploads / ids[0]).exists()
+    with session_factory() as session:
+        assert session.get(TaskRecord, ids[0]) is not None
+        generation = session.get(TaskKpiPointGeneration, generation_id)
+        point_file = session.get(TaskKpiPointFile, file_id)
+        assert generation is not None and generation.status == "active"
+        assert generation.files_purged_at is not None
+        assert point_file is not None and point_file.purged_at is not None
+        job = (
+            session.query(TaskDataPurgeJob)
+            .filter(
+                TaskDataPurgeJob.task_id == ids[0],
+                TaskDataPurgeJob.job_kind == "retention",
+            )
+            .one()
+        )
+        assert job.status == "completed"
+        assert job.paths == [f"output:{ids[0]}", f"uploads:{ids[0]}"]
+
+
+def test_retention_is_blocked_by_unexpired_read_lease(monkeypatch, tmp_path: Path) -> None:
+    """证据读取租约未过期时不得清理任务文件，也不得创建 purge job。"""
+    env = setup_env(tmp_path, monkeypatch)
+    ids = [_seed(env, index=index) for index in range(51)]
+    generation_id, _ = _seed_generation(ids[0])
+    lease_id = _seed_lease(ids[0], generation_id, expires_at=datetime.now(UTC) + timedelta(hours=1))
+
+    blocked = retention.cleanup()
+
+    assert ids[0] in blocked.blocked_tasks
+    assert (env.output / ids[0]).is_dir()
+    with session_factory() as session:
+        assert (
+            session.query(TaskDataPurgeJob)
+            .filter(
+                TaskDataPurgeJob.task_id == ids[0],
+                TaskDataPurgeJob.job_kind == "retention",
+            )
+            .count()
+            == 0
+        )
+        lease = session.get(TaskKpiPointReadLease, lease_id)
+        assert lease is not None
+        lease.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        session.commit()
+
+    cleaned = retention.cleanup()
+
+    assert ids[0] not in cleaned.blocked_tasks
+    assert not (env.output / ids[0]).exists()
 
 
 def test_terminal_task_triggers_retention_cleanup(monkeypatch, tmp_path: Path) -> None:

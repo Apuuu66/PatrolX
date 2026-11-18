@@ -1,12 +1,11 @@
-"""启动回填：现场任务导入 SQLite 的幂等与容错测试（034 US1 / T015）。"""
+"""启动回填：现场任务导入 SQLite 的幂等与容错测试。"""
 
 from __future__ import annotations
 
 import json
-import tracemalloc
 from datetime import UTC, datetime
 
-from app.models.db import TaskKpiPoint, TaskRecord, TaskRuleResult, session_factory
+from app.models.db import TaskKpiPointFile, TaskKpiPointGeneration, TaskRecord, TaskRuleResult, session_factory
 from app.models.schemas import InspectionTask, RuleResult, RuleStatus, Summary, SystemInspection, TaskStats
 from app.services import store, task_db
 from tests.baseline_helpers import setup_env
@@ -58,7 +57,7 @@ def _scene_task(task_id: str, *, status: str = "completed", visible: list[RuleRe
     )
 
 
-def _write_scene(env, task: InspectionTask, *, rules: list[RuleResult], points: list[dict[str, object]]) -> None:
+def _write_scene(env, task: InspectionTask, rules: list[RuleResult], *, legacy_jsonl: bool = False) -> None:
     """只写现场文件，不经过 save_task_meta（避免顺带写入任务行）。"""
     store.write_json_atomic(
         env.task_dir(task.task_id) / "task.json",
@@ -67,39 +66,31 @@ def _write_scene(env, task: InspectionTask, *, rules: list[RuleResult], points: 
     for rule in rules:
         path = env.rules_dir(task.task_id) / f"{rule.code}.json"
         store.write_json_atomic(path, rule.model_dump(by_alias=True, mode="json"))
-    index = env.task_dir(task.task_id) / "kpi" / "history" / "index.jsonl"
-    index.parent.mkdir(parents=True, exist_ok=True)
-    lines = [json.dumps(point, ensure_ascii=False) for point in points]
-    index.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    if legacy_jsonl:
+        index = env.task_dir(task.task_id) / "kpi" / "history" / "index.jsonl"
+        index.parent.mkdir(parents=True, exist_ok=True)
+        index.write_text('{"task_id": "legacy", "value": 1}\n', encoding="utf-8")
 
 
-def _point(task_id: str, *, value: float) -> dict[str, object]:
-    return {
-        "task_id": task_id,
-        "rule_code": KPI_CODE,
-        "measurement_unit_id": "MU",
-        "metric_resource_id": "ME",
-        "object_key": "pod-a",
-        "period_minutes": 15,
-        "measured_at": "2026-09-10T10:00:00+00:00",
-        "value": value,
-        "source_file": "data/metrics.csv",
-        "line_number": 1,
-    }
-
-
-def _scene_rows(task_id: str) -> tuple[int, int]:
+def _point_store_counts(task_id: str) -> tuple[int, int]:
     with session_factory() as session:
-        rule_rows = session.query(TaskRuleResult).filter(TaskRuleResult.task_id == task_id).count()
-        point_rows = session.query(TaskKpiPoint).filter(TaskKpiPoint.task_id == task_id).count()
-    return rule_rows, point_rows
+        generation_rows = (
+            session.query(TaskKpiPointGeneration).filter(TaskKpiPointGeneration.task_id == task_id).count()
+        )
+        file_rows = session.query(TaskKpiPointFile).filter(TaskKpiPointFile.task_id == task_id).count()
+    return generation_rows, file_rows
 
 
-def test_backfill_imports_scene_task_with_rules_and_kpi(tmp_path, monkeypatch) -> None:
+def _rule_count(task_id: str) -> int:
+    with session_factory() as session:
+        return int(session.query(TaskRuleResult).filter(TaskRuleResult.task_id == task_id).count())
+
+
+def test_backfill_imports_scene_task_with_rules_and_ignores_legacy_jsonl(tmp_path, monkeypatch) -> None:
     env = setup_env(tmp_path, monkeypatch)
     task_id = "task-backfill-full"
     task = _scene_task(task_id)
-    _write_scene(env, task, rules=[_rule(HIDDEN_CODE, order=0), _rule()], points=[_point(task_id, value=7)])
+    _write_scene(env, task, rules=[_rule(HIDDEN_CODE, order=0), _rule()], legacy_jsonl=True)
 
     assert task_db.get_task_summary(task_id) is None
     assert task_db.backfill_from_output(env.output) == 1
@@ -114,55 +105,35 @@ def test_backfill_imports_scene_task_with_rules_and_kpi(tmp_path, monkeypatch) -
     assert summary.last_run_at == CREATED_AT
     assert summary.duration_ms == 240_000
     assert [result.code for result in task_db.list_rule_results(task_id)] == [HIDDEN_CODE, KPI_CODE]
-    assert [point["value"] for point in task_db.list_kpi_points(task_id)] == [7.0]
+    assert _point_store_counts(task_id) == (0, 0)
     assert task_db.get_run_fields(task_id) == (CREATED_AT, 240_000, "c" * 64)
-
-
-def test_backfill_streams_large_kpi_index_file(tmp_path, monkeypatch) -> None:
-    """启动回填读取大索引时必须逐行消费，不能把整文件、行列表和全部对象同时留在内存。"""
-    env = setup_env(tmp_path, monkeypatch)
-    task_id = "task-backfill-streaming"
-    task = _scene_task(task_id)
-    _write_scene(env, task, rules=[_rule()], points=[])
-    index = env.task_dir(task_id) / "kpi" / "history" / "index.jsonl"
-    with index.open("w", encoding="utf-8") as fh:
-        for value in range(60_000):
-            fh.write(json.dumps(_point(task_id, value=value), ensure_ascii=False) + "\n")
-
-    tracemalloc.start()
-    try:
-        assert task_db.import_task_from_output(task_id, output=env.output)
-        _, peak = tracemalloc.get_traced_memory()
-    finally:
-        tracemalloc.stop()
-
-    assert peak < 40 * 1024 * 1024
-    assert _scene_rows(task_id) == (1, 60_000)
+    assert not hasattr(task_db, "list_kpi_points")
+    assert not hasattr(task_db, "list_kpi_points_for_metric")
 
 
 def test_backfill_skips_already_indexed_task(tmp_path, monkeypatch) -> None:
     env = setup_env(tmp_path, monkeypatch)
     task_id = "task-backfill-indexed"
     task = _scene_task(task_id)
-    _write_scene(env, task, rules=[_rule()], points=[_point(task_id, value=1)])
+    _write_scene(env, task, rules=[_rule()])
     assert task_db.backfill_from_output(env.output) == 1
 
     changed = _scene_task(task_id, status="failed", visible=[_rule(), _rule(HIDDEN_CODE, order=0)])
-    _write_scene(env, changed, rules=[_rule(), _rule(HIDDEN_CODE, order=0)], points=[_point(task_id, value=99)])
+    _write_scene(env, changed, rules=[_rule(), _rule(HIDDEN_CODE, order=0)], legacy_jsonl=True)
 
     assert task_db.backfill_from_output(env.output) == 0
     summary = task_db.get_task_summary(task_id)
     assert summary is not None
     assert summary.status.value == "completed"
     assert [result.code for result in task_db.list_rule_results(task_id)] == [KPI_CODE]
-    assert [point["value"] for point in task_db.list_kpi_points(task_id)] == [1.0]
+    assert _point_store_counts(task_id) == (0, 0)
 
 
 def test_backfill_skips_broken_files_without_interrupting(tmp_path, monkeypatch) -> None:
     env = setup_env(tmp_path, monkeypatch)
     good_id = "task-backfill-good"
     task = _scene_task(good_id)
-    _write_scene(env, task, rules=[_rule()], points=[_point(good_id, value=2)])
+    _write_scene(env, task, rules=[_rule()], legacy_jsonl=True)
     broken_rule = env.rules_dir(good_id) / "broken.json"
     broken_rule.write_text("{broken", encoding="utf-8")
 
@@ -185,23 +156,26 @@ def test_backfill_is_idempotent(tmp_path, monkeypatch) -> None:
     env = setup_env(tmp_path, monkeypatch)
     task_id = "task-backfill-idempotent"
     task = _scene_task(task_id)
-    _write_scene(env, task, rules=[_rule()], points=[_point(task_id, value=3)])
+    _write_scene(env, task, rules=[_rule()])
 
     assert task_db.backfill_from_output(env.output) == 1
-    first_rows = _scene_rows(task_id)
+    first_rows = (_rule_count(task_id), *_point_store_counts(task_id))
     assert task_db.backfill_from_output(env.output) == 0
     assert task_db.backfill_from_output(env.output) == 0
-    assert _scene_rows(task_id) == first_rows == (1, 1)
+    assert (_rule_count(task_id), *_point_store_counts(task_id)) == first_rows == (1, 0, 0)
 
 
 def test_backfill_recovers_terminal_scene_without_task_json(tmp_path, monkeypatch) -> None:
-    """进程在写 task.json 前退出时，启动回填应从终态现场恢复任务。"""
+    """进程在写 task.json 前退出时，启动回填应从终态现场恢复任务与规则。"""
     env = setup_env(tmp_path, monkeypatch)
     task_id = "task-backfill-terminal"
     task = _scene_task(task_id)
     assert task.system is not None
     store.save_system(env.output, task_id, task.system)
     store.save_rule_result(env.output, task_id, _rule())
+    index = env.task_dir(task_id) / "kpi" / "history" / "index.jsonl"
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.write_text('{"task_id": "legacy", "value": 7}\n', encoding="utf-8")
     (env.task_dir(task_id) / "execution.log").write_text(
         json.dumps({"ts": "2026-09-10T08:00:00+00:00", "level": "info", "message": "任务开始"})
         + "\n"
@@ -228,11 +202,6 @@ def test_backfill_recovers_terminal_scene_without_task_json(tmp_path, monkeypatc
         )
         session.commit()
 
-    def unexpected_kpi_read(_task_dir, _task_id):
-        raise AssertionError("历史终态恢复不得等待 KPI 索引入库")
-
-    monkeypatch.setattr(task_db, "_read_kpi_index", unexpected_kpi_read)
-
     assert task_db.backfill_from_output(env.output) == 1
 
     summary = task_db.get_task_summary(task_id)
@@ -241,7 +210,8 @@ def test_backfill_recovers_terminal_scene_without_task_json(tmp_path, monkeypatc
     assert summary.completed_at == COMPLETED_AT
     assert summary.duration_ms == 240_000
     assert [result.code for result in task_db.list_rule_results(task_id)] == [KPI_CODE]
-    assert task_db.list_kpi_points(task_id) == []
+    assert _point_store_counts(task_id) == (0, 0)
+    assert not hasattr(task_db, "list_kpi_points")
     saved = json.loads((env.task_dir(task_id) / "task.json").read_text(encoding="utf-8"))
     assert saved["status"] == "completed"
     assert task_db.backfill_from_output(env.output) == 0

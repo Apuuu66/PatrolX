@@ -18,6 +18,7 @@ from unicodedata import normalize
 
 from sqlalchemy import exists, func, or_
 
+from app.core.config import settings
 from app.core.encoding import decode_text_with_fallback, read_text_with_fallback
 from app.core.logging import get_logger
 from app.models.db import (
@@ -28,7 +29,8 @@ from app.models.db import (
     session_factory,
 )
 from app.services.kpi_daily_health_snapshot import build_daily_health_snapshot
-from app.services.kpi_history import write_history_index
+from app.services.kpi_point_store import PointSource, build_point_generation
+from app.services.results import KPI_RULE_CODE
 
 
 class KpiMeasurementError(Exception):
@@ -1602,16 +1604,19 @@ def inspect_measurement_files(
     files: Iterable[tuple[str, Path]],
     *,
     output_root: Path | None = None,
+    network_element_type: str | None = None,
+    rule_version: str = "3.4.0",
+    scope_ids: set[tuple[str, str]] | frozenset[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """执行测量单元可读性巡检并返回通用结构。"""
     init_db()
+    normalized_scope = None if scope_ids is None else frozenset(scope_ids)
     file_items = list(files)
     # 绑定发现复用文件归属结果，并保留自动注册、冲突、重复列和解析失败诊断。
     discovered = discover_measurement_bindings(task_id, file_items)
     matched: list[dict[str, Any]] = []
     unmatched: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
-    history_records: list[dict[str, Any]] = []
     for file_result in discovered["files"]:
         if file_result["status"] == "matched":
             matched.append(file_result)
@@ -1698,6 +1703,49 @@ def inspect_measurement_files(
             .all()
         )
         metric_resources = {row.resource_id: row for row in metric_resource_rows}
+        scoped_bindings = [
+            binding
+            for binding in bindings
+            if normalized_scope is None or (binding.measurement_unit_id, binding.metric_resource_id) in normalized_scope
+        ]
+        point_source_units = {binding.measurement_unit_id for binding in scoped_bindings}
+        alias_groups: dict[str, list[str]] = {}
+        aliases_by_unit: dict[str, dict[str, list[str]]] = {}
+        for binding in sorted(
+            scoped_bindings,
+            key=lambda item: (
+                item.measurement_unit_id,
+                item.metric_resource_id or "",
+                item.raw_source_name,
+            ),
+        ):
+            if not binding.metric_resource_id:
+                continue
+            aliases = alias_groups.setdefault(binding.metric_resource_id, [])
+            if binding.raw_source_name not in aliases:
+                aliases.append(binding.raw_source_name)
+            unit_aliases = aliases_by_unit.setdefault(binding.measurement_unit_id, {})
+            unit_metric_aliases = unit_aliases.setdefault(binding.metric_resource_id, [])
+            if binding.raw_source_name not in unit_metric_aliases:
+                unit_metric_aliases.append(binding.raw_source_name)
+        point_sources: list[PointSource] = []
+        if alias_groups:
+            for file_result in matched:
+                unit_id = file_result.get("measurement_unit_id")
+                if not unit_id or unit_id not in point_source_units:
+                    continue
+                unit = session.get(KpiMeasurementResource, unit_id)
+                if unit is None:
+                    continue
+                point_sources.append(
+                    PointSource(
+                        source_file=str(file_result["source_file"]),
+                        path=Path(file_result["source_path"]),
+                        measurement_unit_id=unit_id,
+                        measurement_unit_name=unit.name_zh,
+                        alias_groups=aliases_by_unit.get(unit_id, {}),
+                    )
+                )
         for file_result in matched:
             unit_id = file_result["measurement_unit_id"]
             unit = session.get(KpiMeasurementResource, unit_id)
@@ -1841,19 +1889,6 @@ def inspect_measurement_files(
                                 "period_minutes": period_minutes,
                                 "value": number,
                                 "source_rows": row_sources,
-                            }
-                        )
-                        history_records.append(
-                            {
-                                "task_id": task_id,
-                                "measurement_unit_id": unit_id,
-                                "metric_resource_id": metric_resource_id,
-                                "object_key": object_key,
-                                "period_minutes": period_minutes,
-                                "measured_at": measured_at.isoformat(),
-                                "value": number,
-                                "source_file": file_result["source_file"],
-                                "line_number": line_number,
                             }
                         )
                 metric_key = metric_resource_id
@@ -2094,12 +2129,19 @@ def inspect_measurement_files(
                 )
             if result["status"] == "pass":
                 result["reason"] = None
+    generation = build_point_generation(
+        (output_root or settings.output) / task_id,
+        task_id=task_id,
+        network_element_type=(str(network_element_type or "UNKNOWN").strip().upper() or "UNKNOWN"),
+        source_rule_code=KPI_RULE_CODE,
+        rule_version=rule_version,
+        alias_groups=alias_groups,
+        point_sources=point_sources,
+    )
     daily_health = build_daily_health_snapshot(task_id, unit_results, discovered["files"])
     for result in unit_results.values():
         result.pop("metric_results", None)
         result.pop("object_results", None)
-    # KPI 结果组织完成后立即生成任务私有历史索引；失败不影响规则结果由调用方统一处理。
-    write_history_index(task_id, history_records, output=output_root)
     final_units = list(unit_results.values())
     kpi_overview = _kpi_overview(final_units)
     kpi_overview["auto_registered_count"] = sum(
@@ -2116,6 +2158,13 @@ def inspect_measurement_files(
         "unmatched_files": unmatched,
         "skipped_files": skipped,
         "daily_health": daily_health,
+        "point_generation": {
+            "generation_id": generation.generation_id,
+            "manifest_path": generation.manifest_path,
+            "manifest_digest": generation.manifest_digest,
+            "file_count": generation.file_count,
+            "point_count": generation.point_count,
+        },
     }
 
 

@@ -418,6 +418,51 @@ def test_daily_bucket_supports_all_base_aggregations() -> None:
     assert aggregate_daily_bucket([], "mean")["status"] == "no_data"
 
 
+def test_daily_bucket_preserves_preaggregated_sample_metadata() -> None:
+    first = datetime(2026, 11, 1, 0, 15, tzinfo=UTC)
+    last = datetime(2026, 11, 1, 23, 45, tzinfo=UTC)
+    point = DailyPoint(
+        object_key="pod-a",
+        measured_at=last,
+        period_minutes=15,
+        value=92.0,
+        valid_count=96,
+        first_measured_at=first,
+        last_measured_at=last,
+        source_files=("a.csv", "b.csv"),
+    )
+
+    bucket = aggregate_daily_bucket([point], "mean")
+    assert bucket["valid_count"] == 96
+    assert bucket["first_measured_at"] == first
+    assert bucket["last_measured_at"] == last
+
+
+def test_preaggregated_daily_point_recomputes_all_supported_aggregations() -> None:
+    first = datetime(2026, 11, 1, 0, 15, tzinfo=UTC)
+    last = datetime(2026, 11, 1, 23, 45, tzinfo=UTC)
+    point = DailyPoint(
+        object_key="pod-a",
+        measured_at=last,
+        period_minutes=15,
+        value=2.5,
+        valid_count=4,
+        first_measured_at=first,
+        last_measured_at=last,
+        preaggregated=True,
+        value_sum=10.0,
+        value_min=1.0,
+        value_max=4.0,
+        value_latest=3.5,
+    )
+
+    assert aggregate_daily_bucket([point], "latest")["value"] == 3.5
+    assert aggregate_daily_bucket([point], "mean")["value"] == 2.5
+    assert aggregate_daily_bucket([point], "sum")["value"] == 10.0
+    assert aggregate_daily_bucket([point], "max")["value"] == 4.0
+    assert aggregate_daily_bucket([point], "min")["value"] == 1.0
+
+
 def test_seven_day_trend_is_a_fixed_window_ending_on_anchor() -> None:
     anchor = date(2026, 11, 2)
     points = [

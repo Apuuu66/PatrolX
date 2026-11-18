@@ -2,12 +2,14 @@ import threading
 import time
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from test_api import _upload, _wait
 
 from app.core.config import settings
 from app.main import app
+from app.models.db import TaskDataPurgeJob, TaskRecord, session_factory
 from app.models.schemas import TaskStatus
-from app.services import store
+from app.services import kpi_point_publish, store
 from app.services.tasks import task_service
 
 
@@ -41,53 +43,80 @@ def test_delete_running_task_is_rejected_and_does_not_resurrect(monkeypatch) -> 
     assert task_service.get(task_id) is not None
 
 
-def test_delete_failure_keeps_task_and_restores_meta(monkeypatch) -> None:
-    """现场删除失败必须结构化返回，任务仍可列表并保留 task.json。"""
+def test_delete_failure_returns_204_and_keeps_retryable_purge_job(monkeypatch) -> None:
+    """文件删除失败也必须先完成逻辑删除，并保留可重试的物理清理任务。"""
     client = TestClient(app)
     task_id = _upload("delete-failed.zip")
     _wait(task_id)
-    task_file = settings.output / task_id / "task.json"
-    original_meta = task_file.read_text(encoding="utf-8")
+    task_dir = settings.output / task_id
+    upload_dir = settings.uploads / task_id
+    assert task_dir.is_dir() and upload_dir.is_dir()
 
-    def failed_rmtree(_path, *args, **kwargs):
-        del args, kwargs
-        raise OSError(39, "The directory is not empty", str(settings.output / task_id / "kpi"))
+    should_fail = True
+    real_remove_path = kpi_point_publish._remove_path
 
-    monkeypatch.setattr("app.services.tasks.shutil.rmtree", failed_rmtree)
+    def flaky_remove_path(path, relative_path):
+        if should_fail and path.resolve(strict=False) == task_dir.resolve(strict=False):
+            raise OSError(39, "The directory is not empty")
+        real_remove_path(path, relative_path)
+
+    monkeypatch.setattr(kpi_point_publish, "_remove_path", flaky_remove_path)
     resp = client.delete(f"/api/v2/tasks/{task_id}")
 
-    assert resp.status_code == 500
-    body = resp.json()
-    assert body["code"] == "task_delete_failed"
-    assert body["detail"]["task_id"] == task_id
-    assert body["detail"]["locations"] == [f"output/{task_id}", f"uploads/{task_id}"]
-    assert body["detail"]["failed_path"] == f"{settings.output / task_id / 'kpi'}"
-    assert task_file.read_text(encoding="utf-8") == original_meta
+    assert resp.status_code == 204
+    assert client.get(f"/api/v2/tasks/{task_id}").status_code == 404
+    assert all(task["task_id"] != task_id for task in client.get("/api/v2/tasks").json()["items"])
+    assert task_dir.is_dir(), "失败时物理现场保留，等待 job 重试"
+    with session_factory() as session:
+        assert session.get(TaskRecord, task_id) is None
+        job = session.scalars(
+            select(TaskDataPurgeJob).where(
+                TaskDataPurgeJob.task_id == task_id,
+                TaskDataPurgeJob.job_kind == "task_data",
+            )
+        ).one()
+        assert job.status == "failed"
+        assert job.error_code == "purge_io_failed"
+        assert job.next_retry_at is not None
+        retry_at = job.next_retry_at
+        job_id = job.job_id
 
-    listing = client.get("/api/v2/tasks").json()
-    assert any(task["task_id"] == task_id for task in listing["items"])
-
-
-def test_delete_long_path_failure_includes_limit(monkeypatch) -> None:
-    """Windows 路径过长删除失败时返回路径长度和上限。"""
-    client = TestClient(app)
-    task_id = _upload("delete-long-path.zip")
-    _wait(task_id)
-
-    def failed_rmtree(_path, *args, **kwargs):
-        del args, kwargs
-        raise OSError(206, "Filename or extension is too long", str(settings.output / task_id))
-
-    monkeypatch.setattr("app.services.tasks.shutil.rmtree", failed_rmtree)
-    monkeypatch.setattr(
-        "app.services.tasks.PathLimitPolicy.current", classmethod(lambda cls: cls(enabled=True, limit=260))
+    should_fail = False
+    assert kpi_point_publish.claim_purge_job(job_id, now=retry_at) is not None
+    result = kpi_point_publish.run_purge_job(
+        job_id,
+        root=settings.output,
+        uploads_root=settings.uploads,
+        now=retry_at,
     )
+    assert result.status == "completed"
+    assert not task_dir.exists()
+    assert not upload_dir.exists()
+
+
+def test_delete_pending_task_is_rejected_without_creating_job(monkeypatch) -> None:
+    """排队中的任务必须先完成或取消，不能进入删除 fence。"""
+    client = TestClient(app)
+    task_id = _upload("delete-pending.zip")
+    _wait(task_id)
+    with session_factory() as session:
+        record = session.get(TaskRecord, task_id)
+        assert record is not None
+        record.status = TaskStatus.PENDING.value
+        session.commit()
+
     resp = client.delete(f"/api/v2/tasks/{task_id}")
 
-    assert resp.status_code == 500
-    detail = resp.json()["detail"]
-    assert detail["path_length"] == len(str(settings.output / task_id))
-    assert detail["path_limit"] == 260
+    assert resp.status_code == 409
+    assert resp.json()["code"] == "task_busy"
+    with session_factory() as session:
+        assert session.get(TaskRecord, task_id) is not None
+        assert session.scalars(select(TaskDataPurgeJob).where(TaskDataPurgeJob.task_id == task_id)).first() is None
+    with session_factory() as session:
+        record = session.get(TaskRecord, task_id)
+        assert record is not None
+        record.status = TaskStatus.COMPLETED.value
+        session.commit()
 
 
 def test_completed_task_without_task_json_falls_back_to_record(monkeypatch) -> None:

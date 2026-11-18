@@ -14,9 +14,16 @@ from app.models.db import (
     KpiMeasurementDerived,
     KpiMeasurementResource,
     KpiMetricMaintenanceConfig,
-    TaskKpiPoint,
+    TaskKpiMetricDailyAggregateV6,
+    TaskKpiMetricResultV6,
+    TaskKpiPointFile,
+    TaskKpiPointGeneration,
+    TaskKpiScopeItem,
+    TaskKpiScopeSnapshot,
     TaskRecord,
     TaskRuleResult,
+    TaskRuleScopeItem,
+    TaskRuleScopeSnapshot,
     init_db,
     session_factory,
 )
@@ -45,12 +52,33 @@ def _client() -> TestClient:
 def _cleanup() -> None:
     init_db()
     with session_factory() as session:
-        session.query(TaskKpiPoint).filter(TaskKpiPoint.task_id.in_([TASK_ID, HISTORY_TASK_ID])).delete(
+        session.query(TaskKpiPointFile).filter(TaskKpiPointFile.task_id.in_([TASK_ID, HISTORY_TASK_ID])).delete(
+            synchronize_session=False
+        )
+        session.query(TaskKpiPointGeneration).filter(
+            TaskKpiPointGeneration.task_id.in_([TASK_ID, HISTORY_TASK_ID])
+        ).delete(synchronize_session=False)
+        session.query(TaskKpiMetricDailyAggregateV6).filter(
+            TaskKpiMetricDailyAggregateV6.task_id.in_([TASK_ID, HISTORY_TASK_ID])
+        ).delete(synchronize_session=False)
+        session.query(TaskKpiMetricResultV6).filter(
+            TaskKpiMetricResultV6.task_id.in_([TASK_ID, HISTORY_TASK_ID])
+        ).delete(synchronize_session=False)
+        session.query(TaskKpiScopeItem).filter(TaskKpiScopeItem.task_id.in_([TASK_ID, HISTORY_TASK_ID])).delete(
+            synchronize_session=False
+        )
+        session.query(TaskKpiScopeSnapshot).filter(TaskKpiScopeSnapshot.task_id.in_([TASK_ID, HISTORY_TASK_ID])).delete(
             synchronize_session=False
         )
         session.query(TaskRuleResult).filter(TaskRuleResult.task_id.in_([TASK_ID, HISTORY_TASK_ID])).delete(
             synchronize_session=False
         )
+        session.query(TaskRuleScopeItem).filter(TaskRuleScopeItem.task_id.in_([TASK_ID, HISTORY_TASK_ID])).delete(
+            synchronize_session=False
+        )
+        session.query(TaskRuleScopeSnapshot).filter(
+            TaskRuleScopeSnapshot.task_id.in_([TASK_ID, HISTORY_TASK_ID])
+        ).delete(synchronize_session=False)
         session.query(TaskRecord).filter(TaskRecord.task_id.in_([TASK_ID, HISTORY_TASK_ID])).delete(
             synchronize_session=False
         )
@@ -219,55 +247,71 @@ def _task(task_id: str, *, device_id: str = DEVICE_ID, completed_at: datetime = 
             status="completed",
             summary=summary,
             rules=[rule],
-            customer={"device_id": device_id},
+            customer={"device_id": device_id, "product": "UMF"},
         ),
     )
 
 
-def _point(
-    task_id: str,
-    metric_id: str,
-    measured_at: datetime,
-    value: float,
-    *,
-    object_key: str = "pod-a",
-    period_minutes: int = 15,
-) -> dict[str, object]:
-    return {
-        "task_id": task_id,
-        "rule_code": KPI_RULE_CODE,
-        "measurement_unit_id": "MU_CALL",
-        "metric_resource_id": metric_id,
-        "object_key": object_key,
-        "period_minutes": period_minutes,
-        "measured_at": measured_at.isoformat(),
-        "value": value,
-        "source_file": "call.csv",
-        "line_number": 1,
-    }
+def _publish_daily_aggregates(task_id: str, *, numerator: float, denominator: float) -> None:
+    """发布新契约要求的规则结果与 SQLite 日聚合；点证据按 generation 文件按需读取。"""
 
-
-def _publish_current() -> None:
-    points = [
-        _point(TASK_ID, "ME_SUCCESS", ANCHOR, 15),
-        _point(TASK_ID, "ME_TOTAL", ANCHOR, 20),
-        _point(TASK_ID, "ME_RATE", ANCHOR, 75),
-        _point(TASK_ID, "ME_SUCCESS", ANCHOR - timedelta(days=1), 8),
-        _point(TASK_ID, "ME_TOTAL", ANCHOR - timedelta(days=1), 10),
-        _point(TASK_ID, "ME_RATE", ANCHOR - timedelta(days=1), 80),
-    ]
-    task_db.publish_snapshot(_task(TASK_ID), rule_results=[_rule()], kpi_points=points)
+    task_db.publish_snapshot(_task(task_id), rule_results=[_rule()])
+    with session_factory() as session:
+        session.add(
+            TaskKpiPointGeneration(
+                generation_id=f"gen-{task_id.lower()}-daily",
+                task_id=task_id,
+                network_element_type="UMF",
+                source_rule_code=KPI_RULE_CODE,
+                owner_key=f"{task_id}:{KPI_RULE_CODE}",
+                rule_version="1.0.0",
+                generation_seq=1,
+                status="active",
+                manifest_path=f"kpi/points/gen-{task_id.lower()}-daily/manifest.json",
+                manifest_digest="b" * 64,
+                schema_version=1,
+                created_at=ANCHOR,
+                activated_at=ANCHOR,
+            )
+        )
+        for days_ago in (1, 0):
+            daily_numerator = 8.0 if days_ago else numerator
+            daily_denominator = 10.0 if days_ago else denominator
+            session.add(
+                TaskKpiMetricDailyAggregateV6(
+                    task_id=task_id,
+                    network_element_type="UMF",
+                    source_rule_code=KPI_RULE_CODE,
+                    measurement_unit_id="MU_CALL",
+                    metric_resource_id="ME_RATE",
+                    object_key="pod-a",
+                    period_minutes=1440,
+                    data_date=ANCHOR.date() - timedelta(days=days_ago),
+                    raw_row_count=1,
+                    point_count=1,
+                    valid_count=1,
+                    numerator_sum=daily_numerator,
+                    denominator_sum=daily_denominator,
+                    numerator_count=1,
+                    denominator_count=1,
+                    paired_count=1,
+                    value_latest=round(daily_numerator / daily_denominator * 100, 6),
+                    source_files=["call.csv"],
+                    primary_source_file="call.csv",
+                    created_at=ANCHOR,
+                    updated_at=ANCHOR,
+                )
+            )
+        session.commit()
 
 
 def test_daily_health_detail_uses_daily_denominator_and_filtered_query(monkeypatch: pytest.MonkeyPatch) -> None:
     _cleanup()
     _seed_resources()
-    _publish_current()
+    _publish_daily_aggregates(TASK_ID, numerator=15, denominator=20)
 
-    def fail_full_scan(*args: object, **kwargs: object) -> object:
-        raise AssertionError("日健康详情不得调用 list_kpi_points 全量扫描")
-
-    monkeypatch.setattr(task_db, "list_kpi_points", fail_full_scan)
+    assert not hasattr(task_db, "list_kpi_points")
+    assert not hasattr(task_db, "list_kpi_points_for_metric")
     with _client() as client:
         response = client.get(f"/api/v2/tasks/{TASK_ID}/rules/{KPI_RULE_CODE}/daily-health/MU_CALL/ME_RATE")
 
@@ -285,7 +329,7 @@ def test_daily_health_detail_uses_daily_denominator_and_filtered_query(monkeypat
 def test_daily_health_detail_recomputes_status_and_trend_from_maintenance_config() -> None:
     _cleanup()
     _seed_resources()
-    _publish_current()
+    _publish_daily_aggregates(TASK_ID, numerator=15, denominator=20)
 
     detail_url = f"/api/v2/tasks/{TASK_ID}/rules/{KPI_RULE_CODE}/daily-health/MU_CALL/ME_RATE"
     config_url = "/api/v5/kpi/metric-maintenance-configs/MU_CALL/ME_RATE"
@@ -334,20 +378,35 @@ def test_daily_health_detail_recomputes_status_and_trend_from_maintenance_config
 def test_daily_health_detail_falls_back_to_same_device_previous_task() -> None:
     _cleanup()
     _seed_resources()
-    points = [
-        _point(TASK_ID, "ME_SUCCESS", ANCHOR, 15),
-        _point(TASK_ID, "ME_TOTAL", ANCHOR, 20),
-    ]
-    history_points = [
-        _point(HISTORY_TASK_ID, "ME_SUCCESS", ANCHOR - timedelta(days=1), 8),
-        _point(HISTORY_TASK_ID, "ME_TOTAL", ANCHOR - timedelta(days=1), 10),
-    ]
-    task_db.publish_snapshot(_task(TASK_ID), rule_results=[_rule()], kpi_points=points)
-    task_db.publish_snapshot(
-        _task(HISTORY_TASK_ID, completed_at=ANCHOR - timedelta(days=1)),
-        rule_results=[_rule()],
-        kpi_points=history_points,
-    )
+    _publish_daily_aggregates(TASK_ID, numerator=15, denominator=20)
+    task_db.publish_snapshot(_task(HISTORY_TASK_ID, completed_at=ANCHOR - timedelta(days=1)), rule_results=[_rule()])
+    with session_factory() as session:
+        session.add(
+            TaskKpiMetricDailyAggregateV6(
+                task_id=HISTORY_TASK_ID,
+                network_element_type="UMF",
+                source_rule_code=KPI_RULE_CODE,
+                measurement_unit_id="MU_CALL",
+                metric_resource_id="ME_RATE",
+                object_key="pod-a",
+                period_minutes=1440,
+                data_date=ANCHOR.date() - timedelta(days=1),
+                raw_row_count=1,
+                point_count=1,
+                valid_count=1,
+                numerator_sum=8,
+                denominator_sum=10,
+                numerator_count=1,
+                denominator_count=1,
+                paired_count=1,
+                value_latest=80.0,
+                source_files=["call.csv"],
+                primary_source_file="call.csv",
+                created_at=ANCHOR,
+                updated_at=ANCHOR,
+            )
+        )
+        session.commit()
 
     with _client() as client:
         response = client.get(f"/api/v2/tasks/{TASK_ID}/rules/{KPI_RULE_CODE}/daily-health/MU_CALL/ME_RATE")
@@ -361,7 +420,7 @@ def test_daily_health_detail_falls_back_to_same_device_previous_task() -> None:
 def test_daily_health_detail_returns_explicit_not_available_for_legacy_result() -> None:
     _cleanup()
     _seed_resources()
-    task_db.publish_snapshot(_task(TASK_ID), rule_results=[_rule(include_daily_health=False)], kpi_points=[])
+    task_db.publish_snapshot(_task(TASK_ID), rule_results=[_rule(include_daily_health=False)])
 
     with _client() as client:
         response = client.get(f"/api/v2/tasks/{TASK_ID}/rules/{KPI_RULE_CODE}/daily-health/MU_CALL/ME_RATE")
@@ -373,7 +432,7 @@ def test_daily_health_detail_returns_explicit_not_available_for_legacy_result() 
 def test_daily_health_detail_not_found_boundaries() -> None:
     _cleanup()
     _seed_resources()
-    _publish_current()
+    _publish_daily_aggregates(TASK_ID, numerator=15, denominator=20)
 
     with _client() as client:
         missing_task = client.get(f"/api/v2/tasks/missing/rules/{KPI_RULE_CODE}/daily-health/MU_CALL/ME_RATE")

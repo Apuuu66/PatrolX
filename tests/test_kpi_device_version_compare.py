@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from app.models.db import KpiMeasurementResource, session_factory
-from app.services.kpi_history import get_version_candidates, get_version_compare, write_history_index
+from app.models.db import KpiMeasurementResource, TaskKpiMetricDailyAggregateV6, session_factory
+from app.services.kpi_history import get_version_candidates, get_version_compare
 from app.services.store import save_task_meta
 from tests.baseline_helpers import setup_env
+from tests.kpi_history_helpers import write_daily_history
 from tests.test_kpi_device_history import _meta
 
 
@@ -53,7 +54,7 @@ def _prepare_pair(env, *, baseline_version: str | None = "V1") -> None:
     save_task_meta(env.output, _version_meta("task-version-current", version="V2"))
     baseline = _version_meta("task-version-baseline", version=baseline_version, completed_offset_hours=-24)
     save_task_meta(env.output, baseline)
-    write_history_index(
+    write_daily_history(
         "task-version-current",
         [
             _record("task-version-current", value=120, measured_at="2026-09-10T08:00:00+00:00"),
@@ -61,7 +62,7 @@ def _prepare_pair(env, *, baseline_version: str | None = "V1") -> None:
         ],
         output=env.output,
     )
-    write_history_index(
+    write_daily_history(
         "task-version-baseline",
         [
             _record("task-version-baseline", value=100, measured_at="2026-09-01T08:00:00+00:00"),
@@ -169,7 +170,11 @@ def test_version_compare_allows_unknown_versions_with_clear_display(tmp_path, mo
 def test_version_compare_reports_missing_indexes_and_dimension(tmp_path, monkeypatch) -> None:
     env = setup_env(tmp_path, monkeypatch)
     _prepare_pair(env)
-    (env.output / "task-version-baseline" / "kpi" / "history" / "index.jsonl").unlink()
+    with session_factory() as session:
+        session.query(TaskKpiMetricDailyAggregateV6).filter(
+            TaskKpiMetricDailyAggregateV6.task_id == "task-version-baseline"
+        ).delete(synchronize_session=False)
+        session.commit()
     missing_index = get_version_compare(
         "task-version-current",
         rule_code="kpi.measurement_units",
@@ -197,7 +202,7 @@ def test_version_compare_reports_missing_indexes_and_dimension(tmp_path, monkeyp
     assert dimension.match.status == "degraded"
     assert dimension.match.reason_code == "current_metric_dimension_missing"
 
-    write_history_index(
+    write_daily_history(
         "task-version-current",
         [
             _record(
@@ -290,7 +295,7 @@ def test_version_compare_explains_lower_better_metric(tmp_path, monkeypatch) -> 
     env = setup_env(tmp_path, monkeypatch)
     _prepare_pair(env)
     _set_metric_direction("ME_CALL", "lower_better")
-    write_history_index(
+    write_daily_history(
         "task-version-current",
         [
             _record("task-version-current", value=80, measured_at="2026-09-10T08:00:00+00:00"),
@@ -299,7 +304,7 @@ def test_version_compare_explains_lower_better_metric(tmp_path, monkeypatch) -> 
         ],
         output=env.output,
     )
-    write_history_index(
+    write_daily_history(
         "task-version-baseline",
         [
             _record("task-version-baseline", value=100, measured_at="2026-09-01T08:00:00+00:00"),
@@ -330,7 +335,7 @@ def test_version_compare_explains_lower_better_metric(tmp_path, monkeypatch) -> 
 def test_version_compare_reports_insufficient_baseline_samples(tmp_path, monkeypatch) -> None:
     env = setup_env(tmp_path, monkeypatch)
     _prepare_pair(env)
-    write_history_index(
+    write_daily_history(
         "task-version-current",
         [
             _record("task-version-current", value=120, measured_at="2026-09-10T08:00:00+00:00"),
@@ -339,7 +344,7 @@ def test_version_compare_reports_insufficient_baseline_samples(tmp_path, monkeyp
         ],
         output=env.output,
     )
-    write_history_index(
+    write_daily_history(
         "task-version-baseline",
         [
             _record("task-version-baseline", value=100, measured_at="2026-09-01T08:00:00+00:00"),

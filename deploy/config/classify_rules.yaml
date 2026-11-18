@@ -19,6 +19,7 @@ profiles:
   CSP:
     scene_anchors:
       - "Alarm Data"
+      - "Performance Measurement Results"
   GENERIC:
     scene_anchors: []
 routes:
@@ -313,6 +314,19 @@ routes:
     action: ignore
     category: null
     target: null
+
+  - id: csp.kpi
+    phase: precise
+    priority: 38
+    profiles: [CSP]
+    source:
+      scope: scene
+      directory: "Performance Measurement Results"
+      file: "PerfResult_*.zip"
+      capture_root: "Performance Measurement Results"
+    action: expand
+    category: kpi
+    target: "kpi/{member}"
 
   - id: csp.ignore-non-alarm
     phase: fallback

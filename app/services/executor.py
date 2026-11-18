@@ -37,9 +37,36 @@ from app.services.unit_runtime import (
     run_inspect_call,
 )
 
-__all__ = ["Executor", "RuleContext", "RuleDependencyError", "make_result"]
+__all__ = [
+    "Executor",
+    "RuleContext",
+    "RuleDependencyError",
+    "build_no_match_reason",
+    "make_result",
+]
 
 WORKER_RESULT_MISSING = "worker 未返回结果"
+
+
+def build_no_match_reason(rule: Inspector, ctx: RuleContext) -> str:
+    """构造无匹配跳过原因；只使用 manifest v5 的审计摘要，不回退扫描目录。"""
+    manifest = read_manifest_v5(ctx.data_dir)
+    profile = manifest["classification"]["profile"]
+    config_fingerprint = manifest["classification"]["config_fingerprint"]
+    ignored = manifest["ignored"]
+    failures = manifest["failures"]
+    ignored_reasons = Counter(str(item["reason"]) for item in ignored)
+    failure_codes = Counter(str(item["error_code"]) for item in failures)
+
+    def format_counts(counts: Counter[str]) -> str:
+        return ", ".join(f"{key}={counts[key]}" for key in sorted(counts)) or "none"
+
+    return (
+        f"source_patterns 未匹配到文件: patterns={', '.join(rule.source_patterns or [])}；"
+        f"profile={profile}；config={config_fingerprint}；"
+        f"ignored={len(ignored)} ({format_counts(ignored_reasons)})；"
+        f"failures={len(failures)} ({format_counts(failure_codes)})"
+    )
 
 
 class RuleDependencyError(ValueError):
@@ -142,24 +169,8 @@ class Executor:
         return total
 
     def _no_match_reason(self, rule: Inspector, ctx: RuleContext) -> str:
-        """无匹配可跳过原因；只使用 manifest v5 的审计摘要，不回退扫描目录。"""
-        manifest = read_manifest_v5(ctx.data_dir)
-        profile = manifest["classification"]["profile"]
-        config_fingerprint = manifest["classification"]["config_fingerprint"]
-        ignored = manifest["ignored"]
-        failures = manifest["failures"]
-        ignored_reasons = Counter(str(item["reason"]) for item in ignored)
-        failure_codes = Counter(str(item["error_code"]) for item in failures)
-
-        def format_counts(counts: Counter[str]) -> str:
-            return ", ".join(f"{key}={counts[key]}" for key in sorted(counts)) or "none"
-
-        return (
-            f"source_patterns 未匹配到文件: patterns={', '.join(rule.source_patterns or [])}；"
-            f"profile={profile}；config={config_fingerprint}；"
-            f"ignored={len(ignored)} ({format_counts(ignored_reasons)})；"
-            f"failures={len(failures)} ({format_counts(failure_codes)})"
-        )
+        """兼容内部调用；统一使用 manifest v5 审计原因构造。"""
+        return build_no_match_reason(rule, ctx)
 
     def _plan_prepare(
         self,
@@ -301,7 +312,7 @@ class Executor:
                 },
             )
         )
-        if rule.source_patterns and not matched:
+        if rule.source_patterns and not matched and not rule.run_on_no_match:
             plan.logs.append(
                 log_entry(
                     "info",

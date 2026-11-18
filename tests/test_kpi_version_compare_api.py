@@ -5,9 +5,9 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services.kpi_history import write_history_index
 from app.services.store import save_task_meta
 from tests.baseline_helpers import setup_env
+from tests.kpi_history_helpers import write_daily_history
 from tests.test_kpi_device_history import _meta
 
 
@@ -18,7 +18,7 @@ def _prepare(env, task_id: str, *, version: str | None, device_id: str = "device
     save_task_meta(env.output, meta)
     (env.task_dir(task_id) / "rules").mkdir(parents=True, exist_ok=True)
     (env.task_dir(task_id) / "rules" / "kpi.measurement_units.json").write_text("{}", encoding="utf-8")
-    write_history_index(
+    write_daily_history(
         task_id,
         [
             {

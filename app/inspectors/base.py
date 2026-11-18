@@ -37,6 +37,7 @@ class Inspector:
     description: str
     recommendation: str
     hidden: bool = False
+    run_on_no_match: bool = False
     source_patterns: list[str] | None = None
     source_refs: list[str] | None = None
     scan_refs_resolved: bool = False

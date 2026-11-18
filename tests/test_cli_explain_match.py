@@ -159,6 +159,8 @@ def test_explain_match_cli_uses_existing_task_site_without_package_search(
     write_catalog_manifest(task_dir, ["kpi/measurement.csv"])
     monkeypatch.setattr(cli, "find_packages", lambda root=None: [])
 
+    # setup_env 会触发数据库初始化；验证 CLI stdout 契约前先丢弃 setup 阶段日志。
+    capsys.readouterr()
     result = cli.main(["explain-match", "--rule", "kpi.measurement_units", "--task-id", task_id])
 
     assert result == 0

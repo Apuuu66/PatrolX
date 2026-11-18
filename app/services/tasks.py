@@ -33,7 +33,7 @@ from app.models.schemas import (
     TaskSummary,
     TaskTrigger,
 )
-from app.services import preparation, retention, store, task_db
+from app.services import kpi_point_publish, preparation, retention, store, task_db
 from app.services.extraction.layout import PathLimitPolicy
 from app.services.inventory.ledger import load_evidence, publish_inventory_ledger
 from app.services.rule_scope import RuleScopeError, RuleScopeResolver
@@ -221,17 +221,13 @@ class TaskService:
                 "duration_ms": task_db.elapsed_ms(last_run_at or task.last_run_at, completed_at),
             }
         )
-        task_db.publish_from_scene(published, output=settings.output, include_kpi=False)
+        task_db.publish_from_scene(published, output=settings.output)
         store.save_task_meta(settings.output, published)
         # 终态提交后任务已可被读、删、重建；KPI 镜像与留存清理仍由当前 worker
         # 持有执行锁完成，其他操作会等待锁释放而不是误报任务仍在运行。
         with self._state_lock:
             if self._active_task == published.task_id:
                 self._active_task = None
-        try:
-            task_db.publish_kpi_from_scene(published.task_id, output=settings.output)
-        except Exception:  # noqa: BLE001 - KPI 镜像失败不得回滚已经可见的任务终态
-            logger.exception("task_kpi_mirror_failed", task_id=published.task_id)
         try:
             from app.services.kpi_v6_terminal_publish import publish_kpi_v6_from_scene
 
@@ -567,7 +563,7 @@ class TaskService:
             )
         if old_task is not None and final_task_dir.is_dir():
             try:
-                task_db.publish_from_scene(old_task, output=settings.output, include_kpi=True)
+                task_db.publish_from_scene(old_task, output=settings.output)
                 store.save_task_meta(settings.output, old_task)
             except Exception:  # noqa: BLE001 - 回滚日志不能掩盖原始发布失败
                 logger.exception("full_rebuild_rollback_publish_failed", task_id=task_id)
@@ -683,11 +679,13 @@ class TaskService:
         return None if rule_codes is None else list(selected)
 
     def _scene_or_db_task(self, task_id: str) -> InspectionTask | None:
-        """重跑/重建元数据：现场 task.json 优先；现场已清理时使用 SQLite 快照。"""
+        """重跑/重建元数据：现场 task.json 优先；逻辑删除的残留现场不得复活。"""
+        snapshot = task_db.get_task(task_id)
+        if snapshot is None and task_db.has_task_data_purge_fence(task_id):
+            return None
         task = load_task_meta(settings.output, task_id)
         if task is not None and task.system is not None:
             return task
-        snapshot = task_db.get_task(task_id)
         if snapshot is not None and snapshot.system is not None:
             return snapshot
         return None
@@ -799,10 +797,12 @@ class TaskService:
             return None
 
     def get(self, task_id: str) -> InspectionTask | None:
-        """读取任务详情：SQLite 快照优先；未回填的历史现场兜底并机会式补齐快照。"""
+        """读取任务详情：SQLite 快照优先；逻辑删除任务即使现场残留也不可见。"""
         snapshot = task_db.get_task(task_id)
         if snapshot is not None and snapshot.system is not None:
             return snapshot
+        if snapshot is None and task_db.has_task_data_purge_fence(task_id):
+            return None
         task = load_task_meta(settings.output, task_id)
         if task is None:
             return snapshot
@@ -845,6 +845,8 @@ class TaskService:
     def update_device_id(self, task_id: str, device_id: str) -> TaskSummary:
         """修改任务设备 ID，并同步 SQLite 与任务输出元数据。"""
         normalized = self._validate_device_id(device_id)
+        if task_db.get_task(task_id) is None and task_db.has_task_data_purge_fence(task_id):
+            raise TaskDeviceIdError("not_found", "任务不存在", 404)
         task = load_task_meta(settings.output, task_id)
         if task is None:
             raise TaskDeviceIdError("not_found", "任务不存在", 404)
@@ -897,36 +899,60 @@ class TaskService:
         )
 
     def delete(self, task_id: str) -> DeleteResult:
-        """删除任务；文件现场全部成功后才级联删除库内任务行、规则结果与 KPI 点。"""
+        """逻辑删除任务并投递可重试的物理清理任务。
+
+        任务行、派生数据与 purge job 在同一事务提交；提交后任务立即不可查询。
+        物理文件删除失败不回滚逻辑删除，job 保留 ``failed`` 状态供后续重试。
+        """
+        if not task_id or "/" in task_id or "\\" in task_id or task_id in {".", ".."}:
+            return DeleteResult.NOT_FOUND
         with self._state_lock:
             if self._active_task == task_id:
                 return DeleteResult.BUSY
             self._cancelled.add(task_id)
         try:
             with self._lock:
-                task_file = settings.output / task_id / "task.json"
-                meta_bytes = task_file.read_bytes() if task_file.is_file() else None
+                output_dir = settings.output / task_id
+                upload_dir = settings.uploads / task_id
                 with session_factory() as session:
-                    record_exists = session.get(TaskRecord, task_id) is not None
-                locations = [f"output/{task_id}", f"uploads/{task_id}"]
-                found = record_exists
-                for directory in (settings.output / task_id, settings.uploads / task_id):
-                    if not directory.exists():
-                        continue
-                    found = True
-                    try:
-                        _remove_tree(directory, task_id, locations)
-                    except TaskDeleteError:
-                        if directory == settings.output / task_id and meta_bytes is not None and not task_file.exists():
-                            task_file.parent.mkdir(parents=True, exist_ok=True)
-                            task_file.write_bytes(meta_bytes)
-                        raise
-                if not found:
-                    return DeleteResult.NOT_FOUND
-                # 文件现场全部删除成功后才删除库内数据：任务行 + 规则结果 + KPI 点一次级联。
-                with session_factory() as session:
+                    record = session.get(TaskRecord, task_id)
+                    if record is not None and record.status in {
+                        TaskStatus.PENDING.value,
+                        TaskStatus.RUNNING.value,
+                    }:
+                        return DeleteResult.BUSY
+                    if record is None and not output_dir.exists() and not upload_dir.exists():
+                        return DeleteResult.NOT_FOUND
+
+                    job = kpi_point_publish.enqueue_purge_job(
+                        task_id,
+                        job_kind="task_data",
+                        paths=(f"output:{task_id}", f"uploads:{task_id}"),
+                        session=session,
+                        commit=False,
+                    )
                     task_db.delete_task_data(session, task_id)
                     session.commit()
+
+                # 逻辑删除已经提交。物理清理失败时仍返回成功，保留 failed job 供重试。
+                try:
+                    claimed = kpi_point_publish.claim_purge_job(job.job_id)
+                    if claimed is not None:
+                        purge_result = kpi_point_publish.run_purge_job(
+                            job.job_id,
+                            root=settings.output,
+                            uploads_root=settings.uploads,
+                        )
+                        if purge_result.status == "failed":
+                            logger.warning(
+                                "task_purge_deferred",
+                                task_id=task_id,
+                                job_id=job.job_id,
+                                error_code=purge_result.error_code,
+                                next_retry_at=purge_result.next_retry_at,
+                            )
+                except Exception:  # noqa: BLE001 - 逻辑删除提交后不得因物理清理异常回滚或报错
+                    logger.exception("task_purge_execution_failed", task_id=task_id, job_id=job.job_id)
             return DeleteResult.DELETED
         finally:
             with self._state_lock:

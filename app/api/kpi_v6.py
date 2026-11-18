@@ -523,6 +523,14 @@ def list_kpi_task_metrics_v6(
     "/tasks/{task_id}/metrics/{measurement_unit_id}/{metric_resource_id}/evidence",
     response_model=schemas.KpiMetricEvidenceV6,
     operation_id="getKpiMetricEvidenceV6",
+    responses={
+        409: {"$ref": "#/components/responses/TaskResultRequiresRebuild"},
+        424: {
+            "$ref": "#/components/schemas/KpiEvidenceUnavailableError",
+            "model": schemas.KpiEvidenceUnavailableError,
+            "description": "指标证据无法读取；其他结果保持可用",
+        },
+    },
 )
 def get_kpi_metric_evidence_v6(
     task_id: str = PathParam(..., min_length=1),
@@ -549,6 +557,7 @@ def get_kpi_metric_evidence_v6(
     "/tasks/{task_id}/metrics/{measurement_unit_id}/{metric_resource_id}/technical-analysis",
     response_model=schemas.KpiTechnicalAnalysisV6,
     operation_id="getKpiMetricTechnicalAnalysisV6",
+    responses={409: {"$ref": "#/components/responses/TaskResultRequiresRebuild"}},
 )
 def get_kpi_metric_technical_analysis_v6(
     task_id: str = PathParam(..., min_length=1),

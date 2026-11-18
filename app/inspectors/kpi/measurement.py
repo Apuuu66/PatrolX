@@ -8,7 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from app.inspectors.base import Inspector
 from app.inspectors.registry import registry
 from app.models.schemas import Priority, RuleCategory, RuleStatus, Severity
-from app.services.executor import RuleContext, make_result
+from app.services import task_db
+from app.services.executor import RuleContext, build_no_match_reason, make_result
 from app.services.kpi_measurement_units import inspect_measurement_files
 
 inspector = Inspector(
@@ -21,6 +22,7 @@ inspector = Inspector(
     description="自动入库测量单元指标，检查文件归属、数值可读性、业务阈值与任务内趋势",
     recommendation="处理未匹配文件与跨单元冲突，配置阈值，并修复空值、解析失败或趋势恶化的指标",
     source_refs=["kpi_all"],
+    run_on_no_match=True,
     outputs_metrics=[
         {"key": "matched_files", "label": "匹配文件数", "unit": "个"},
         {"key": "unmatched_files", "label": "未匹配文件数", "unit": "个"},
@@ -34,7 +36,25 @@ def _run(ctx: RuleContext) -> object:
     files = [
         (relative.as_posix(), absolute) for relative, absolute in zip(ctx.files, ctx.resolved_files(), strict=True)
     ]
-    result = inspect_measurement_files(ctx.task_id, files, output_root=ctx.data_dir.parent)
+    network_element_type = str(ctx.product) if ctx.product is not None else None
+    scope_snapshot = task_db.get_kpi_scope_snapshot(
+        ctx.task_id,
+        network_element_type=network_element_type,
+    )
+    scope_ids = (
+        None
+        if scope_snapshot is None
+        else {(item.measurement_unit_id, item.metric_resource_id) for item in scope_snapshot.items}
+    )
+    result = inspect_measurement_files(
+        ctx.task_id,
+        files,
+        output_root=ctx.data_dir.parent,
+        network_element_type=network_element_type,
+        rule_version=inspector.rule_version,
+        scope_ids=scope_ids,
+    )
+    point_generation = result["point_generation"]
     daily_health = result["daily_health"]
     unit_results = result["measurement_units"]
     unmatched_count = len(result["unmatched_files"])
@@ -44,8 +64,8 @@ def _run(ctx: RuleContext) -> object:
             inspector,
             status=RuleStatus.SKIP,
             summary="未发现 KPI 测量单元 CSV",
-            skip_reason="未发现 KPI 测量单元 CSV",
-            metadata={"daily_health": daily_health},
+            skip_reason=build_no_match_reason(inspector, ctx),
+            metadata={"daily_health": daily_health, "point_generation": point_generation},
         )
     if not unit_results:
         return make_result(
@@ -58,6 +78,7 @@ def _run(ctx: RuleContext) -> object:
                 "unmatched_files": [item["filename"] for item in result["unmatched_files"]],
                 "skipped_files": [item["filename"] for item in result.get("skipped_files", [])],
                 "daily_health": daily_health,
+                "point_generation": point_generation,
             },
         )
     if all(unit["status"] == "skip" for unit in unit_results):
@@ -74,6 +95,7 @@ def _run(ctx: RuleContext) -> object:
                 "unmatched_files": [item["filename"] for item in result["unmatched_files"]],
                 "skipped_files": [item["filename"] for item in result.get("skipped_files", [])],
                 "daily_health": daily_health,
+                "point_generation": point_generation,
             },
         )
 
@@ -113,6 +135,7 @@ def _run(ctx: RuleContext) -> object:
         "unmatched_files": [],
         "skipped_files": [],
         "daily_health": daily_health,
+        "point_generation": point_generation,
     }
 
     # 保留展示字段，但结果契约中不携带任务现场绝对路径。

@@ -167,7 +167,7 @@ def test_success_rate_aliases_inspect_as_one_logical_metric_with_source_evidence
     assert metric["role"] == "base"
     assert metric["raw_source_name"] == raw_names[0]
     assert set(metric["raw_source_names"]) == set(raw_names)
-    assert [point["value"] for point in metric["trend_points"]] == [75.0, 63.7]
+    assert [point["value"] for point in metric["trend_points"]] == [75.0] * 6 + [63.7]
     assert metric.get("formula") is None
     assert metric.get("numerator") is None
     assert metric.get("denominator") is None
@@ -196,9 +196,9 @@ def test_missing_success_rate_source_remains_missing_when_aliases_are_empty(
     metric = metrics[0]
     assert metric["role"] == "base"
     assert set(metric["raw_source_names"]) == set(raw_names)
-    assert metric["observations"][0]["row_count"] == 2
+    assert metric["observations"][0]["row_count"] == 7
     assert metric["observations"][0]["valid_count"] == 0
-    assert metric["observations"][0]["null_count"] == 2
+    assert metric["observations"][0]["null_count"] == 7
     assert metric["observations"][0]["avg_value"] is None
     assert metric["trend_points"] == []
 
@@ -729,6 +729,40 @@ def test_measurement_rule_end_to_end_with_task_and_single_rerun(tmp_path: Path, 
     assert first["metadata"]["daily_health"]["schema_version"] == 1
     assert first["metadata"]["daily_health"]["metrics"][0]["metric_resource_id"] == "ME_CALL"
 
+    from app.models.db import (
+        TaskKpiMetricDailyAggregateV6,
+        TaskKpiMetricResultV6,
+        TaskKpiPointFile,
+        TaskKpiPointGeneration,
+        session_factory,
+    )
+    from app.services import task_db
+
+    active_before = task_db.get_active_kpi_point_generation_v6(
+        task_id,
+        network_element_type=V6_NETWORK_ELEMENT_TYPE,
+        source_rule_code="kpi.measurement_units",
+    )
+    assert active_before is not None
+    assert task_db.list_kpi_metric_results_v6(task_id, network_element_type=V6_NETWORK_ELEMENT_TYPE)
+    assert task_db.list_kpi_daily_aggregates_v6(task_id, network_element_type=V6_NETWORK_ELEMENT_TYPE)
+    with session_factory() as session:
+        session.query(TaskKpiMetricResultV6).filter(TaskKpiMetricResultV6.task_id == task_id).delete()
+        session.query(TaskKpiMetricDailyAggregateV6).filter(TaskKpiMetricDailyAggregateV6.task_id == task_id).delete()
+        session.query(TaskKpiPointFile).filter(TaskKpiPointFile.task_id == task_id).delete()
+        session.query(TaskKpiPointGeneration).filter(TaskKpiPointGeneration.task_id == task_id).delete()
+        session.commit()
+    assert (
+        task_db.get_active_kpi_point_generation_v6(
+            task_id,
+            network_element_type=V6_NETWORK_ELEMENT_TYPE,
+            source_rule_code="kpi.measurement_units",
+        )
+        is None
+    )
+    assert task_db.list_kpi_metric_results_v6(task_id, network_element_type=V6_NETWORK_ELEMENT_TYPE) == []
+    assert task_db.list_kpi_daily_aggregates_v6(task_id, network_element_type=V6_NETWORK_ELEMENT_TYPE) == []
+
     run_single_rule("kpi.measurement_units", package=package, task_id=task_id)
     second = load_rule(env, task_id, "kpi.measurement_units")
     assert second["status"] == "pass"
@@ -739,6 +773,28 @@ def test_measurement_rule_end_to_end_with_task_and_single_rerun(tmp_path: Path, 
         ("measurement_units", 1),
     ]
     assert second["metadata"]["measurement_units"][0]["objects"]["pod-a"]["avg_value"] == 100.0
+
+    published_generation = task_db.get_active_kpi_point_generation_v6(
+        task_id,
+        network_element_type=V6_NETWORK_ELEMENT_TYPE,
+        source_rule_code="kpi.measurement_units",
+    )
+    assert published_generation is not None
+    assert published_generation.generation_id == second["metadata"]["point_generation"]["generation_id"]
+    metric_results = task_db.list_kpi_metric_results_v6(task_id, network_element_type=V6_NETWORK_ELEMENT_TYPE)
+    assert [(item["measurement_unit_id"], item["metric_resource_id"]) for item in metric_results] == [
+        ("MU_CALL", "ME_CALL")
+    ]
+    latest_metric = second["metadata"]["daily_health"]["metrics"][0]
+    assert metric_results[0]["measurement_unit_id"] == latest_metric["measurement_unit_id"]
+    assert metric_results[0]["metric_resource_id"] == latest_metric["metric_resource_id"]
+    daily_aggregates = task_db.list_kpi_daily_aggregates_v6(
+        task_id,
+        network_element_type=V6_NETWORK_ELEMENT_TYPE,
+    )
+    assert daily_aggregates
+    assert {item["metric_resource_id"] for item in daily_aggregates} == {"ME_CALL"}
+    assert sum(item["point_count"] for item in daily_aggregates) == published_generation.point_count
 
 
 def test_measurement_mutation_api_requires_admin_and_reports_errors() -> None:

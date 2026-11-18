@@ -19,7 +19,7 @@ def test_real_package_covers_app_scene_rules(tmp_path, monkeypatch) -> None:
     assert expected_codes, "普通规则计划不能为空"
     assert ACTIVE_RULES == expected_codes
 
-    package = build_real_package(env.uploads)
+    package = build_real_package(env.uploads, representative_kpi=True)
     task = run_task(package, name=package.stem, customer={"product": "UMF"})
     actual_results = {result.code: result for result in task.system.rules}
     assert task.status.value == "completed"

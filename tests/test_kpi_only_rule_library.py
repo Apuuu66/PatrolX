@@ -95,7 +95,10 @@ def test_real_structure_umf_package_runs_kpi_from_scene(tmp_path: Path, monkeypa
             "MU_CONTAINER,容器指标单元,Container Metric Unit\n"
         )
     )
-    package = isolate_umf_scene(build_real_package(env.uploads), env.uploads / "umf-scene-focused.zip")
+    package = isolate_umf_scene(
+        build_real_package(env.uploads, representative_kpi=True),
+        env.uploads / "umf-scene-focused.zip",
+    )
     checksum = sha256_file(package)
 
     task = run_task(
@@ -108,6 +111,21 @@ def test_real_structure_umf_package_runs_kpi_from_scene(tmp_path: Path, monkeypa
     assert [rule.code for rule in task.system.rules] == ACTIVE_RULE_CODES
     result = load_rule(env, task.task_id, "kpi.measurement_units")
     assert result["status"] == "pass"
+    from app.services import task_db
+
+    snapshot = task_db.get_kpi_scope_snapshot(task.task_id, network_element_type="UMF")
+    assert snapshot is not None
+    assert snapshot.items == ()
+    assert result["metadata"]["point_generation"]["point_count"] == 0
+    assert result["metadata"]["point_generation"]["file_count"] == 0
+    active_generation = task_db.get_active_kpi_point_generation_v6(
+        task.task_id,
+        network_element_type="UMF",
+        source_rule_code="kpi.measurement_units",
+    )
+    assert active_generation is not None
+    assert active_generation.point_count == 0
+    assert active_generation.file_count == 0
     raw_metric_names = {
         metric["raw_source_name"] for unit in result["metadata"]["measurement_units"] for metric in unit["metrics"]
     }
@@ -137,7 +155,7 @@ def test_real_structure_umf_package_runs_kpi_from_scene(tmp_path: Path, monkeypa
         assert sum(observation["valid_count"] for observation in observations) == 1
         assert all(observation["null_count"] == 0 for observation in observations)
     manifest = json.loads((env.task_dir(task.task_id) / "manifest.json").read_text(encoding="utf-8"))
-    assert len([item for item in manifest["catalog"] if item["path"].startswith("kpi/")]) == 74
+    assert len([item for item in manifest["catalog"] if item["path"].startswith("kpi/")]) == 2
     assert sha256_file(package) == checksum
 
 

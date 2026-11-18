@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.kpi_v6_seed import KpiV6SeedState, seed_kpi_v6_database
+from tests.fixtures.kpi_v6_seed import KpiV6SeedState, clone_kpi_v6_seed, seed_kpi_v6_database
 
 _TMP = Path(tempfile.mkdtemp(prefix="patrolx-test-"))
 os.environ["PATROLX_OUTPUT_DIR"] = str(_TMP / "output")
@@ -86,7 +86,42 @@ def isolated_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def kpi_v6_golden_seed(tmp_path_factory: pytest.TempPathFactory) -> KpiV6SeedState:
+    """只构造一次完整 v6 KPI 现场，供各用例复制隔离快照。"""
+    from app.core.config import settings
+    from app.models.db import init_db
+
+    root = tmp_path_factory.mktemp("kpi-v6-golden")
+    previous_sqlite_path = settings.sqlite_path
+    previous_output_dir = settings.output_dir
+    settings.sqlite_path = root / "patrolx-v6.db"
+    settings.output_dir = root / "output"
+    try:
+        init_db()
+        state = seed_kpi_v6_database(
+            settings.sqlite_path,
+            seed_root=root / "kpi-v6-packages",
+            task_output_root=settings.output,
+        )
+        with sqlite3.connect(settings.sqlite_path) as connection:
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        return state
+    finally:
+        settings.sqlite_path = previous_sqlite_path
+        settings.output_dir = previous_output_dir
+
+
 @pytest.fixture
-def kpi_v6_seed(tmp_path: Path, isolated_db: Path) -> KpiV6SeedState:
-    """构造 UMF/CSP 隔离、20 指标/10 关注、证据失败与 revision 冲突现场。"""
-    return seed_kpi_v6_database(isolated_db, seed_root=tmp_path / "kpi-v6-packages")
+def kpi_v6_seed(
+    tmp_path: Path,
+    kpi_v6_golden_seed: KpiV6SeedState,
+    monkeypatch: pytest.MonkeyPatch,
+) -> KpiV6SeedState:
+    """复制 UMF/CSP 隔离、20 指标/10 关注、证据失败与 revision 冲突现场。"""
+    from app.core.config import settings
+
+    state = clone_kpi_v6_seed(kpi_v6_golden_seed, tmp_path / "kpi-v6-seed")
+    monkeypatch.setattr(settings, "sqlite_path", state.db_path)
+    monkeypatch.setattr(settings, "output_dir", state.point_task_roots[state.umf.task_id].parent)
+    return state

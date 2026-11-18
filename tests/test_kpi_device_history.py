@@ -20,6 +20,7 @@ from app.models.schemas import (
 from app.services.store import save_task_meta
 from app.services.tasks import task_service
 from tests.baseline_helpers import setup_env
+from tests.kpi_history_helpers import write_daily_history
 
 
 def _seed_ledger_device(device_id: str) -> None:
@@ -88,7 +89,7 @@ def _meta(task_id: str, status: str = "completed") -> InspectionTask:
                 {"total": 1, "pass": pass_count, "warn": 0, "fail": 0, "error": 0, "skip": 1 - pass_count}
             ),
             rules=[rule],
-            customer={"device_id": "device-old"},
+            customer={"device_id": "device-old", "product": "UMF"},
         ),
     )
 
@@ -155,7 +156,7 @@ def test_update_device_id_rejects_running_and_missing(tmp_path, monkeypatch) -> 
 def test_device_id_change_immediately_changes_history_match(tmp_path, monkeypatch) -> None:
     from datetime import timedelta
 
-    from app.services.kpi_history import get_history_trend, write_history_index
+    from app.services.kpi_history import get_history_trend
 
     env = setup_env(tmp_path, monkeypatch)
     init_db()
@@ -168,7 +169,7 @@ def test_device_id_change_immediately_changes_history_match(tmp_path, monkeypatc
     candidate.completed_at = candidate.completed_at - timedelta(days=1)  # type: ignore[operator]
     save_task_meta(env.output, candidate)
     for owner in (candidate_id, task_id):
-        write_history_index(
+        write_daily_history(
             owner,
             [
                 {

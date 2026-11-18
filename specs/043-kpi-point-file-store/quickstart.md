@@ -7,23 +7,23 @@
 ## 1. 安装与基础验证
 
 ```bash
-python build.py install
-python build.py lint
-python build.py test
+python3 build.py install
+.venv/bin/python build.py lint
+.venv/bin/python build.py test
 ```
 
 涉及契约或前端生成客户端时：
 
 ```bash
-python build.py contract
-python build.py gen-web-api
-python build.py web-build
+.venv/bin/python build.py contract
+.venv/bin/python build.py gen-web-api
+.venv/bin/python build.py web-build
 ```
 
 ## 2. 生成合成样例
 
 ```bash
-python - <<'PY'
+.venv/bin/python - <<'PY'
 from pathlib import Path
 from tests.fixtures.make_real_package import build_real_package
 
@@ -58,8 +58,8 @@ mkdir -p "$PATROLX_UPLOADS_DIR" "$PATROLX_OUTPUT_DIR" "$PATROLX_LOCAL_RUN_DIR"
 执行完整流程或目标规则：
 
 ```bash
-python build.py verify
-python build.py verify-one --rule kpi.measurement_units
+.venv/bin/python build.py verify
+.venv/bin/python build.py verify-one --rule kpi.measurement_units
 ```
 
 验收任务成功并记录任务号：
@@ -122,12 +122,25 @@ find /tmp/patrolx-043-runtime/output -path '*/kpi/points/*/*/data_date=*/part-00
 
 ## 6. 验证文件缺失降级
 
-在隔离目录中删除目标指标的 Parquet（不要对真实现场执行）：
+在隔离目录中只删除目标指标的一个 Parquet（不要对真实现场执行）：
 
 ```bash
 TASK_ID=<隔离任务号>
-find "/tmp/patrolx-043-runtime/output/$TASK_ID/kpi/points" \
-  -path '*/data_date=*/part-00000.parquet' -print -delete
+MEASUREMENT_UNIT_ID=<测量单元 ID>
+METRIC_RESOURCE_ID=<指标 ID>
+RELATIVE_PATH=$(sqlite3 /tmp/patrolx-043-runtime/patrolx.db <<SQL
+SELECT f.relative_path
+FROM task_kpi_point_files AS f
+JOIN task_kpi_point_generations AS g ON g.generation_id = f.generation_id
+WHERE g.task_id = '$TASK_ID'
+  AND g.status = 'active'
+  AND f.measurement_unit_id = '$MEASUREMENT_UNIT_ID'
+  AND f.metric_resource_id = '$METRIC_RESOURCE_ID'
+ORDER BY f.data_date
+LIMIT 1;
+SQL
+)
+rm -- "/tmp/patrolx-043-runtime/output/$TASK_ID/$RELATIVE_PATH"
 ```
 
 随后验证：
@@ -173,7 +186,7 @@ printf 'x' >> "/tmp/patrolx-043-runtime/output/$TASK_ID/kpi/points/.../part-0000
 
 ```bash
 for i in {1..10}; do
-  python build.py verify-one --rule kpi.measurement_units
+  .venv/bin/python build.py verify-one --rule kpi.measurement_units
 done
 ```
 
@@ -226,7 +239,7 @@ SQL
 迁移测试必须使用隔离的合成数据库，不得复制真实数据库：
 
 ```bash
-python -m pytest tests/test_kpi_v6_migration.py -q
+.venv/bin/python -m pytest tests/test_kpi_v6_migration.py -q
 ```
 
 人工检查：
@@ -259,7 +272,7 @@ SQL
 默认测试不启用大基准。需要时：
 
 ```bash
-PATROLX_RUN_PERF=1 python -m pytest tests/test_kpi_point_store_perf.py -q
+PATROLX_RUN_PERF=1 .venv/bin/python -m pytest tests/test_kpi_point_store_perf.py -q
 ```
 
 基准：
@@ -280,16 +293,16 @@ PATROLX_RUN_PERF=1 python -m pytest tests/test_kpi_point_store_perf.py -q
 ## 12. 完整门禁
 
 ```bash
-python build.py lock
-python build.py contract
-python build.py gen-web-api
-python build.py lint
-python build.py test
-python build.py verify
-python build.py verify-one --rule kpi.measurement_units
-python build.py web-build
-python build.py e2e
-PATROLX_RUN_PERF=1 python -m pytest tests/test_kpi_point_store_perf.py
+.venv/bin/python build.py lock
+.venv/bin/python build.py contract
+.venv/bin/python build.py gen-web-api
+.venv/bin/python build.py lint
+.venv/bin/python build.py test
+.venv/bin/python build.py verify
+.venv/bin/python build.py verify-one --rule kpi.measurement_units
+.venv/bin/python build.py web-build
+.venv/bin/python build.py e2e
+PATROLX_RUN_PERF=1 .venv/bin/python -m pytest tests/test_kpi_point_store_perf.py -q
 ```
 
 提交前必须检查：

@@ -47,6 +47,15 @@ class DailyPoint:
     raw_value: float | None = None
     source_file: str | None = None
     unreadable: bool = False
+    valid_count: int | None = None
+    first_measured_at: datetime | None = None
+    last_measured_at: datetime | None = None
+    source_files: tuple[str, ...] = ()
+    preaggregated: bool = False
+    value_sum: float | None = None
+    value_min: float | None = None
+    value_max: float | None = None
+    value_latest: float | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +119,15 @@ def _deduplicate_points(points: Iterable[DailyPoint]) -> list[DailyPoint]:
             raw_value=point.raw_value,
             source_file=point.source_file,
             unreadable=point.unreadable,
+            valid_count=point.valid_count,
+            first_measured_at=point.first_measured_at,
+            last_measured_at=point.last_measured_at,
+            source_files=point.source_files,
+            preaggregated=point.preaggregated,
+            value_sum=point.value_sum,
+            value_min=point.value_min,
+            value_max=point.value_max,
+            value_latest=point.value_latest,
         )
         grouped[(normalized.object_key, normalized.period_minutes, normalized.measured_at)].append(normalized)
 
@@ -119,18 +137,54 @@ def _deduplicate_points(points: Iterable[DailyPoint]) -> list[DailyPoint]:
         numerators = [item.numerator for item in duplicates if item.numerator is not None]
         denominators = [item.denominator for item in duplicates if item.denominator is not None]
         raw_values = [item.raw_value for item in duplicates if item.raw_value is not None]
+        explicit_valid_counts = [item.valid_count for item in duplicates if item.valid_count is not None]
         base = duplicates[0]
+        source_files = tuple(
+            sorted(
+                {
+                    source
+                    for item in duplicates
+                    for source in (*item.source_files, *((item.source_file,) if item.source_file else ()))
+                }
+            )
+        )
+        first_measured_at = min(
+            (item.first_measured_at or item.measured_at for item in duplicates),
+        )
+        last_measured_at = max(
+            (item.last_measured_at or item.measured_at for item in duplicates),
+        )
+        preaggregated = all(item.preaggregated for item in duplicates)
+        valid_counts = [item.valid_count or 0 for item in duplicates]
+        preaggregated_valid_count = sum(valid_counts)
+        value_sums = [item.value_sum for item in duplicates if item.value_sum is not None]
+        value_mins = [item.value_min for item in duplicates if item.value_min is not None]
+        value_maxes = [item.value_max for item in duplicates if item.value_max is not None]
+        latest = max(duplicates, key=lambda item: item.last_measured_at or item.measured_at)
         result.append(
             DailyPoint(
                 object_key=base.object_key,
                 measured_at=base.measured_at,
                 period_minutes=base.period_minutes,
-                value=sum(values) / len(values) if values else None,
+                value=(
+                    sum(value_sums) / preaggregated_valid_count
+                    if preaggregated and value_sums and preaggregated_valid_count > 0
+                    else (sum(values) / len(values) if values else None)
+                ),
                 numerator=sum(numerators) if numerators else None,
                 denominator=sum(denominators) if denominators else None,
                 raw_value=sum(raw_values) / len(raw_values) if raw_values else None,
                 source_file=next((item.source_file for item in duplicates if item.source_file), None),
                 unreadable=all(item.unreadable for item in duplicates),
+                valid_count=sum(explicit_valid_counts) if explicit_valid_counts else None,
+                first_measured_at=first_measured_at,
+                last_measured_at=last_measured_at,
+                source_files=source_files,
+                preaggregated=preaggregated,
+                value_sum=sum(value_sums) if value_sums else None,
+                value_min=min(value_mins) if value_mins else None,
+                value_max=max(value_maxes) if value_maxes else None,
+                value_latest=latest.value_latest if latest.value_latest is not None else latest.value,
             )
         )
     return sorted(
@@ -149,15 +203,17 @@ def _bucket(
     points: Sequence[DailyPoint] = (),
     status: Literal["ok", "no_data", "zero_denominator", "unreadable", "no_baseline"] = "ok",
 ) -> dict[str, object]:
-    times = [item.measured_at for item in points]
+    first_times = [item.first_measured_at or item.measured_at for item in points]
+    last_times = [item.last_measured_at or item.measured_at for item in points]
+    explicit_valid_counts = [item.valid_count for item in points if item.valid_count is not None]
     return {
         "date": bucket_date,
         "value": None if value is None else round(value, 6),
         "numerator": None if numerator is None else round(numerator, 6),
         "denominator": None if denominator is None else round(denominator, 6),
-        "valid_count": valid_count,
-        "first_measured_at": min(times).astimezone(UTC8) if times else None,
-        "last_measured_at": max(times).astimezone(UTC8) if times else None,
+        "valid_count": sum(explicit_valid_counts) if explicit_valid_counts else valid_count,
+        "first_measured_at": min(first_times).astimezone(UTC8) if first_times else None,
+        "last_measured_at": max(last_times).astimezone(UTC8) if last_times else None,
         "status": status,
     }
 
@@ -171,6 +227,48 @@ def aggregate_daily_bucket(
     """按维护配置把同一对象/周期的点聚合为一个自然日值。"""
     deduplicated = _deduplicate_points(points)
     resolved_date = bucket_date or next((date_in_utc8(item.measured_at) for item in deduplicated), date.min)
+    if deduplicated and all(item.preaggregated for item in deduplicated):
+        valid = [item for item in deduplicated if (item.valid_count or 0) > 0]
+        valid_count = sum(item.valid_count or 0 for item in valid)
+        if aggregation == "latest":
+            candidates = [item for item in valid if item.value_latest is not None or item.value is not None]
+            latest = max(
+                candidates,
+                key=lambda item: item.last_measured_at or item.measured_at,
+                default=None,
+            )
+            aggregate_value = (
+                None if latest is None else (latest.value_latest if latest.value_latest is not None else latest.value)
+            )
+        elif aggregation == "sum":
+            aggregate_value = (
+                sum(float(item.value_sum) for item in valid if item.value_sum is not None)
+                if any(item.value_sum is not None for item in valid)
+                else None
+            )
+        elif aggregation == "max":
+            values = [float(item.value_max) for item in valid if item.value_max is not None]
+            aggregate_value = max(values) if values else None
+        elif aggregation == "min":
+            values = [float(item.value_min) for item in valid if item.value_min is not None]
+            aggregate_value = min(values) if values else None
+        else:
+            value_sum = sum(float(item.value_sum) for item in valid if item.value_sum is not None)
+            aggregate_value = (
+                value_sum / valid_count
+                if valid_count > 0 and any(item.value_sum is not None for item in valid)
+                else None
+            )
+        return _bucket(
+            bucket_date=resolved_date,
+            value=aggregate_value,
+            points=deduplicated,
+            status=(
+                "ok"
+                if aggregate_value is not None
+                else ("unreadable" if any(item.unreadable for item in deduplicated) else "no_data")
+            ),
+        )
     valid = [item for item in deduplicated if item.value is not None]
     if not valid:
         has_unreadable = any(item.unreadable for item in deduplicated)
@@ -513,7 +611,13 @@ def _sorted_group_keys(keys: Iterable[tuple[str, int | None]]) -> list[tuple[str
 
 
 def _source_files(points: Iterable[DailyPoint]) -> list[str]:
-    return sorted({item.source_file for item in points if item.source_file})
+    return sorted(
+        {
+            source
+            for item in points
+            for source in (*item.source_files, *((item.source_file,) if item.source_file else ()))
+        }
+    )
 
 
 def _latest_date(points: Iterable[DailyPoint]) -> date | None:
@@ -709,6 +813,10 @@ def build_metric_daily_health(
                         raw_value=raw.value,
                         source_file=numerator.source_file,
                         unreadable=numerator.unreadable,
+                        valid_count=numerator.valid_count,
+                        first_measured_at=numerator.first_measured_at,
+                        last_measured_at=numerator.last_measured_at,
+                        source_files=numerator.source_files,
                     )
                 enriched_pairs.append((numerator, denominator))
             pairs = enriched_pairs

@@ -8324,6 +8324,64 @@ components:
           $ref: '#/components/schemas/NumberOrNull'
         change_value:
           $ref: '#/components/schemas/NumberOrNull'
+    KpiEvidenceUnavailableReason:
+      type: string
+      enum:
+      - file_missing
+      - file_corrupt
+      - read_failed
+      description: KPI 明细证据不可用的稳定机读原因。
+    KpiEvidenceUnavailableDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - reason
+      - retryable
+      - recovery_hint
+      - task_id
+      - measurement_unit_id
+      - metric_resource_id
+      properties:
+        reason:
+          $ref: '#/components/schemas/KpiEvidenceUnavailableReason'
+        retryable:
+          type: boolean
+          description: 仅 read_failed 可重试。
+        recovery_hint:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: 用户可执行的恢复建议。
+        task_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        measurement_unit_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        metric_resource_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+      title: KpiEvidenceUnavailableDetail
+    KpiEvidenceUnavailableError:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - detail
+      properties:
+        code:
+          type: string
+          const: kpi_evidence_unavailable
+          description: 固定错误码。
+        message:
+          type: string
+        detail:
+          $ref: '#/components/schemas/KpiEvidenceUnavailableDetail'
+      title: KpiEvidenceUnavailableError
     KpiTechnicalAnalysisV6:
       type: object
       required:
@@ -8333,6 +8391,8 @@ components:
       - generated_at
       - cross_task_history
       - version_comparisons
+      - point_data_available
+      - point_data_unavailable_reason
       properties:
         task_id:
           type: string
@@ -8351,6 +8411,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/KpiVersionComparisonV6'
+        point_data_available:
+          type: boolean
+          description: active KPI generation 是否存在；active 空 generation 也为 true。
+        point_data_unavailable_reason:
+          anyOf:
+          - $ref: '#/components/schemas/KpiEvidenceUnavailableReason'
+          - type: 'null'
+          description: 点数据不可用原因；可用时必须为 null。
+      title: KpiTechnicalAnalysisV6
     NetworkElementType:
       type: string
       minLength: 1
@@ -8776,14 +8845,17 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/KpiEvidenceUnavailableError'
           examples:
             evidence_unavailable:
               value:
                 code: kpi_evidence_unavailable
-                message: 指标证据读取失败，请重试
+                message: 指标证据当前不可用
                 detail:
-                  retryable: true
+                  reason: file_missing
+                  retryable: false
+                  recovery_hint: 请重新上传数据包或重建该任务以生成 KPI 明细
+                  task_id: example-task
                   measurement_unit_id: example-mu
                   metric_resource_id: example-metric
     ValidationError:
