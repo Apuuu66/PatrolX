@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -15,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import Engine, inspect, text
 
+from app.core.file_lock import FileLockBusyError, acquire_file_lock, release_file_lock
 from app.core.logging import get_logger
 from app.models.db import SchemaMigration
 
@@ -62,9 +62,8 @@ def _database_lock_path(database_path: Path) -> Path:
 class _MaintenanceFileLock:
     """跨进程维护锁；进程退出后由内核自动释放。"""
 
-    def __init__(self, database_path: Path, owner_token: str) -> None:
+    def __init__(self, database_path: Path) -> None:
         self.path = _database_lock_path(database_path)
-        self.owner_token = owner_token
         self._fd: int | None = None
 
     def __enter__(self) -> _MaintenanceFileLock:
@@ -72,15 +71,12 @@ class _MaintenanceFileLock:
         fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
         try:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
+                acquire_file_lock(fd)
+            except FileLockBusyError as exc:
                 raise KpiPointMigrationError(
                     "maintenance_lock_busy",
                     "已有进程正在执行 KPI 点表破坏性迁移",
                 ) from exc
-            os.ftruncate(fd, 0)
-            os.write(fd, f"{self.owner_token}\n".encode("ascii"))
-            os.fsync(fd)
         except Exception:
             os.close(fd)
             raise
@@ -91,7 +87,7 @@ class _MaintenanceFileLock:
         if self._fd is None:
             return
         try:
-            fcntl.flock(self._fd, fcntl.LOCK_UN)
+            release_file_lock(self._fd)
         finally:
             os.close(self._fd)
             self._fd = None
@@ -618,7 +614,7 @@ def ensure_kpi_point_file_store_migration(
     owner_token = uuid.uuid4().hex
     row = _ensure_migration_row(engine)
     try:
-        with _MaintenanceFileLock(database_path, owner_token):
+        with _MaintenanceFileLock(database_path):
             _set_fence(engine, owner_token)
             _wait_for_maintenance_convergence(engine)
             _run_state_machine(engine, database_path, owner_token)

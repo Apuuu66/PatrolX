@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -30,6 +29,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.file_lock import FileLockBusyError, acquire_file_lock, release_file_lock
 from app.models.db import (
     TaskDataPurgeJob,
     TaskKpiPointFile,
@@ -313,22 +313,22 @@ def scope_file_lock(scope: str, *, root: Path | None = None, timeout: float = 0.
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     deadline = time.monotonic() + max(timeout, 0.0)
+    locked = False
     try:
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquire_file_lock(fd)
+                locked = True
                 break
-            except BlockingIOError:
+            except FileLockBusyError:
                 if time.monotonic() >= deadline:
                     raise KpiPointPublishError("lock_busy", "scope 发布文件锁被占用") from None
                 time.sleep(0.05)
-        os.ftruncate(fd, 0)
-        os.write(fd, f"{scope}\n".encode("ascii"))
-        os.fsync(fd)
         yield
     finally:
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            if locked:
+                release_file_lock(fd)
         finally:
             os.close(fd)
 
