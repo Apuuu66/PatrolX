@@ -114,7 +114,8 @@ make verify-one RULE=<rule_code>
 启动在线服务：
 
 ```bash
-python run_online.py
+python build.py install
+python build.py run
 ```
 
 然后通过 Web UI 上传同一受支持的包并与本地运行比较。

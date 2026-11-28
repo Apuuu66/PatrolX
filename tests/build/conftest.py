@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -48,11 +49,15 @@ def make_context(tmp_path: Path, runner: FakeRunner | None = None) -> build.Buil
     """创建通过基础健康检查的标准 venv 替身。"""
     context = build.BuildContext(root=tmp_path, runner=runner or FakeRunner())
     venv_dir = tmp_path / ".venv"
-    (venv_dir / "bin").mkdir(parents=True, exist_ok=True)
+    context.venv_python(tmp_path).parent.mkdir(parents=True, exist_ok=True)
     context.venv_python(tmp_path).touch()
     (venv_dir / "pyvenv.cfg").write_text("version = 3.12.0\ninclude-system-site-packages = false\n", encoding="utf-8")
     (venv_dir / build.VENV_STATE_FILE).write_text(
-        '{"python": "3.12", "lock_sha256": "' + build._lock_fingerprint(tmp_path) + '"}\n',
+        '{"python": "3.12", "lock_sha256": "'
+        + build._lock_fingerprint(tmp_path)
+        + '", "installed_at": "'
+        + datetime.now(UTC).isoformat()
+        + '"}\n',
         encoding="utf-8",
     )
     return context

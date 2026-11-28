@@ -8,38 +8,47 @@ PatrolX 是一个面向系统维护场景的**离线巡检系统**：不连接�
 
 ## 快速开始
 
-在线服务只有一个启动入口：
+统一使用 Python 构建入口：
 
 ```bash
-python run_online.py
+# 首次安装：创建 .venv 并按 requirements-lock.txt 精确安装依赖
+python build.py install
+
+# 本地调试：把收集包放入 local_run/ 根目录后执行
+python main.py
+
+# 全流程验证：把收集包放入 uploads/ 根目录后执行
+python build.py verify
+
+# 在线预览：启动后端 API 和前端页面，按 Ctrl+C 停止
+python build.py run
 ```
 
-首次运行会自动创建 `.venv`，按 `requirements-lock.txt` 精确安装后端依赖。每天首次启动会
-删除并重建 `.venv`，当天后续启动复用同一环境；每次启动都会校验 Python 版本、标准安装标记、
-锁文件指纹和 `system-site-packages=false`。后端始终由 `.venv` 中的 Python 启动，不会读取或
-回退到宿主机全局依赖。重建不保留旧环境备份；删除、安装或校验失败时启动器直接报错退出。
+`build.py` 负责创建和校验 `.venv`，`build.py run` 再通过 `.venv` 中的 Python 执行
+`run_online.py`。每个本地自然日首次执行 `build.py run` 时会删除并重建 `.venv`，同一自然日
+后续启动复用；重建不保留备份，失败时直接报错退出。缺少 `.venv` 时会提示执行
+`python build.py install`，不会自行创建环境，也不会回退到宿主机全局依赖。每日重建是项目
+成熟前的临时策略，成熟后只保留标准安装标记和锁文件指纹校验。
 
-启动参数直接传给 `run_online.py`，例如关闭后端自动重载：
+在线启动器支持常用参数，例如关闭后端自动重载：
 
 ```bash
-python run_online.py --no-reload
+python build.py run --no-reload
 ```
 
-其他开发与验证命令按需使用：
-
-```bash
-python main.py                              # 本地调试：扫描 local_run/
-python build.py verify                      # 全流程验证：扫描 uploads/
-python build.py verify-one --rule <code>    # 单规则重跑
-python build.py contract                    # 导出/校验 OpenAPI
-python build.py gen-web-api                 # 生成前端 API 客户端
-python build.py test                        # pytest
-python build.py lint                        # Ruff check + format check
-```
-
-`python build.py install` 是构建和 CI 使用的底层环境维护命令；在线启动不要求单独执行它。
 `fcntl` 是 POSIX 标准库模块，不是 pip 依赖；Windows 上由系统级 `msvcrt` 提供等价文件锁，
 请勿执行 `pip install fcntl`。
+
+### PyCharm
+
+- 项目解释器选择 `C:\...\PatrolX\.venv\Scripts\python.exe`，用于代码提示和终端执行。
+- 在线启动 Run Configuration 选择 `build.py`，参数填 `run`，工作目录为项目根目录。
+- Run Configuration 的解释器选择创建 `.venv` 时使用的系统 Python 3.11+，不要选择
+  `.venv\Scripts\python.exe`。Windows 无法删除正在执行其中的虚拟环境；`build.py` 本身只使用
+  标准库，启动后会显式切换到 `.venv` Python 运行应用。
+- 建议勾选 Emulate terminal in output console，确保 Ctrl+C 能停止前后端子进程。
+
+首次安装可直接在 PyCharm Terminal 执行 `py -3.12 build.py install`。
 
 ### 任务 ID 规则
 
@@ -53,7 +62,7 @@ sample.zip → task-sample
 
 ```text
 1. `python build.py verify`       → 全流程跑完，数据准备好
-2. `python run_online.py`          → 启动 Web
+2. `python build.py run`          → 启动 Web
 3. 浏览器打开前端                  → 看到任务结果
 4. 改规则代码                      → 只改目标规则逻辑
 5. `python build.py verify-one --rule xxx` → 秒级重跑该规则

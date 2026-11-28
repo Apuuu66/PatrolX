@@ -78,19 +78,21 @@ tests/                   # 单元测试、契约测试和 fixtures
 ## 本地运行与调试
 
 ```bash
-python run_online.py                # 唯一在线启动入口；每天首次启动自动重建 .venv 后启动 API + Web
-python build.py install             # 底层环境维护；在线启动无需单独执行
+python build.py install             # 创建 .venv 并精确安装依赖
 python build.py verify              # 本地全流程
 python build.py verify-one --rule <rule_code>  # 单规则重跑
+python build.py run                 # 通过 run_online.py 启动在线 API + Web
 python build.py contract            # 导出/校验 OpenAPI
 python build.py gen-web-api         # 生成前端 API 客户端
 python build.py test                # pytest
 python build.py lint                # ruff check + format check
 ```
 
-`python run_online.py` 首次运行创建 `.venv`，当天后续启动复用；每天首次启动会删除并重建
-`.venv`，不保留备份，失败时直接报错退出。`python build.py run` 仅保留为兼容入口，不再作为
-推荐启动方式。
+`build.py` 负责创建、校验 `.venv`；`build.py run` 通过 `.venv` 中的 Python 执行
+`run_online.py`。每个本地自然日首次运行 `build.py run` 时删除并重建 `.venv`，同日后续启动
+复用；不保留备份，重建失败直接退出。缺少 `.venv` 时只提示先执行 `python build.py install`，
+不会自行创建环境，也不会回退到宿主机全局依赖。每日重建是项目成熟前的临时策略，成熟后移除
+并只保留标准安装标记和锁文件指纹校验。
 
 前端开发：
 

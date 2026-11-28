@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -99,11 +99,21 @@ def test_backend_rejects_old_python(tmp_path: Path) -> None:
 
 def test_venv_refresh_date_uses_install_timestamp(tmp_path: Path) -> None:
     context = make_context(tmp_path)
-    build._write_venv_state(tmp_path)
+    installed_at = datetime.now().astimezone()
+    _rewrite_state(tmp_path, installed_at=installed_at.isoformat())
 
-    assert build.venv_refreshed_today(tmp_path)
-    assert not build.venv_refreshed_today(tmp_path, current_date=date.today() + timedelta(days=1))
-    assert build.venv_refreshed_today(context.root)
+    assert build.venv_refreshed_today(context.root, current_date=installed_at.date()) is True
+    assert build.venv_refreshed_today(context.root, current_date=installed_at.date() + timedelta(days=1)) is False
+
+
+def test_venv_refresh_date_rejects_legacy_state_without_timestamp(tmp_path: Path) -> None:
+    context = make_context(tmp_path)
+    state_path = tmp_path / ".venv" / build.VENV_STATE_FILE
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state.pop("installed_at")
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    assert build.venv_refreshed_today(context.root) is False
 
 
 def test_install_repairs_missing_install_marker(tmp_path: Path) -> None:
@@ -112,6 +122,7 @@ def test_install_repairs_missing_install_marker(tmp_path: Path) -> None:
     (tmp_path / "requirements-lock.txt").write_text("pytest==9.1.1\n", encoding="utf-8")
     assert build.cmd_install(context) == 0
     assert (_venv_dir(tmp_path) / build.VENV_STATE_FILE).exists()
+    assert build.venv_refreshed_today(tmp_path) is True
 
 
 def test_python_version_boundary(monkeypatch: pytest.MonkeyPatch) -> None:

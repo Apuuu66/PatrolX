@@ -112,15 +112,16 @@ python build.py lint
 启动：
 
 ```bash
-python run_online.py
+python build.py install
+python build.py run
 ```
 
-`run_online.py` 是在线服务的唯一启动入口。首次运行会创建 `.venv`，并按
-`requirements-lock.txt` 精确安装后端依赖；每天首次启动会删除并重建 `.venv`，当天后续启动
-直接复用。每次启动都会校验 Python 版本、标准安装标记、锁文件指纹和
-`system-site-packages=false`。环境校验和安装逻辑复用 `build.py`，后端始终由 `.venv` 中的
-Python 启动，不会读取或回退到宿主机全局依赖。重建不保留旧环境备份，失败时直接报错退出。
-`python build.py run` 仅保留为兼容入口，不再是推荐启动方式。
+`build.py` 负责创建和校验 `.venv`，并按 `requirements-lock.txt` 精确安装后端依赖。
+`build.py run` 在同一本地自然日首次启动时删除并重建 `.venv`，随后校验 Python 版本、标准安装
+标记、锁文件指纹和 `system-site-packages=false`，再使用 `.venv` 中的 Python 执行
+`run_online.py`。同一自然日后续启动直接复用环境；重建不保留备份，失败时直接报错退出。缺少
+`.venv` 时只提示先执行 `python build.py install`，不会自行创建环境，也不会读取或回退到
+宿主机全局依赖。每日重建属于项目成熟前的临时策略。
 
 该入口会启动 FastAPI 后端和 Vite 前端。生产部署可使用 Docker Compose，Docker 是可选扩展。
 

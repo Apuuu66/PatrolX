@@ -23,7 +23,7 @@ PatrolX 不是为“本地模式”和“在线模式”维护两套巡检实现
 | --- | --- | --- | --- | --- |
 | `python main.py` | `local_run/` | 当前进程同步执行 | 直接调用 `run_task()` | 本地开发、临时调试 |
 | `python -m app.cli run` | `uploads/` | 当前进程同步执行 | 直接调用 `run_task()` | 全流程验证、CLI 批量巡检 |
-| `python run_online.py` | API 上传到 `uploads/<task_id>/` | FastAPI 服务 | `TaskService` 队列异步执行 | Web/API 在线使用 |
+| `python build.py run` | API 上传到 `uploads/<task_id>/` | FastAPI 服务 | `TaskService` 队列异步执行 | Web/API 在线使用 |
 
 入口不同，但巡检内核和结果契约一致。
 
@@ -191,17 +191,18 @@ python build.py verify  # uploads/
 
 ## 5. 在线 API 入口
 
-在线模式唯一启动入口是：
+在线模式统一通过构建入口启动：
 
 ```bash
-python run_online.py
+python build.py install
+python build.py run
 ```
 
-启动器会复用 `build.py` 的环境校验和安装逻辑：首次运行自动创建 `.venv` 并按
-`requirements-lock.txt` 安装依赖；每天首次启动删除并重建 `.venv`，当天后续启动直接复用。
-每次启动都会校验安装标记、锁文件指纹和 `system-site-packages=false`。通过校验后，后端由
-`.venv` 中的 Python 执行 `uvicorn app.main:app`，前端同时构建或启动；不会回退到宿主机全局
-依赖。重建不保留旧环境备份，失败时直接报错退出。`python build.py run` 仅保留为兼容入口。
+`build.py` 负责创建和校验 `.venv`，`build.py run` 通过 `.venv` 中的 Python 执行
+`run_online.py`。每个本地自然日首次启动会删除并重建 `.venv`，同日后继启动复用；不保留备份，
+重建失败直接退出。启动前会校验安装标记、锁文件指纹和 `system-site-packages=false`；环境缺失
+时只提示先执行 `python build.py install`，不会自行安装依赖，也不会回退到宿主机全局依赖。运行时
+后端仍由 `.venv` 中的 Python 执行 `uvicorn app.main:app`，前端同时构建或启动。
 
 上传接口的关键流程：
 

@@ -446,9 +446,25 @@ def cmd_verify_one(context: BuildContext, *, rule: str) -> int:
 
 
 def cmd_run(context: BuildContext, *, forward: list[str] | None = None) -> int:
-    python = ensure_backend(context)
+    if not venv_python(context.root).exists():
+        raise BuildError("缺少 .venv；请先执行 python build.py install。")
     if not find_node_tool("npm"):
         raise BuildError("未找到 npm；请先安装 Node.js 18+。")
+    if not venv_refreshed_today(context.root):
+        if IS_WINDOWS and Path(sys.executable).resolve() == venv_python(context.root).resolve():
+            raise BuildError(
+                "当前正在使用 .venv 执行 build.py，Windows 无法删除运行中的虚拟环境；"
+                "请改用系统 Python 执行 py build.py run。"
+            )
+        # 当前阶段每天首次在线启动重建环境；项目成熟后移除此逻辑，仅保留锁指纹校验。
+        print("[build] 每日首次运行，重建 .venv...")
+        try:
+            ensure_lock(context)
+            shutil.rmtree(context.root / ".venv")
+            cmd_install(context)
+        except (BuildError, OSError) as exc:
+            raise BuildError(f"每日重建 .venv 失败：{exc}") from exc
+    python = ensure_backend(context)
     return context.run([str(python), "run_online.py", *(forward or [])], context.root)
 
 
@@ -553,8 +569,15 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    launcher_args: list[str] | None = None
+    if arguments[:1] == ["run"]:
+        launcher_args = arguments[1:]
+        if launcher_args[:1] == ["--"]:
+            launcher_args = launcher_args[1:]
+        arguments = ["run"]
     try:
-        args = parser.parse_args(argv)
+        args = parser.parse_args(arguments)
         if args.command == "help":
             parser.print_help()
             return 0
@@ -571,7 +594,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "verify-one":
             return cmd_verify_one(context, rule=args.rule)
         if args.command == "run":
-            return cmd_run(context, forward=args.forward)
+            return cmd_run(context, forward=launcher_args if launcher_args is not None else args.forward)
         if args.command == "contract":
             return cmd_contract(context)
         if args.command == "gen-web-api":

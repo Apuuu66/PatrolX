@@ -2,26 +2,24 @@
 
 用法：
 
-    python run_online.py
+    python build.py install
+    python build.py run
 
-脚本首次运行会创建 `.venv` 并按 `requirements-lock.txt` 安装依赖；每天首次启动会删除并
-重建 `.venv`，当天后续启动直接复用。每次启动前都会完整校验 Python 版本、安装标记和锁文件
-指纹；不会读取或回退到宿主机全局依赖，重建失败也不会恢复旧环境。启动器使用 `.venv` 中的
-Python 运行 FastAPI 后端，并默认构建、预览生产前端，统一处理 Ctrl+C 停止；
-也可通过 `--host`、`--port`、`--web-host`、`--web-port` 覆盖默认地址，
-或使用 `--dev-web` 显式启动 Vite 开发服务器。
+脚本使用 `.venv` 中的 Python 运行 FastAPI 后端，并默认构建、预览生产前端，统一处理 Ctrl+C
+停止；缺少 `.venv` 时会提示先执行 `python build.py install`，不会自动安装依赖或回退到宿主机
+全局环境。`build.py` 负责创建和校验环境，并在每个本地自然日首次在线启动时重建 `.venv`，再用
+其中的 Python 执行本脚本；也可通过 `--host`、`--port`、`--web-host`、`--web-port` 覆盖默认
+地址，或使用 `--dev-web` 显式启动 Vite 开发服务器。
 """
 
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import os
 import shutil
 import subprocess
 import sys
 import time
-import types
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -31,27 +29,6 @@ IS_WINDOWS = os.name == "nt"
 
 class LauncherError(RuntimeError):
     """在线启动前置条件不满足。"""
-
-
-def _load_build_module() -> types.ModuleType:
-    """按文件路径加载仓库根目录 build.py，避免与第三方同名模块冲突。"""
-    spec = importlib.util.spec_from_file_location(
-        "_patrolx_online_build",
-        Path(__file__).resolve().parent / "build.py",
-    )
-    if spec is None or spec.loader is None:
-        raise LauncherError("无法加载 build.py；请从项目根目录重新执行启动命令。")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    try:
-        spec.loader.exec_module(module)
-    except Exception:
-        sys.modules.pop(spec.name, None)
-        raise
-    return module
-
-
-build = _load_build_module()
 
 
 def venv_python(root: Path = ROOT) -> Path:
@@ -88,29 +65,12 @@ def web_command(*, npm: str, host: str, port: int, dev: bool = False) -> list[st
     return [npm, "run", script, "--", "--host", host, "--port", str(port)]
 
 
-def _prepare_python(root: Path) -> Path:
-    """确保标准 venv 可用；首次运行和每日首次启动自动精确安装。"""
-    context = build.BuildContext(root=root)
-    try:
-        python = build.ensure_backend(context)
-    except build.BuildError as exc:
-        print(f"[PatrolX] Python 环境需要初始化：{exc}")
-        try:
-            build.cmd_install(context)
-            return build.ensure_backend(context)
-        except (build.BuildError, OSError) as install_exc:
-            raise LauncherError(str(install_exc)) from install_exc
-
-    if build.venv_refreshed_today(root):
-        return python
-
-    print("[PatrolX] 每日首次启动，重建 Python 虚拟环境...")
-    try:
-        shutil.rmtree(root / ".venv")
-        build.cmd_install(context)
-        return build.ensure_backend(context)
-    except (build.BuildError, OSError) as exc:
-        raise LauncherError(f"每日重建 .venv 失败：{exc}") from exc
+def _require_python(root: Path) -> Path:
+    """返回已生成的虚拟环境 Python；环境缺失时只提示构建命令。"""
+    python = venv_python(root)
+    if not python.exists():
+        raise LauncherError("缺少 .venv；请先执行 python build.py install，再使用 python build.py run 启动。")
+    return python
 
 
 def _find_npm() -> str:
@@ -163,16 +123,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dev-web", action="store_true", help="使用 Vite 开发服务器（默认构建并预览生产前端）")
     args = parser.parse_args(argv)
 
+    try:
+        python = _require_python(ROOT)
+    except LauncherError as exc:
+        print(f"[PatrolX] {exc}", file=sys.stderr)
+        return 1
+
     npm = _find_npm()
     if not npm:
         print("[PatrolX] 未找到 npm，请先安装 Node.js 18+", file=sys.stderr)
         return 1
 
-    try:
-        python = _prepare_python(ROOT)
-    except LauncherError as exc:
-        print(f"[PatrolX] {exc}", file=sys.stderr)
-        return 1
     _prepare_web(ROOT, npm)
 
     if not args.dev_web:
