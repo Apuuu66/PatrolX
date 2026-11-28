@@ -50,7 +50,7 @@ def make_context(tmp_path: Path, runner: FakeRunner | None = None) -> build.Buil
     venv_dir = tmp_path / ".venv"
     (venv_dir / "bin").mkdir(parents=True, exist_ok=True)
     context.venv_python(tmp_path).touch()
-    (venv_dir / "pyvenv.cfg").write_text("version = 3.12.0\n", encoding="utf-8")
+    (venv_dir / "pyvenv.cfg").write_text("version = 3.12.0\ninclude-system-site-packages = false\n", encoding="utf-8")
     (venv_dir / build.VENV_STATE_FILE).write_text(
         '{"python": "3.12", "lock_sha256": "' + build._lock_fingerprint(tmp_path) + '"}\n',
         encoding="utf-8",

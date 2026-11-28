@@ -115,6 +115,13 @@ python build.py lint
 python run_online.py
 ```
 
+`run_online.py` 是在线服务的唯一启动入口。首次运行会创建 `.venv`，并按
+`requirements-lock.txt` 精确安装后端依赖；每天首次启动会删除并重建 `.venv`，当天后续启动
+直接复用。每次启动都会校验 Python 版本、标准安装标记、锁文件指纹和
+`system-site-packages=false`。环境校验和安装逻辑复用 `build.py`，后端始终由 `.venv` 中的
+Python 启动，不会读取或回退到宿主机全局依赖。重建不保留旧环境备份，失败时直接报错退出。
+`python build.py run` 仅保留为兼容入口，不再是推荐启动方式。
+
 该入口会启动 FastAPI 后端和 Vite 前端。生产部署可使用 Docker Compose，Docker 是可选扩展。
 
 ## 4. 核心数据流

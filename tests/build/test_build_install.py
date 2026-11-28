@@ -16,7 +16,9 @@ def test_install_creates_venv_and_uses_exact_lock(tmp_path: Path) -> None:
 
     def create_venv(command: list[str], cwd: Path | None) -> None:
         (tmp_path / ".venv" / "bin").mkdir(parents=True, exist_ok=True)
-        (tmp_path / ".venv" / "pyvenv.cfg").write_text("version = 3.12.0\n", encoding="utf-8")
+        (tmp_path / ".venv" / "pyvenv.cfg").write_text(
+            "version = 3.12.0\ninclude-system-site-packages = false\n", encoding="utf-8"
+        )
 
     runner = FakeRunner(callback=create_venv)
     context = build.BuildContext(root=tmp_path, runner=runner)

@@ -19,6 +19,7 @@ import tomllib
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -109,12 +110,25 @@ def _lock_fingerprint(root: Path) -> str:
 
 
 def _write_venv_state(root: Path) -> None:
-    """标准安装成功后写入 Python 版本与锁文件指纹。"""
+    """标准安装成功后写入 Python 版本、锁文件指纹与 UTC 安装时间。"""
     state = {
         "python": f"{sys.version_info.major}.{sys.version_info.minor}",
         "lock_sha256": _lock_fingerprint(root),
+        "installed_at": datetime.now(UTC).isoformat(),
     }
     _venv_state_path(root).write_text(json.dumps(state, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def venv_refreshed_today(root: Path, *, current_date: date | None = None) -> bool:
+    """判断 .venv 是否在当前本地自然日完成过标准安装。"""
+    try:
+        state = json.loads(_venv_state_path(root).read_text(encoding="utf-8"))
+        installed_at = datetime.fromisoformat(str(state["installed_at"]))
+    except (FileNotFoundError, json.JSONDecodeError, KeyError, TypeError, ValueError):
+        return False
+    if installed_at.tzinfo is None:
+        installed_at = installed_at.replace(tzinfo=UTC)
+    return installed_at.astimezone().date() == (current_date or date.today())
 
 
 def _validate_venv_base(root: Path) -> tuple[int, int]:
@@ -131,6 +145,9 @@ def _validate_venv_base(root: Path) -> tuple[int, int]:
     python_version = tuple(map(int, version_match.groups()))
     if python_version < (3, 11):
         raise BuildError(".venv Python 版本低于 3.11；请删除 .venv 后重新执行 python build.py install。")
+    system_site_match = re.search(r"(?im)^include-system-site-packages\s*=\s*(\S+)", content)
+    if system_site_match is None or system_site_match.group(1).lower() != "false":
+        raise BuildError(".venv 允许读取宿主机全局依赖；请删除 .venv 后重新执行 python build.py install。")
     return python_version
 
 

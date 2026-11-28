@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,16 @@ def test_uv_virtualenv_is_rejected(tmp_path: Path) -> None:
     (_venv_dir(tmp_path) / "pyvenv.cfg").write_text("uv = 0.12.10\n", encoding="utf-8")
     with pytest.raises(build.BuildError, match="uv"):
         build.cmd_install(context)
+
+
+def test_backend_rejects_venv_with_system_site_packages(tmp_path: Path) -> None:
+    context = make_context(tmp_path)
+    (_venv_dir(tmp_path) / "pyvenv.cfg").write_text(
+        "version = 3.12.0\ninclude-system-site-packages = true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(build.BuildError, match="宿主机全局依赖"):
+        build.ensure_backend(context)
 
 
 def test_backend_rejects_missing_install_marker(tmp_path: Path) -> None:
@@ -84,6 +95,15 @@ def test_backend_rejects_old_python(tmp_path: Path) -> None:
     (_venv_dir(tmp_path) / "pyvenv.cfg").write_text("version = 3.10.0\n", encoding="utf-8")
     with pytest.raises(build.BuildError, match="低于 3.11"):
         build.ensure_backend(context)
+
+
+def test_venv_refresh_date_uses_install_timestamp(tmp_path: Path) -> None:
+    context = make_context(tmp_path)
+    build._write_venv_state(tmp_path)
+
+    assert build.venv_refreshed_today(tmp_path)
+    assert not build.venv_refreshed_today(tmp_path, current_date=date.today() + timedelta(days=1))
+    assert build.venv_refreshed_today(context.root)
 
 
 def test_install_repairs_missing_install_marker(tmp_path: Path) -> None:

@@ -8,27 +8,38 @@ PatrolX 是一个面向系统维护场景的**离线巡检系统**：不连接�
 
 ## 快速开始
 
-统一使用 Python 构建入口：
+在线服务只有一个启动入口：
 
 ```bash
-# 首次安装：创建 .venv 并按 requirements-lock.txt 精确安装依赖
-python build.py install
-
-# 本地调试：把收集包放入 local_run/ 根目录后执行
-python main.py
-
-# 全流程验证：把收集包放入 uploads/ 根目录后执行
-python build.py verify
-
-# 在线预览：启动后端 API 和前端页面，按 Ctrl+C 停止
-python build.py run
+python run_online.py
 ```
 
-在线启动器支持常用参数，例如关闭后端自动重载：
+首次运行会自动创建 `.venv`，按 `requirements-lock.txt` 精确安装后端依赖。每天首次启动会
+删除并重建 `.venv`，当天后续启动复用同一环境；每次启动都会校验 Python 版本、标准安装标记、
+锁文件指纹和 `system-site-packages=false`。后端始终由 `.venv` 中的 Python 启动，不会读取或
+回退到宿主机全局依赖。重建不保留旧环境备份；删除、安装或校验失败时启动器直接报错退出。
+
+启动参数直接传给 `run_online.py`，例如关闭后端自动重载：
 
 ```bash
-python build.py run --no-reload
+python run_online.py --no-reload
 ```
+
+其他开发与验证命令按需使用：
+
+```bash
+python main.py                              # 本地调试：扫描 local_run/
+python build.py verify                      # 全流程验证：扫描 uploads/
+python build.py verify-one --rule <code>    # 单规则重跑
+python build.py contract                    # 导出/校验 OpenAPI
+python build.py gen-web-api                 # 生成前端 API 客户端
+python build.py test                        # pytest
+python build.py lint                        # Ruff check + format check
+```
+
+`python build.py install` 是构建和 CI 使用的底层环境维护命令；在线启动不要求单独执行它。
+`fcntl` 是 POSIX 标准库模块，不是 pip 依赖；Windows 上由系统级 `msvcrt` 提供等价文件锁，
+请勿执行 `pip install fcntl`。
 
 ### 任务 ID 规则
 
@@ -42,7 +53,7 @@ sample.zip → task-sample
 
 ```text
 1. `python build.py verify`       → 全流程跑完，数据准备好
-2. `python build.py run`          → 启动 Web
+2. `python run_online.py`          → 启动 Web
 3. 浏览器打开前端                  → 看到任务结果
 4. 改规则代码                      → 只改目标规则逻辑
 5. `python build.py verify-one --rule xxx` → 秒级重跑该规则
