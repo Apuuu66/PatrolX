@@ -15,7 +15,7 @@ from fastapi import Path as PathParam
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BeforeValidator, ValidationError
 
-from app.api import kpi_v6
+from app.api import kpi_v6, kpi_v7, rule_network_assignments_v2
 from app.api.errors import AppError
 from app.cli import generate_task_id
 from app.core.checksum import sha256_file
@@ -151,10 +151,13 @@ OptionalIntQuery = Annotated[int | None, BeforeValidator(_parse_optional_int_que
 
 v1_router = APIRouter(prefix="/api/v1")
 router = APIRouter(prefix="/api/v2")
+router.include_router(rule_network_assignments_v2.router)
 v3_router = APIRouter(prefix="/api/v3")
 v5_router = APIRouter(prefix="/api/v5")
 v6_router = APIRouter(prefix="/api/v6")
 v6_router.include_router(kpi_v6.router)
+v7_router = APIRouter(prefix="/api/v7")
+v7_router.include_router(kpi_v7.router)
 DICT_NAMES = ("province", "operator", "product")
 SCENE_CLEANED_REPORT_MESSAGE = "报告已随磁盘现场清理，不可查看；任务详情、规则结果与 KPI 等核心数据仍可在界面查询"
 SCENE_CLEANED_LOG_MESSAGE = "执行日志不入库，已随磁盘现场清理，不可查看"
