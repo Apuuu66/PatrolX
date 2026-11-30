@@ -77,6 +77,11 @@ class TaskFileCatalog:
         """按规则声明执行 `re.fullmatch()` 并返回稳定排序匹配集。"""
         return match_paths(self.paths(), source_patterns)
 
+    def entry(self, relative: Path) -> CatalogEntry | None:
+        """返回 manifest 索引项；不触碰文件系统。"""
+
+        return self._index.get(relative.as_posix())
+
     def resolve(self, relative: Path) -> Path:
         """将相对路径解析到任务根内；拒绝越界、链接或未发布路径。"""
         if relative.is_absolute() or ".." in relative.parts:
