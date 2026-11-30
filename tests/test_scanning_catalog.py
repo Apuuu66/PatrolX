@@ -171,8 +171,9 @@ def test_catalog_rejects_invalid_manifest_and_catalog_order(tmp_path: Path, muta
         TaskFileCatalog.build(tmp_path)
 
 
-def test_catalog_rejects_file_symlink_and_parent_symlink(tmp_path: Path) -> None:
+def test_resolve_verified_rejects_file_symlink_and_parent_symlink(tmp_path: Path) -> None:
     _write_valid(tmp_path, ["basic/a.txt"])
+    catalog = TaskFileCatalog.build(tmp_path)
     outside = tmp_path.parent / "catalog-outside.txt"
     outside.write_text("outside", encoding="utf-8")
     target = tmp_path / "basic/a.txt"
@@ -180,7 +181,7 @@ def test_catalog_rejects_file_symlink_and_parent_symlink(tmp_path: Path) -> None
     target.symlink_to(outside)
 
     with pytest.raises(ManifestV5Error, match="链接"):
-        TaskFileCatalog.build(tmp_path)
+        catalog.resolve_verified(Path("basic/a.txt"))
 
     target.unlink()
     target.write_text("target-0", encoding="utf-8")
@@ -188,21 +189,22 @@ def test_catalog_rejects_file_symlink_and_parent_symlink(tmp_path: Path) -> None
     basic.rename(tmp_path / "basic-real")
     basic.symlink_to(tmp_path / "basic-real", target_is_directory=True)
     with pytest.raises(ManifestV5Error, match="链接"):
-        TaskFileCatalog.build(tmp_path)
+        catalog.resolve_verified(Path("basic/a.txt"))
 
 
-def test_catalog_rejects_size_sha_and_non_regular_catalog_entries(tmp_path: Path) -> None:
+def test_resolve_verified_rejects_size_sha_and_non_regular_entries(tmp_path: Path) -> None:
     _write_valid(tmp_path, ["basic/a.txt"])
+    catalog = TaskFileCatalog.build(tmp_path)
     target = tmp_path / "basic/a.txt"
     target.write_text("tampered", encoding="utf-8")
 
     with pytest.raises(ManifestV5Error, match="摘要|大小"):
-        TaskFileCatalog.build(tmp_path)
+        catalog.resolve_verified(Path("basic/a.txt"))
 
     target.unlink()
     target.mkdir()
     with pytest.raises(ManifestV5Error, match="普通文件"):
-        TaskFileCatalog.build(tmp_path)
+        catalog.resolve_verified(Path("basic/a.txt"))
 
 
 def test_catalog_match_and_resolve_are_limited_to_manifest_paths(tmp_path: Path) -> None:
@@ -216,3 +218,69 @@ def test_catalog_match_and_resolve_are_limited_to_manifest_paths(tmp_path: Path)
         catalog.resolve(Path("../logs/a.log"))
     with pytest.raises(ValueError, match="不在任务文件清单中"):
         catalog.resolve(Path("prepared/a.csv"))
+
+
+def test_build_only_reads_manifest_without_entry_stat_or_hash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_valid(tmp_path, ["basic/a.txt", "logs/z.log"])
+    import app.services.scanning.catalog as catalog_module
+
+    def forbidden_sha256(_path: Path) -> str:
+        raise AssertionError("build 阶段不得计算 catalog 文件摘要")
+
+    def forbidden_is_file(self: Path) -> bool:
+        raise AssertionError("build 阶段不得对 catalog 条目执行 is_file/stat")
+
+    monkeypatch.setattr(catalog_module, "sha256_file", forbidden_sha256)
+    monkeypatch.setattr(Path, "is_file", forbidden_is_file)
+
+    catalog = TaskFileCatalog.build(tmp_path)
+
+    assert [path.as_posix() for path in catalog.paths()] == ["basic/a.txt", "logs/z.log"]
+
+
+def test_resolve_verified_hashes_only_selected_entry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_valid(tmp_path, ["basic/a.txt", "logs/y.log", "logs/z.log"])
+    import app.services.scanning.catalog as catalog_module
+
+    calls: list[Path] = []
+    original = catalog_module.sha256_file
+
+    def counting_sha256(path: Path) -> str:
+        calls.append(path)
+        return original(path)
+
+    monkeypatch.setattr(catalog_module, "sha256_file", counting_sha256)
+    catalog = TaskFileCatalog.build(tmp_path)
+    assert calls == []
+
+    resolved = catalog.resolve_verified(Path("logs/z.log"))
+
+    assert resolved == (tmp_path / "logs/z.log").resolve()
+    assert calls == [tmp_path / "logs/z.log"]
+
+
+def test_resolve_verified_rejects_out_of_scope_before_touching_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_valid(tmp_path, ["logs/a.log"])
+    import app.services.scanning.catalog as catalog_module
+
+    def forbidden_sha256(_path: Path) -> str:
+        raise AssertionError("范围外路径不得进入 hash")
+
+    monkeypatch.setattr(catalog_module, "sha256_file", forbidden_sha256)
+    catalog = TaskFileCatalog.build(tmp_path)
+
+    with pytest.raises(ValueError, match="不在任务文件清单中"):
+        catalog.resolve_verified(Path("alarm/not-published.log"))
+    with pytest.raises(ValueError, match="越界"):
+        catalog.resolve_verified(Path("../logs/a.log"))
+
+
+def test_resolve_verified_rejects_missing_file(tmp_path: Path) -> None:
+    _write_valid(tmp_path, ["logs/a.log"])
+    catalog = TaskFileCatalog.build(tmp_path)
+    (tmp_path / "logs/a.log").unlink()
+
+    with pytest.raises(ManifestV5Error, match="无法读取"):
+        catalog.resolve_verified(Path("logs/a.log"))
