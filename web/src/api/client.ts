@@ -504,7 +504,7 @@ export interface paths {
         /**
          * 旧版规则启停状态列表（冻结，仅兼容）
          * @deprecated
-         * @description v2 契约冻结，仅标记 deprecated，供旧客户端兼容；v6 前端、新服务和执行器不得调用，也不得读取其 enabled 值参与执行范围判定。列表入口由 `/api/v6/kpi/rule-network-assignments` 取代；同路径替代接口不适用。物理删除必须另行下线 v5。
+         * @description v2 契约冻结，仅标记 deprecated，供旧客户端兼容；v6 前端、新服务和执行器不得调用，也不得读取其 enabled 值参与执行范围判定。列表入口由 `/api/v2/rule-network-assignments` 取代；同路径替代接口不适用。物理删除必须另行下线 v5。
          */
         get: operations["listInspectorStatesV2"];
         put?: never;
@@ -570,6 +570,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/rule-network-assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询业务规则及其网元归属
+         * @description 只返回当前注册表中的普通业务规则；隐藏的解压、分类和 prepare 技术单元不出现。 network_element_type 存在时只返回已归属该类型的规则；assignment_state=unassigned 时只返回零归属规则，且不得同时指定 network_element_type。两个筛选均省略时返回全部规则。 排序固定为 priority、rule_code。
+         */
+        get: operations["listRuleNetworkAssignmentsV2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/rule-network-assignments/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 原子批量替换规则网元归属
+         * @description 所有规则在同一事务内校验并写入。任一规则 revision 冲突、网元类型非法或清空归属 未确认时，整批不应用。成功后每条规则各产生一条审计，全局 revision 只递增一次。 本接口不接受 public、*、COMMON、空字符串或全类型通配作为归属。
+         */
+        post: operations["batchUpdateRuleNetworkAssignmentsV2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/rule-network-assignments/audits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询规则归属变更审计
+         * @description 返回成功和失败写入的追加审计。network_element_type 筛选匹配变更前或变更后集合， 用于追溯某条规则何时进入或离开该网元类型。审计不可编辑或删除。
+         */
+        get: operations["listRuleNetworkAssignmentAuditsV2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/rule-network-assignments/{rule_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 替换单条规则的网元归属
+         * @description 以完整集合替换规则当前归属。network_element_types 可为空数组以清空最后归属， 但必须同时提交 confirm_unassign=true；清空后规则进入 unassigned 并停止参与后续任务。 变更只影响后续启动或显式重建的任务，不重写已发布结果。
+         */
+        patch: operations["updateRuleNetworkAssignmentV2"];
+        trace?: never;
+    };
     "/api/v3/tasks": {
         parameters: {
             query?: never;
@@ -617,7 +697,7 @@ export interface paths {
         /**
          * List Kpi Measurement Units V5
          * @deprecated
-         * @description v5 读取入口已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v6/kpi/measurement-units。
+         * @description v5 读取入口已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/measurement-units。
          */
         get: operations["listKpiMeasurementUnitsV5"];
         put?: never;
@@ -655,7 +735,7 @@ export interface paths {
         /**
          * List Kpi Measurement Bindings V5
          * @deprecated
-         * @description v5 读取入口已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v6/kpi/measurement-bindings。
+         * @description v5 读取入口已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/measurement-bindings。
          */
         get: operations["listKpiMeasurementBindingsV5"];
         put?: never;
@@ -678,7 +758,7 @@ export interface paths {
         /**
          * 旧版批量确认绑定（冻结，仅兼容）
          * @deprecated
-         * @description v5 契约冻结，仅标记 deprecated，供旧客户端兼容；v6 UI、新服务和执行器不得调用。同路径的 v6 替代接口 **不适用**；物理删除必须另行下线 v5，不在本功能中破坏既有字段含义。
+         * @description v5 契约冻结，仅标记 deprecated，供旧客户端兼容；v6 UI、新服务和执行器不得调用。v7 不提供批量确认接口，替代入口 **不适用**；物理删除必须另行下线 v5，不在本功能中破坏既有字段含义。
          */
         post: operations["batchConfirmKpiMeasurementBindingsV5"];
         delete?: never;
@@ -700,7 +780,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Set Kpi Measurement Binding Status V5 */
+        /**
+         * Set Kpi Measurement Binding Status V5
+         * @deprecated
+         * @description v5 单条绑定状态入口已冻结，仅供旧客户端兼容；替代入口为 /api/v7/kpi/measurement-bindings/{binding_id}。
+         */
         patch: operations["setKpiMeasurementBindingStatusV5"];
         trace?: never;
     };
@@ -923,7 +1007,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 分页查询网元类型下的测量单元巡检范围 */
+        /**
+         * 分页查询网元类型下的测量单元巡检范围
+         * @deprecated
+         * @description v6 读取入口已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/measurement-units。
+         */
         get: operations["listKpiMeasurementUnitsV6"];
         put?: never;
         post?: never;
@@ -963,7 +1051,8 @@ export interface paths {
         };
         /**
          * 分页查询测量单元绑定诊断
-         * @description 正常入库自动确认绑定；本接口只用于诊断和单条异常修正，不提供批量确认。
+         * @deprecated
+         * @description 正常入库自动确认绑定；本接口只用于诊断和单条异常修正，不提供批量确认。v6 诊断入口已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/measurement-bindings。
          */
         get: operations["listKpiMeasurementBindingsV6"];
         put?: never;
@@ -1177,7 +1266,8 @@ export interface paths {
         };
         /**
          * 获取 KPI 工作台汇总
-         * @description 返回当前任务冻结范围内的全局汇总。needs_attention 与 no_action 互斥， 且二者之和等于当前任务可用的团队关注数；不可用关注项单独计数。 如果任务没有 v6 KPI 快照，固定返回 409 task_result_requires_rebuild。
+         * @deprecated
+         * @description 返回当前任务冻结范围内的全局汇总。needs_attention 与 no_action 互斥， 且二者之和等于当前任务可用的团队关注数；不可用关注项单独计数。 如果任务没有 v6 KPI 快照，固定返回 409 task_result_requires_rebuild。v6 工作台汇总已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/tasks/{task_id}/summary。
          */
         get: operations["getKpiTaskSummaryV6"];
         put?: never;
@@ -1197,7 +1287,8 @@ export interface paths {
         };
         /**
          * 分页查询 KPI 结果视图
-         * @description view=needs_attention 只返回团队关注中需处理的可用指标； view=team_focus 返回团队关注中可用和不可用的全部项； view=all 返回任务快照中的全部指标。total 是应用筛选后的分页总数， view_total 是筛选前该视图总数，用于显示“当前可见 x / 总计 y”。 排序固定为 needs_attention_group、importance_rank、measurement_unit_id、metric_resource_id。
+         * @deprecated
+         * @description view=needs_attention 只返回团队关注中需处理的可用指标； view=team_focus 返回团队关注中可用和不可用的全部项； view=all 返回任务快照中的全部指标。total 是应用筛选后的分页总数， view_total 是筛选前该视图总数，用于显示“当前可见 x / 总计 y”。 排序固定为 needs_attention_group、importance_rank、measurement_unit_id、metric_resource_id。v6 结果视图已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/tasks/{task_id}/metrics。
          */
         get: operations["listKpiTaskMetricsV6"];
         put?: never;
@@ -7204,6 +7295,127 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+        };
+    };
+    listRuleNetworkAssignmentsV2: {
+        parameters: {
+            query?: {
+                /** @description 运行时网元类型字典值；不得使用 public、*、COMMON 或空字符串。 */
+                network_element_type?: components["parameters"]["NetworkElementTypeQueryOptional"];
+                /** @description assigned 返回至少归属一个网元类型的规则，unassigned 返回零归属规则。 省略时返回全部规则；unassigned 不能与 network_element_type 组合。 */
+                assignment_state?: components["parameters"]["AssignmentStateQuery"];
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+                /** @description 同时匹配规则代码、名称、分类和描述。 */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 规则归属目录分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiRuleNetworkAssignmentPageV6"];
+                };
+            };
+            400: components["responses"]["InvalidRuleAssignmentFilter"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    batchUpdateRuleNetworkAssignmentsV2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiRuleAssignmentBatchRequestV6"];
+            };
+        };
+        responses: {
+            /** @description 整批保存成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiRuleAssignmentBatchResponseV6"];
+                };
+            };
+            400: components["responses"]["InvalidRuleAssignmentRequest"];
+            403: components["responses"]["KpiRuleAssignmentWriteForbidden"];
+            404: components["responses"]["RuleNotFound"];
+            409: components["responses"]["RuleAssignmentRevisionConflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    listRuleNetworkAssignmentAuditsV2: {
+        parameters: {
+            query?: {
+                rule_code?: string;
+                /** @description 运行时网元类型字典值；不得使用 public、*、COMMON 或空字符串。 */
+                network_element_type?: components["parameters"]["NetworkElementTypeQueryOptional"];
+                result?: components["schemas"]["KpiRuleAssignmentAuditResult"];
+                source?: components["schemas"]["KpiRuleAssignmentAuditSource"];
+                page?: components["parameters"]["Page"];
+                page_size?: components["parameters"]["PageSize"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 规则归属审计分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiRuleAssignmentAuditPageV6"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    updateRuleNetworkAssignmentV2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 普通业务规则稳定代码。 */
+                rule_code: components["parameters"]["RuleCodePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiRuleAssignmentPatchRequestV6"];
+            };
+        };
+        responses: {
+            /** @description 保存后的规则归属 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiRuleAssignmentWriteResultV6"];
+                };
+            };
+            400: components["responses"]["InvalidRuleAssignmentRequest"];
+            403: components["responses"]["KpiRuleAssignmentWriteForbidden"];
+            404: components["responses"]["RuleNotFound"];
+            409: components["responses"]["RuleAssignmentRevisionConflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     createTaskV3: {
