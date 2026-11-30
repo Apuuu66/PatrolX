@@ -183,3 +183,110 @@ export function makeMeasurementUnit(
     ...overrides,
   };
 }
+
+export type KpiMetricEvidenceV7 = components["schemas"]["KpiMetricEvidenceV7"];
+
+export function makeKpiEvidenceV7(
+  overrides: Partial<KpiMetricEvidenceV7> = {},
+): KpiMetricEvidenceV7 {
+  return {
+    schema_version: "7.0.0",
+    task_id: "task-1",
+    generation_id: "g-1",
+    evidence_id: "ev-cpu",
+    result_id: "result-cpu",
+    measurement_unit: {
+      measurement_unit_id: "pod_metric_unit",
+      name_zh: "Pod 指标单元",
+      measurement_unit_type: "pod_metric_unit",
+    },
+    object: { object_key: "pod-a", display_name: "pod-a" },
+    metric: {
+      metric_definition_id: "md-cpu",
+      metric_id: "cpu_max_usage",
+      name_zh: "CPU Max Usage(%)",
+      name_en: "CPU Max Usage",
+      unit_code: "percent",
+      display_unit: "%",
+      primary_behavior: "cpu_guard",
+      source_column: "CPU Max Usage(%)",
+      additional_tags: [],
+    },
+    window: {
+      start_at: "2026-11-28T00:00:00+08:00",
+      end_at: "2026-11-30T23:59:59+08:00",
+      timezone: "Asia/Shanghai",
+    },
+    selection: {
+      volume: 0,
+      period_minutes: 15,
+      source_files: [
+        {
+          source_file_id: "sf-1",
+          relative_path: "kpi/cpu.csv",
+          size_bytes: 1024,
+          sha256: "a".repeat(64),
+        },
+      ],
+    },
+    baseline: {
+      status: "configured",
+      value_percent: 58,
+      frozen_at: "2026-11-30T09:00:00.000Z",
+    },
+    summary: {
+      input_point_count: 96,
+      point_count: 96,
+      effective_point_count: 96,
+      invalid_time_count: 0,
+      not_reliable_count: 0,
+      nonempty_cause_count: 0,
+      invalid_value_count: 0,
+    },
+    daily_summary: [
+      { date: "2026-11-28", value: 60.4, aggregation: "max", point_count: 96 },
+      { date: "2026-11-29", value: 75.8, aggregation: "max", point_count: 96 },
+      { date: "2026-11-30", value: 78.2, aggregation: "max", point_count: 96 },
+    ],
+    points: [
+      {
+        object_key: "pod-a",
+        measured_at: "2026-11-30T10:00:00+08:00",
+        star_at: "2026-11-30T10:00:00+08:00",
+        end_at: "2026-11-30T10:15:00+08:00",
+        value: 78.2,
+        reliability: "reliable",
+        cause: "",
+        included_in_calculation: true,
+        exclusion_reason: null,
+        source_file_id: "sf-1",
+        source_line: 2,
+      },
+      {
+        object_key: "pod-a",
+        measured_at: "2026-11-30T10:15:00+08:00",
+        star_at: "2026-11-30T10:15:00+08:00",
+        end_at: "2026-11-30T10:30:00+08:00",
+        value: 79.1,
+        reliability: "reliable",
+        cause: "",
+        included_in_calculation: true,
+        exclusion_reason: null,
+        source_file_id: "sf-1",
+        source_line: 3,
+      },
+    ],
+    empty_state: null,
+    sources: [
+      {
+        source_file_id: "sf-1",
+        relative_path: "kpi/cpu.csv",
+        period_minutes: 15,
+        volume: 0,
+        row_count: 96,
+      },
+    ],
+    data_errors: [],
+    ...overrides,
+  };
+}

@@ -55,3 +55,24 @@ export async function listKpiTaskMetricsV7(
   });
   return requireData(data, "未读取到 KPI 结果");
 }
+
+export type KpiMetricEvidenceV7 = components["schemas"]["KpiMetricEvidenceV7"];
+export type KpiEvidenceUnavailableReasonV7 = components["schemas"]["KpiEvidenceUnavailableReasonV7"];
+
+/** 按需读取单条指标证据；页面未打开证据时不得调用。 */
+export async function getKpiMetricEvidenceV7(
+  taskId: string,
+  metricResultId: string,
+  generationId?: string | null,
+): Promise<KpiMetricEvidenceV7> {
+  const { data } = await v7Client.GET(
+    "/api/v7/kpi/tasks/{task_id}/metrics/{metric_result_id}/evidence",
+    {
+      params: {
+        path: { task_id: taskId, metric_result_id: metricResultId },
+        ...(generationId ? { query: { generation_id: generationId } } : {}),
+      },
+    },
+  );
+  return requireData(data, "未读取到指标证据");
+}
