@@ -1,3 +1,4 @@
+import createClient from "openapi-fetch";
 import type { components, operations, paths } from "./client";
 import { clearSession, getToken } from "./auth.ts";
 import { createLogger } from "../utils/logger.ts";
@@ -298,16 +299,21 @@ export class ApiError extends Error {
 }
 
 /** 统一附加会话头并映射错误响应；调用方只关心成功后的响应体。 */
-async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
-  const headers = new Headers(init?.headers);
+async function apiFetch(url: string, init?: RequestInit): Promise<Response>;
+async function apiFetch(request: Request): Promise<Response>;
+async function apiFetch(input: string | Request, init?: RequestInit): Promise<Response> {
+  const url = typeof input === "string" ? input : input.url;
+  const headers = new Headers(typeof input === "string" ? init?.headers : input.headers);
   const token = getToken();
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const method = init?.method ?? "GET";
+  const method = typeof input === "string" ? (init?.method ?? "GET") : input.method;
   const startedAt = performance.now();
   try {
-    const resp = await fetch(url, { ...init, headers });
+    const resp = typeof input === "string"
+      ? await fetch(input, { ...init, headers })
+      : await fetch(new Request(input, { headers }));
     const durationMs = Math.round(performance.now() - startedAt);
     if (!resp.ok) {
       let message = `请求失败（HTTP ${resp.status}）`;
@@ -384,6 +390,18 @@ export interface TaskListQuery {
   page_size?: number;
   status?: TaskStatus;
 }
+
+/**
+ * KPI v7 生成式客户端。
+ *
+ * 只复用现有会话、日志与错误映射，不在页面中手写 v7 路径；
+ * openapi-fetch 负责按 OpenAPI 生成类型完成参数序列化。
+ */
+export const v7Client = createClient<paths>({
+  // openapi-fetch 会先构造 Request；Node 测试环境没有 location，需要显式基址。
+  baseUrl: typeof window === "undefined" ? "http://localhost" : window.location.origin,
+  fetch: (request) => apiFetch(request),
+});
 
 export const api = {
   listTasks: (q: TaskListQuery = {}) => {

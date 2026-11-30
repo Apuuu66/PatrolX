@@ -1248,6 +1248,301 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v7/kpi/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导入预置指标定义 */
+        post: operations["createKpiImportV7"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/measurement-units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询测量单元 */
+        get: operations["listKpiMeasurementUnitsV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/measurement-units/{measurement_unit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询测量单元详情 */
+        get: operations["getKpiMeasurementUnitV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 更新测量单元 */
+        patch: operations["updateKpiMeasurementUnitV7"];
+        trace?: never;
+    };
+    "/api/v7/kpi/measurement-units/{measurement_unit_id}/objects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询测量单元对象 */
+        get: operations["listKpiMeasurementObjectsV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询指标定义 */
+        get: operations["listKpiMetricDefinitionsV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/metrics/{metric_definition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询指标定义详情 */
+        get: operations["getKpiMetricDefinitionV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 更新指标定义 */
+        patch: operations["updateKpiMetricDefinitionV7"];
+        trace?: never;
+    };
+    "/api/v7/kpi/measurement-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询测量绑定 */
+        get: operations["listKpiMeasurementBindingsV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/measurement-bindings/{binding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询测量绑定详情 */
+        get: operations["getKpiMeasurementBindingV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 确认或忽略测量绑定 */
+        patch: operations["resolveKpiMeasurementBindingV7"];
+        trace?: never;
+    };
+    "/api/v7/kpi/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询标签字典 */
+        get: operations["listKpiTagsV7"];
+        put?: never;
+        /** 创建附加标签 */
+        post: operations["createKpiTagV7"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/tags/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除附加标签 */
+        delete: operations["deleteKpiTagV7"];
+        options?: never;
+        head?: never;
+        /** 更新附加标签 */
+        patch: operations["updateKpiTagV7"];
+        trace?: never;
+    };
+    "/api/v7/kpi/baselines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询基线 */
+        get: operations["listKpiBaselinesV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/baselines/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询基线版本 */
+        get: operations["listKpiBaselineVersionsV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/baselines/{baseline_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询基线详情 */
+        get: operations["getKpiBaselineV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 更新基线值 */
+        patch: operations["updateKpiBaselineV7"];
+        trace?: never;
+    };
+    "/api/v7/kpi/audits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询配置审计 */
+        get: operations["listKpiAuditsV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/tasks/{task_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询任务 KPI 摘要 */
+        get: operations["getKpiTaskSummaryV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/tasks/{task_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询任务 KPI 指标结果 */
+        get: operations["listKpiTaskMetricsV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v7/kpi/tasks/{task_id}/metrics/{metric_result_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询单条指标证据 */
+        get: operations["getKpiMetricEvidenceV7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3717,6 +4012,1718 @@ export interface components {
          * @example CSP
          */
         NetworkElementType: string;
+        /**
+         * KpiAggregationV7
+         * @enum {string}
+         */
+        KpiAggregationV7: "max" | "min" | "sum" | "latest";
+        /**
+         * KpiAttentionGroupV7
+         * @enum {string}
+         */
+        KpiAttentionGroupV7: "cpu_baseline" | "success_rate" | "failure_count" | "data_error" | "unjudgeable" | "config_required";
+        /**
+         * KpiAuditActionV7
+         * @enum {string}
+         */
+        KpiAuditActionV7: "create" | "update" | "delete" | "import" | "confirm" | "ignore" | "resolve_conflict" | "value_change";
+        /**
+         * KpiAuditEntityTypeV7
+         * @enum {string}
+         */
+        KpiAuditEntityTypeV7: "measurement_unit" | "object" | "metric_definition" | "binding" | "tag" | "metric_tag" | "baseline" | "import";
+        /** KpiAuditEventV7 */
+        KpiAuditEventV7: {
+            /** Audit Id */
+            audit_id: string;
+            entity_type: components["schemas"]["KpiAuditEntityTypeV7"];
+            /** Entity Id */
+            entity_id: string;
+            action: components["schemas"]["KpiAuditActionV7"];
+            /** Actor */
+            actor: string;
+            source: components["schemas"]["KpiAuditSourceV7"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Before
+             * @default null
+             */
+            before: components["schemas"]["KpiMeasurementUnitAuditSnapshotV7"] | components["schemas"]["KpiObjectAuditSnapshotV7"] | components["schemas"]["KpiMetricDefinitionAuditSnapshotV7"] | components["schemas"]["KpiMeasurementBindingAuditSnapshotV7"] | components["schemas"]["KpiTagAuditSnapshotV7"] | components["schemas"]["KpiMetricTagAuditSnapshotV7"] | components["schemas"]["KpiBaselineAuditSnapshotV7"] | components["schemas"]["KpiImportAuditSnapshotV7"] | null;
+            /**
+             * After
+             * @default null
+             */
+            after: components["schemas"]["KpiMeasurementUnitAuditSnapshotV7"] | components["schemas"]["KpiObjectAuditSnapshotV7"] | components["schemas"]["KpiMetricDefinitionAuditSnapshotV7"] | components["schemas"]["KpiMeasurementBindingAuditSnapshotV7"] | components["schemas"]["KpiTagAuditSnapshotV7"] | components["schemas"]["KpiMetricTagAuditSnapshotV7"] | components["schemas"]["KpiBaselineAuditSnapshotV7"] | components["schemas"]["KpiImportAuditSnapshotV7"] | null;
+            /** Idempotency Operation */
+            idempotency_operation: string;
+            /**
+             * Idempotency Key
+             * @default null
+             */
+            idempotency_key: string | null;
+            /** Request Fingerprint */
+            request_fingerprint: string;
+            /**
+             * Response Status
+             * @default null
+             */
+            response_status: number | null;
+            /**
+             * Response Snapshot
+             * @default null
+             */
+            response_snapshot: components["schemas"]["KpiMeasurementUnitV7"] | components["schemas"]["KpiMetricDefinitionV7"] | components["schemas"]["KpiMeasurementBindingV7"] | components["schemas"]["KpiTagV7"] | components["schemas"]["KpiBaselineV7"] | components["schemas"]["KpiImportResultV7"] | null;
+            /**
+             * Change Reason
+             * @default null
+             */
+            change_reason: string | null;
+            /** Created At */
+            created_at: string;
+        };
+        /** KpiAuditPageV7 */
+        KpiAuditPageV7: {
+            /** Items */
+            items: components["schemas"]["KpiAuditEventV7"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * KpiAuditSourceV7
+         * @enum {string}
+         */
+        KpiAuditSourceV7: "api" | "import" | "system";
+        /** KpiBaselineAuditSnapshotV7 */
+        KpiBaselineAuditSnapshotV7: {
+            /** Baseline Id */
+            baseline_id: string;
+            /** Version */
+            version: string;
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Object Key */
+            object_key: string;
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /**
+             * Baseline Value
+             * @default null
+             */
+            baseline_value: number | null;
+            /**
+             * Unit Code
+             * @default percent
+             * @constant
+             */
+            unit_code: "percent";
+            /**
+             * Display Unit
+             * @default %
+             */
+            display_unit: string;
+            state: components["schemas"]["KpiBaselineStateV7"];
+            /** Revision */
+            revision: number;
+        };
+        /** KpiBaselineComparisonV7 */
+        KpiBaselineComparisonV7: {
+            /** Compare Version */
+            compare_version: string;
+            /**
+             * Compare Baseline Value
+             * @default null
+             */
+            compare_baseline_value: number | null;
+            /**
+             * Delta
+             * @default null
+             */
+            delta: number | null;
+            /** Compare State */
+            compare_state: string;
+        };
+        /** KpiBaselinePageV7 */
+        KpiBaselinePageV7: {
+            /** Items */
+            items: components["schemas"]["KpiBaselineV7"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** KpiBaselinePatchV7 */
+        KpiBaselinePatchV7: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Baseline Value
+             * @default null
+             */
+            baseline_value: number | null;
+            /** Change Reason */
+            change_reason: string;
+        };
+        /**
+         * KpiBaselineStateV7
+         * @enum {string}
+         */
+        KpiBaselineStateV7: "no_baseline" | "active";
+        /**
+         * KpiBaselineStatusV7
+         * @enum {string}
+         */
+        KpiBaselineStatusV7: "configured" | "missing" | "not_applicable";
+        /** KpiBaselineTaskContextV7 */
+        KpiBaselineTaskContextV7: {
+            /** Task Id */
+            task_id: string;
+            /**
+             * Task Max Value
+             * @default null
+             */
+            task_max_value: number | null;
+            assessment: components["schemas"]["KpiResultStatusV7"];
+            /**
+             * Frozen At
+             * @default null
+             */
+            frozen_at: string | null;
+        };
+        /** KpiBaselineV7 */
+        KpiBaselineV7: {
+            /** Baseline Id */
+            baseline_id: string;
+            /** Version */
+            version: string;
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Measurement Unit Name */
+            measurement_unit_name: string;
+            measurement_unit_type: components["schemas"]["MeasurementUnitTypeV7"];
+            /** Object Key */
+            object_key: string;
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /** Metric Id */
+            metric_id: string;
+            /** Metric Name Zh */
+            metric_name_zh: string;
+            /**
+             * Primary Behavior
+             * @default cpu_guard
+             * @constant
+             */
+            primary_behavior: "cpu_guard";
+            /**
+             * Baseline Value
+             * @default null
+             */
+            baseline_value: number | null;
+            /**
+             * Unit Code
+             * @default percent
+             * @constant
+             */
+            unit_code: "percent";
+            /**
+             * Display Unit
+             * @default %
+             */
+            display_unit: string;
+            state: components["schemas"]["KpiBaselineStateV7"];
+            source: components["schemas"]["KpiSourceV7"];
+            /**
+             * First Seen Task Id
+             * @default null
+             */
+            first_seen_task_id: string | null;
+            /**
+             * First Seen At
+             * @default null
+             */
+            first_seen_at: string | null;
+            /**
+             * Last Edited By
+             * @default null
+             */
+            last_edited_by: string | null;
+            /**
+             * Last Edited At
+             * @default null
+             */
+            last_edited_at: string | null;
+            /** Revision */
+            revision: number;
+            /** @default null */
+            task_context: components["schemas"]["KpiBaselineTaskContextV7"] | null;
+            /** @default null */
+            comparison: components["schemas"]["KpiBaselineComparisonV7"] | null;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** KpiBaselineVersionPageV7 */
+        KpiBaselineVersionPageV7: {
+            /** Items */
+            items: components["schemas"]["KpiBaselineVersionV7"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** KpiBaselineVersionV7 */
+        KpiBaselineVersionV7: {
+            /** Version */
+            version: string;
+            /** Baseline Count */
+            baseline_count: number;
+            /** No Baseline Count */
+            no_baseline_count: number;
+            /** Latest Updated At */
+            latest_updated_at: string;
+        };
+        /**
+         * KpiBindingStateV7
+         * @enum {string}
+         */
+        KpiBindingStateV7: "candidate" | "confirmed" | "conflict" | "ignored";
+        /** KpiEvidenceBaselineV7 */
+        KpiEvidenceBaselineV7: {
+            status: components["schemas"]["KpiBaselineStatusV7"];
+            /**
+             * Value Percent
+             * @default null
+             */
+            value_percent: number | null;
+            /**
+             * Frozen At
+             * @default null
+             */
+            frozen_at: string | null;
+        };
+        /** KpiEvidenceDataErrorV7 */
+        KpiEvidenceDataErrorV7: {
+            /** Source File Id */
+            source_file_id: string;
+            /** Source Line */
+            source_line: number;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** KpiEvidenceDayV7 */
+        KpiEvidenceDayV7: {
+            /** Date */
+            date: string;
+            /**
+             * Value
+             * @default null
+             */
+            value: number | null;
+            aggregation: components["schemas"]["KpiAggregationV7"];
+            /** Point Count */
+            point_count: number;
+        };
+        /**
+         * KpiEvidenceEmptyStateV7
+         * @enum {string}
+         */
+        KpiEvidenceEmptyStateV7: "no_points";
+        /** KpiEvidenceMeasurementUnitV7 */
+        KpiEvidenceMeasurementUnitV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Name Zh */
+            name_zh: string;
+            measurement_unit_type: components["schemas"]["MeasurementUnitTypeV7"];
+        };
+        /** KpiEvidenceMetricV7 */
+        KpiEvidenceMetricV7: {
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /** Metric Id */
+            metric_id: string;
+            /** Name Zh */
+            name_zh: string;
+            /** Name En */
+            name_en: string;
+            unit_code: components["schemas"]["KpiUnitCodeV7"];
+            /**
+             * Display Unit
+             * @default null
+             */
+            display_unit: string | null;
+            primary_behavior: components["schemas"]["KpiPrimaryBehaviorV7"];
+            /** Source Column */
+            source_column: string;
+            /** Additional Tags */
+            additional_tags: components["schemas"]["KpiTagRefV7"][];
+        };
+        /** KpiEvidenceObjectV7 */
+        KpiEvidenceObjectV7: {
+            /** Object Key */
+            object_key: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /** KpiEvidencePointV7 */
+        KpiEvidencePointV7: {
+            /** Object Key */
+            object_key: string;
+            /** Measured At */
+            measured_at: string;
+            /** Star At */
+            star_at: string;
+            /** End At */
+            end_at: string;
+            /** Value */
+            value: number;
+            /** Reliability */
+            reliability: string;
+            /**
+             * Cause
+             * @default
+             */
+            cause: string;
+            /** Included In Calculation */
+            included_in_calculation: boolean;
+            /**
+             * Exclusion Reason
+             * @default null
+             */
+            exclusion_reason: ("not_reliable" | "nonempty_cause") | null;
+            /** Source File Id */
+            source_file_id: string;
+            /** Source Line */
+            source_line: number;
+        };
+        /** KpiEvidenceSelectionV7 */
+        KpiEvidenceSelectionV7: {
+            /**
+             * Volume
+             * @default 0
+             * @constant
+             */
+            volume: 0;
+            /**
+             * Period Minutes
+             * @default null
+             */
+            period_minutes: (5 | 15 | 30 | 60) | null;
+            /** Source Files */
+            source_files: components["schemas"]["KpiEvidenceSourceFileV7"][];
+        };
+        /** KpiEvidenceSourceFileV7 */
+        KpiEvidenceSourceFileV7: {
+            /** Source File Id */
+            source_file_id: string;
+            /** Relative Path */
+            relative_path: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+        };
+        /** KpiEvidenceSourceV7 */
+        KpiEvidenceSourceV7: {
+            /** Source File Id */
+            source_file_id: string;
+            /** Relative Path */
+            relative_path: string;
+            /**
+             * Period Minutes
+             * @enum {integer}
+             */
+            period_minutes: 5 | 15 | 30 | 60;
+            /**
+             * Volume
+             * @default 0
+             * @constant
+             */
+            volume: 0;
+            /** Row Count */
+            row_count: number;
+        };
+        /** KpiEvidenceSummaryV7 */
+        KpiEvidenceSummaryV7: {
+            /** Input Point Count */
+            input_point_count: number;
+            /** Point Count */
+            point_count: number;
+            /** Effective Point Count */
+            effective_point_count: number;
+            /** Invalid Time Count */
+            invalid_time_count: number;
+            /** Not Reliable Count */
+            not_reliable_count: number;
+            /** Nonempty Cause Count */
+            nonempty_cause_count: number;
+            /** Invalid Value Count */
+            invalid_value_count: number;
+        };
+        /**
+         * KpiEvidenceUnavailableReasonV7
+         * @enum {string}
+         */
+        KpiEvidenceUnavailableReasonV7: "file_missing" | "file_corrupt" | "schema_invalid" | "read_failed";
+        /** KpiEvidenceWindowV7 */
+        KpiEvidenceWindowV7: {
+            /** Start At */
+            start_at: string;
+            /** End At */
+            end_at: string;
+            /**
+             * Timezone
+             * @default Asia/Shanghai
+             * @constant
+             */
+            timezone: "Asia/Shanghai";
+        };
+        /** KpiImportAuditSnapshotV7 */
+        KpiImportAuditSnapshotV7: {
+            /** Import Id */
+            import_id: string;
+            /** Filename */
+            filename: string;
+            /** Sha256 */
+            sha256: string;
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Status
+             * @default succeeded
+             * @constant
+             */
+            status: "succeeded";
+            counts: components["schemas"]["KpiImportCountsV7"];
+            /** Completed At */
+            completed_at: string;
+        };
+        /** KpiImportCountsV7 */
+        KpiImportCountsV7: {
+            /** Total Rows */
+            total_rows: number;
+            /** Created Definitions */
+            created_definitions: number;
+            /** Unchanged Definitions */
+            unchanged_definitions: number;
+            /** Created Tag Assignments */
+            created_tag_assignments: number;
+            /** Conflicts */
+            conflicts: number;
+            /** Ignored */
+            ignored: number;
+        };
+        /**
+         * KpiImportErrorCodeV7
+         * @enum {string}
+         */
+        KpiImportErrorCodeV7: "invalid_utf8" | "invalid_csv" | "invalid_header" | "schema_invalid" | "row_invalid" | "unknown_primary_behavior" | "unknown_tag" | "resource_conflict" | "resource_budget_exceeded";
+        /** KpiImportErrorV7 */
+        KpiImportErrorV7: {
+            /**
+             * Row Number
+             * @default null
+             */
+            row_number: number | null;
+            /**
+             * Column
+             * @default null
+             */
+            column: string | null;
+            code: components["schemas"]["KpiImportErrorCodeV7"];
+            /** Message */
+            message: string;
+        };
+        /** KpiImportFailureDetailV7 */
+        KpiImportFailureDetailV7: {
+            failure_kind: components["schemas"]["KpiImportFailureKindV7"];
+            /** Filename */
+            filename: string;
+            /** Error Limit */
+            error_limit: number;
+            /** Truncated */
+            truncated: boolean;
+            /** Errors */
+            errors?: components["schemas"]["KpiImportErrorV7"][];
+        };
+        /**
+         * KpiImportFailureKindV7
+         * @enum {string}
+         */
+        KpiImportFailureKindV7: "invalid" | "conflict" | "too_large";
+        /** KpiImportResultV7 */
+        KpiImportResultV7: {
+            /** Import Id */
+            import_id: string;
+            /** Filename */
+            filename: string;
+            /** Sha256 */
+            sha256: string;
+            /** Schema Version */
+            schema_version: string;
+            /**
+             * Status
+             * @default succeeded
+             * @constant
+             */
+            status: "succeeded";
+            counts: components["schemas"]["KpiImportCountsV7"];
+            /** Errors */
+            errors?: components["schemas"]["KpiImportErrorV7"][];
+            /** Created At */
+            created_at: string;
+            /** Completed At */
+            completed_at: string;
+        };
+        /**
+         * KpiLifecycleStateV7
+         * @enum {string}
+         */
+        KpiLifecycleStateV7: "pending" | "confirmed" | "conflict" | "ignored";
+        /** KpiMeasurementBindingAuditSnapshotV7 */
+        KpiMeasurementBindingAuditSnapshotV7: {
+            /** Binding Id */
+            binding_id: string;
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Object Key */
+            object_key: string;
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /** Metric Id */
+            metric_id: string;
+            /** Metric Name Zh */
+            metric_name_zh: string;
+            state: components["schemas"]["KpiBindingStateV7"];
+            source: components["schemas"]["KpiSourceV7"];
+            unit_code: components["schemas"]["KpiUnitCodeV7"];
+            /**
+             * Display Unit
+             * @default null
+             */
+            display_unit: string | null;
+            /** Revision */
+            revision: number;
+        };
+        /** KpiMeasurementBindingCreateV7 */
+        KpiMeasurementBindingCreateV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Object Key */
+            object_key: string;
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /** Source Column */
+            source_column: string;
+            /** Source Column Key */
+            source_column_key: string;
+            /** Source Path Patterns */
+            source_path_patterns: string[];
+            source: components["schemas"]["KpiSourceV7"];
+            /**
+             * Origin Task Id
+             * @default null
+             */
+            origin_task_id: string | null;
+            /**
+             * Origin File
+             * @default null
+             */
+            origin_file: string | null;
+            /**
+             * Latest Seen At
+             * @default null
+             */
+            latest_seen_at: string | null;
+        };
+        /** KpiMeasurementBindingPageV7 */
+        KpiMeasurementBindingPageV7: {
+            /** Items */
+            items: components["schemas"]["KpiMeasurementBindingV7"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** KpiMeasurementBindingPatchV7 */
+        KpiMeasurementBindingPatchV7: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "confirmed" | "ignored";
+            /** Change Reason */
+            change_reason: string;
+        };
+        /** KpiMeasurementBindingV7 */
+        KpiMeasurementBindingV7: {
+            /** Binding Id */
+            binding_id: string;
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Measurement Unit Name */
+            measurement_unit_name: string;
+            measurement_unit_type: components["schemas"]["MeasurementUnitTypeV7"];
+            /** Object Key */
+            object_key: string;
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /** Metric Id */
+            metric_id: string;
+            /** Metric Name Zh */
+            metric_name_zh: string;
+            /** Source Column */
+            source_column: string;
+            /** Source Column Key */
+            source_column_key: string;
+            /** Source Path Patterns */
+            source_path_patterns: string[];
+            unit_code: components["schemas"]["KpiUnitCodeV7"];
+            /**
+             * Display Unit
+             * @default null
+             */
+            display_unit: string | null;
+            state: components["schemas"]["KpiBindingStateV7"];
+            source: components["schemas"]["KpiSourceV7"];
+            /**
+             * Origin Task Id
+             * @default null
+             */
+            origin_task_id: string | null;
+            /**
+             * Origin File
+             * @default null
+             */
+            origin_file: string | null;
+            /**
+             * Latest Seen At
+             * @default null
+             */
+            latest_seen_at: string | null;
+            /**
+             * Diagnostic
+             * @default null
+             */
+            diagnostic: string | null;
+            /** Revision */
+            revision: number;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** KpiMeasurementObjectPageV7 */
+        KpiMeasurementObjectPageV7: {
+            /** Items */
+            items: components["schemas"]["KpiMeasurementObjectV7"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** KpiMeasurementObjectV7 */
+        KpiMeasurementObjectV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Object Key */
+            object_key: string;
+            /** Display Name */
+            display_name: string;
+            /** Binding Count */
+            binding_count: number;
+            /** Metric Count */
+            metric_count: number;
+            /** Additional Tags */
+            additional_tags: components["schemas"]["KpiTagRefV7"][];
+            lifecycle_state: components["schemas"]["KpiLifecycleStateV7"];
+            /**
+             * Latest Seen At
+             * @default null
+             */
+            latest_seen_at: string | null;
+            /**
+             * Origin Task Id
+             * @default null
+             */
+            origin_task_id: string | null;
+            /**
+             * Origin File
+             * @default null
+             */
+            origin_file: string | null;
+        };
+        /** KpiMeasurementUnitAuditSnapshotV7 */
+        KpiMeasurementUnitAuditSnapshotV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            measurement_unit_type: components["schemas"]["MeasurementUnitTypeV7"];
+            /** Name Zh */
+            name_zh: string;
+            /** Name En */
+            name_en: string;
+            /** Inspection Enabled */
+            inspection_enabled: boolean;
+            /** Revision */
+            revision: number;
+        };
+        /** KpiMeasurementUnitPageV7 */
+        KpiMeasurementUnitPageV7: {
+            /** Items */
+            items: components["schemas"]["KpiMeasurementUnitV7"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** KpiMeasurementUnitPatchV7 */
+        KpiMeasurementUnitPatchV7: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Name Zh
+             * @default null
+             */
+            name_zh: string | null;
+            /**
+             * Name En
+             * @default null
+             */
+            name_en: string | null;
+            /**
+             * Inspection Enabled
+             * @default null
+             */
+            inspection_enabled: boolean | null;
+            /**
+             * Change Reason
+             * @default null
+             */
+            change_reason: string | null;
+        };
+        /** KpiMeasurementUnitRefV7 */
+        KpiMeasurementUnitRefV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Name Zh */
+            name_zh: string;
+            /** Name En */
+            name_en: string;
+            measurement_unit_type: components["schemas"]["MeasurementUnitTypeV7"];
+        };
+        /**
+         * KpiMeasurementUnitRunStatusV7
+         * @enum {string}
+         */
+        KpiMeasurementUnitRunStatusV7: "ready" | "empty" | "skipped" | "unjudgeable" | "configuration_conflict" | "data_error";
+        /** KpiMeasurementUnitV7 */
+        KpiMeasurementUnitV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            measurement_unit_type: components["schemas"]["MeasurementUnitTypeV7"];
+            /** Name Zh */
+            name_zh: string;
+            /** Name En */
+            name_en: string;
+            /** Inspection Enabled */
+            inspection_enabled: boolean;
+            /** Metric Binding Count */
+            metric_binding_count: number;
+            /** Pending Binding Count */
+            pending_binding_count: number;
+            /** Conflict Binding Count */
+            conflict_binding_count: number;
+            /** Revision */
+            revision: number;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** KpiMetricDefinitionAuditSnapshotV7 */
+        KpiMetricDefinitionAuditSnapshotV7: {
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /** Metric Id */
+            metric_id: string;
+            /** Name Zh */
+            name_zh: string;
+            /** Name En */
+            name_en: string;
+            unit_code: components["schemas"]["KpiUnitCodeV7"];
+            /**
+             * Display Unit
+             * @default null
+             */
+            display_unit: string | null;
+            primary_behavior: components["schemas"]["KpiPrimaryBehaviorV7"];
+            lifecycle_state: components["schemas"]["KpiLifecycleStateV7"];
+            source: components["schemas"]["KpiSourceV7"];
+            /** Revision */
+            revision: number;
+        };
+        /** KpiMetricDefinitionPageV7 */
+        KpiMetricDefinitionPageV7: {
+            /** Items */
+            items: components["schemas"]["KpiMetricDefinitionV7"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** KpiMetricDefinitionPatchV7 */
+        KpiMetricDefinitionPatchV7: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Name Zh
+             * @default null
+             */
+            name_zh: string | null;
+            /**
+             * Name En
+             * @default null
+             */
+            name_en: string | null;
+            /** @default null */
+            unit_code: components["schemas"]["KpiUnitCodeV7"] | null;
+            /**
+             * Display Unit
+             * @default null
+             */
+            display_unit: string | null;
+            /** @default null */
+            primary_behavior: components["schemas"]["KpiPrimaryBehaviorV7"] | null;
+            /**
+             * Tag Ids
+             * @default null
+             */
+            tag_ids: string[] | null;
+            /**
+             * Lifecycle State
+             * @default null
+             */
+            lifecycle_state: ("confirmed" | "ignored") | null;
+            /**
+             * Change Reason
+             * @default null
+             */
+            change_reason: string | null;
+        };
+        /** KpiMetricDefinitionV7 */
+        KpiMetricDefinitionV7: {
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /** Metric Id */
+            metric_id: string;
+            /** Name Zh */
+            name_zh: string;
+            /** Name En */
+            name_en: string;
+            unit_code: components["schemas"]["KpiUnitCodeV7"];
+            /**
+             * Display Unit
+             * @default null
+             */
+            display_unit: string | null;
+            primary_behavior: components["schemas"]["KpiPrimaryBehaviorV7"];
+            /** Primary Behavior Label */
+            primary_behavior_label: string;
+            /** Additional Tags */
+            additional_tags: components["schemas"]["KpiTagRefV7"][];
+            lifecycle_state: components["schemas"]["KpiLifecycleStateV7"];
+            source: components["schemas"]["KpiSourceV7"];
+            /** Binding Count */
+            binding_count: number;
+            /** Measurement Units */
+            measurement_units: components["schemas"]["KpiMetricMeasurementUnitUsageV7"][];
+            /**
+             * Origin Task Id
+             * @default null
+             */
+            origin_task_id: string | null;
+            /**
+             * Origin File
+             * @default null
+             */
+            origin_file: string | null;
+            /** Revision */
+            revision: number;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** KpiMetricEvidenceV7 */
+        KpiMetricEvidenceV7: {
+            /** Schema Version */
+            schema_version: string;
+            /** Task Id */
+            task_id: string;
+            /** Generation Id */
+            generation_id: string;
+            /** Evidence Id */
+            evidence_id: string;
+            /** Result Id */
+            result_id: string;
+            measurement_unit: components["schemas"]["KpiEvidenceMeasurementUnitV7"];
+            object: components["schemas"]["KpiEvidenceObjectV7"];
+            metric: components["schemas"]["KpiEvidenceMetricV7"];
+            window: components["schemas"]["KpiEvidenceWindowV7"];
+            selection: components["schemas"]["KpiEvidenceSelectionV7"];
+            baseline: components["schemas"]["KpiEvidenceBaselineV7"];
+            summary: components["schemas"]["KpiEvidenceSummaryV7"];
+            /** Daily Summary */
+            daily_summary: components["schemas"]["KpiEvidenceDayV7"][];
+            /** Points */
+            points: components["schemas"]["KpiEvidencePointV7"][];
+            /** @default null */
+            empty_state: components["schemas"]["KpiEvidenceEmptyStateV7"] | null;
+            /** Sources */
+            sources: components["schemas"]["KpiEvidenceSourceV7"][];
+            /** Data Errors */
+            data_errors: components["schemas"]["KpiEvidenceDataErrorV7"][];
+        };
+        /** KpiMetricMeasurementUnitUsageV7 */
+        KpiMetricMeasurementUnitUsageV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Name Zh */
+            name_zh: string;
+            /** Name En */
+            name_en: string;
+            measurement_unit_type: components["schemas"]["MeasurementUnitTypeV7"];
+            /** Binding Count */
+            binding_count: number;
+        };
+        /** KpiMetricResultBaselineV7 */
+        KpiMetricResultBaselineV7: {
+            status: components["schemas"]["KpiBaselineStatusV7"];
+            /**
+             * Value
+             * @default null
+             */
+            value: number | null;
+            /**
+             * Frozen At
+             * @default null
+             */
+            frozen_at: string | null;
+        };
+        /** KpiMetricResultDataQualityV7 */
+        KpiMetricResultDataQualityV7: {
+            /** Input Point Count */
+            input_point_count: number;
+            /** Effective Point Count */
+            effective_point_count: number;
+            /** Invalid Time Count */
+            invalid_time_count: number;
+            /** Not Reliable Count */
+            not_reliable_count: number;
+            /** Nonempty Cause Count */
+            nonempty_cause_count: number;
+            /** Invalid Value Count */
+            invalid_value_count: number;
+        };
+        /** KpiMetricResultEvidenceV7 */
+        KpiMetricResultEvidenceV7: {
+            /** Available */
+            available: boolean;
+            /** Evidence Id */
+            evidence_id: string;
+            /** @default null */
+            unavailable_reason: components["schemas"]["KpiEvidenceUnavailableReasonV7"] | null;
+        };
+        /** KpiMetricResultMetricV7 */
+        KpiMetricResultMetricV7: {
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /** Metric Id */
+            metric_id: string;
+            /** Name Zh */
+            name_zh: string;
+            /** Name En */
+            name_en: string;
+            unit_code: components["schemas"]["KpiUnitCodeV7"];
+            /**
+             * Display Unit
+             * @default null
+             */
+            display_unit: string | null;
+            /** Source Column */
+            source_column: string;
+        };
+        /** KpiMetricResultObjectV7 */
+        KpiMetricResultObjectV7: {
+            /** Object Key */
+            object_key: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /** KpiMetricResultPageV7 */
+        KpiMetricResultPageV7: {
+            /** Schema Version */
+            schema_version: string;
+            /** Task Id */
+            task_id: string;
+            /** Generation Id */
+            generation_id: string;
+            /** Generated At */
+            generated_at: string;
+            result_state: components["schemas"]["KpiResultStateV7"];
+            state_reason?: components["schemas"]["KpiStateReasonV7"] | null;
+            config_snapshot: components["schemas"]["KpiResultConfigSnapshotRefV7"];
+            /** Measurement Units */
+            measurement_units: components["schemas"]["KpiResultMeasurementUnitV7"][];
+            counts: components["schemas"]["KpiResultCountsV7"];
+            primary_behavior_counts: components["schemas"]["KpiPrimaryBehaviorCountsV7"];
+            views: components["schemas"]["KpiResultViewsV7"];
+            lookup: components["schemas"]["KpiResultLookupV7"];
+            /** Result Shards */
+            result_shards: components["schemas"]["KpiResultRowShardRefV7"][];
+            shard_totals: components["schemas"]["KpiResultShardTotalsV7"];
+            /** Items */
+            items: components["schemas"]["KpiMetricResultV7"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            view: components["schemas"]["KpiResultViewV7Enum"];
+            /** View Total */
+            view_total: number;
+        };
+        /** KpiMetricResultTodayV7 */
+        KpiMetricResultTodayV7: {
+            /**
+             * Date
+             * @default null
+             */
+            date: string | null;
+            /**
+             * Value
+             * @default null
+             */
+            value: number | null;
+            aggregation: components["schemas"]["KpiAggregationV7"];
+            daily_unit_code: components["schemas"]["KpiUnitCodeV7"];
+            /** Point Count */
+            point_count: number;
+        };
+        /** KpiMetricResultTrendPointV7 */
+        KpiMetricResultTrendPointV7: {
+            /** Date */
+            date: string;
+            /**
+             * Value
+             * @default null
+             */
+            value: number | null;
+            aggregation: components["schemas"]["KpiAggregationV7"];
+            /** Point Count */
+            point_count: number;
+        };
+        /** KpiMetricResultV7 */
+        KpiMetricResultV7: {
+            /** Metric Result Id */
+            metric_result_id: string;
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            object: components["schemas"]["KpiMetricResultObjectV7"];
+            metric: components["schemas"]["KpiMetricResultMetricV7"];
+            primary_behavior: components["schemas"]["KpiPrimaryBehaviorV7"];
+            /** Primary Behavior Label */
+            primary_behavior_label: string;
+            /** Additional Tags */
+            additional_tags: components["schemas"]["KpiTagRefV7"][];
+            /** Is Team Focus */
+            is_team_focus: boolean;
+            status: components["schemas"]["KpiResultStatusV7"];
+            /**
+             * Status Reason
+             * @default null
+             */
+            status_reason: string | null;
+            /**
+             * Status Detail
+             * @default null
+             */
+            status_detail: string | null;
+            today: components["schemas"]["KpiMetricResultTodayV7"];
+            /** Trend */
+            trend: components["schemas"]["KpiMetricResultTrendPointV7"][];
+            baseline: components["schemas"]["KpiMetricResultBaselineV7"];
+            data_quality: components["schemas"]["KpiMetricResultDataQualityV7"];
+            evidence: components["schemas"]["KpiMetricResultEvidenceV7"];
+        };
+        /** KpiMetricTagAuditSnapshotV7 */
+        KpiMetricTagAuditSnapshotV7: {
+            /** Metric Definition Id */
+            metric_definition_id: string;
+            /** Tag Id */
+            tag_id: string;
+            source: components["schemas"]["KpiSourceV7"];
+            /**
+             * Assigned By
+             * @default null
+             */
+            assigned_by: string | null;
+            /**
+             * Assigned At
+             * @default null
+             */
+            assigned_at: string | null;
+        };
+        /** KpiObjectAuditSnapshotV7 */
+        KpiObjectAuditSnapshotV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Object Key */
+            object_key: string;
+            /** Display Name */
+            display_name: string;
+            source: components["schemas"]["KpiSourceV7"];
+            /**
+             * Origin Task Id
+             * @default null
+             */
+            origin_task_id: string | null;
+            /**
+             * Origin File
+             * @default null
+             */
+            origin_file: string | null;
+            /**
+             * Last Seen At
+             * @default null
+             */
+            last_seen_at: string | null;
+            /** Revision */
+            revision: number;
+        };
+        /** KpiPageV7 */
+        KpiPageV7: {
+            /** Items */
+            items: {
+                [key: string]: unknown;
+            }[];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** KpiPrimaryBehaviorCountsV7 */
+        KpiPrimaryBehaviorCountsV7: {
+            /** Display Only */
+            display_only: number;
+            /** Success Rate */
+            success_rate: number;
+            /** Failure Count */
+            failure_count: number;
+            /** Cpu Guard */
+            cpu_guard: number;
+            /** Memory Guard */
+            memory_guard: number;
+        };
+        /**
+         * KpiPrimaryBehaviorV7
+         * @enum {string}
+         */
+        KpiPrimaryBehaviorV7: "display_only" | "success_rate" | "failure_count" | "cpu_guard" | "memory_guard";
+        /** KpiResultConfigSnapshotRefV7 */
+        KpiResultConfigSnapshotRefV7: {
+            /** Path */
+            path: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+        };
+        /** KpiResultCountsV7 */
+        KpiResultCountsV7: {
+            /** Metric Results Total */
+            metric_results_total: number;
+            /** Needs Attention Total */
+            needs_attention_total: number;
+            /** Team Focus Total */
+            team_focus_total: number;
+            /** All Metrics Total */
+            all_metrics_total: number;
+            /** Evidence Files Total */
+            evidence_files_total: number;
+        };
+        /** KpiResultIndexShardV7 */
+        KpiResultIndexShardV7: {
+            /** Path */
+            path: string;
+            /**
+             * Shard Kind
+             * @constant
+             */
+            shard_kind: "view";
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+            /** Entry Count */
+            entry_count: number;
+            /** Ordinal Start */
+            ordinal_start: number;
+            /** Ordinal End */
+            ordinal_end: number;
+        };
+        /** KpiResultLookupPartitionV7 */
+        KpiResultLookupPartitionV7: {
+            /** Partition */
+            partition: number;
+            index_shard: components["schemas"]["KpiResultLookupShardRefV7"];
+        };
+        /** KpiResultLookupShardRefV7 */
+        KpiResultLookupShardRefV7: {
+            /** Path */
+            path: string;
+            /**
+             * Shard Kind
+             * @constant
+             */
+            shard_kind: "lookup";
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+            /** Entry Count */
+            entry_count: number;
+        };
+        /** KpiResultLookupV7 */
+        KpiResultLookupV7: {
+            /** Algorithm */
+            algorithm: string;
+            /**
+             * Partition Count
+             * @constant
+             */
+            partition_count: 8;
+            /** Partitions */
+            partitions: components["schemas"]["KpiResultLookupPartitionV7"][];
+        };
+        /** KpiResultMeasurementUnitV7 */
+        KpiResultMeasurementUnitV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Measurement Unit Name */
+            measurement_unit_name: string;
+            /** Measurement Unit Name En */
+            measurement_unit_name_en: string;
+            measurement_unit_type: components["schemas"]["MeasurementUnitTypeV7"];
+            status: components["schemas"]["KpiMeasurementUnitRunStatusV7"];
+            status_reason: components["schemas"]["KpiStateReasonV7"] | null;
+            window: components["schemas"]["KpiWindowV7"];
+            selection: components["schemas"]["KpiTaskMeasurementUnitSelectionV7"];
+        };
+        /** KpiResultRowShardRefV7 */
+        KpiResultRowShardRefV7: {
+            /** Path */
+            path: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+            /** Row Start */
+            row_start: number;
+            /** Row Count */
+            row_count: number;
+        };
+        /** KpiResultShardTotalsV7 */
+        KpiResultShardTotalsV7: {
+            /** Row Count */
+            row_count: number;
+            /** Row Shard Count */
+            row_shard_count: number;
+            /** Index Shard Count */
+            index_shard_count: number;
+            /** Shard File Count */
+            shard_file_count: number;
+            /** Shard Size Bytes */
+            shard_size_bytes: number;
+            /** Max Shard Size Bytes */
+            max_shard_size_bytes: number;
+            /** Max Row Shard Rows */
+            max_row_shard_rows: number;
+        };
+        /**
+         * KpiResultStateV7
+         * @enum {string}
+         */
+        KpiResultStateV7: "ready" | "partial" | "empty" | "unjudgeable";
+        /**
+         * KpiResultStatusV7
+         * @enum {string}
+         */
+        KpiResultStatusV7: "attention" | "normal" | "observe" | "no_baseline" | "unjudgeable" | "data_error";
+        /** KpiResultViewV7 */
+        KpiResultViewV7: {
+            /** Total */
+            total: number;
+            /** Index Shards */
+            index_shards: components["schemas"]["KpiResultIndexShardV7"][];
+        };
+        /**
+         * KpiResultViewV7Enum
+         * @enum {string}
+         */
+        KpiResultViewV7Enum: "needs_attention" | "team_focus" | "all";
+        /** KpiResultViewsV7 */
+        KpiResultViewsV7: {
+            needs_attention: components["schemas"]["KpiResultViewV7"];
+            team_focus: components["schemas"]["KpiResultViewV7"];
+            all: components["schemas"]["KpiResultViewV7"];
+        };
+        /**
+         * KpiSourceV7
+         * @enum {string}
+         */
+        KpiSourceV7: "preset" | "import" | "discovered" | "manual";
+        /**
+         * KpiStateReasonV7
+         * @enum {string}
+         */
+        KpiStateReasonV7: "no_matching_files" | "no_effective_points" | "no_valid_start_time" | "partial_source_errors" | "configuration_conflict";
+        /** KpiSummaryCountsV7 */
+        KpiSummaryCountsV7: {
+            /** Measurement Units Total */
+            measurement_units_total: number;
+            /** Measurement Units Ready */
+            measurement_units_ready: number;
+            /** Measurement Units Empty */
+            measurement_units_empty: number;
+            /** Measurement Units Skipped */
+            measurement_units_skipped: number;
+            /** Measurement Units Unjudgeable */
+            measurement_units_unjudgeable: number;
+            /** Measurement Units Configuration Conflict */
+            measurement_units_configuration_conflict: number;
+            /** Measurement Units Data Error */
+            measurement_units_data_error: number;
+            /** Metric Results Total */
+            metric_results_total: number;
+            /** Needs Attention Total */
+            needs_attention_total: number;
+            /** Team Focus Total */
+            team_focus_total: number;
+            /** All Metrics Total */
+            all_metrics_total: number;
+            /** Data Error Total */
+            data_error_total: number;
+            /** Unjudgeable Total */
+            unjudgeable_total: number;
+            /** No Baseline Total */
+            no_baseline_total: number;
+            /** Evidence Available Total */
+            evidence_available_total: number;
+        };
+        /** KpiTagAuditSnapshotV7 */
+        KpiTagAuditSnapshotV7: {
+            /** Tag Id */
+            tag_id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default null
+             */
+            description: string | null;
+            /**
+             * Color
+             * @default null
+             */
+            color: string | null;
+            state: components["schemas"]["KpiTagStateV7"];
+            /** Sort Order */
+            sort_order: number;
+            /** Revision */
+            revision: number;
+        };
+        /** KpiTagCreateV7 */
+        KpiTagCreateV7: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default null
+             */
+            description: string | null;
+            /**
+             * Color
+             * @default null
+             */
+            color: string | null;
+            /** @default active */
+            state: components["schemas"]["KpiTagStateV7"];
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** KpiTagPageV7 */
+        KpiTagPageV7: {
+            /** Items */
+            items: components["schemas"]["KpiTagV7"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** KpiTagPatchV7 */
+        KpiTagPatchV7: {
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Description
+             * @default null
+             */
+            description: string | null;
+            /**
+             * Color
+             * @default null
+             */
+            color: string | null;
+            /** @default null */
+            state: components["schemas"]["KpiTagStateV7"] | null;
+            /**
+             * Sort Order
+             * @default null
+             */
+            sort_order: number | null;
+            /**
+             * Change Reason
+             * @default null
+             */
+            change_reason: string | null;
+        };
+        /** KpiTagRefV7 */
+        KpiTagRefV7: {
+            /** Tag Id */
+            tag_id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Color
+             * @default null
+             */
+            color: string | null;
+        };
+        /**
+         * KpiTagStateV7
+         * @enum {string}
+         */
+        KpiTagStateV7: "active" | "disabled";
+        /** KpiTagV7 */
+        KpiTagV7: {
+            /** Tag Id */
+            tag_id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default null
+             */
+            description: string | null;
+            /**
+             * Color
+             * @default null
+             */
+            color: string | null;
+            state: components["schemas"]["KpiTagStateV7"];
+            /** Sort Order */
+            sort_order: number;
+            /** Usage Count */
+            usage_count: number;
+            /** Revision */
+            revision: number;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** KpiTaskContextV7 */
+        KpiTaskContextV7: {
+            /**
+             * Province
+             * @default null
+             */
+            province: string | null;
+            /**
+             * Operator
+             * @default null
+             */
+            operator: string | null;
+            /**
+             * Product
+             * @default null
+             */
+            product: string | null;
+            /** Version */
+            version: string;
+        };
+        /** KpiTaskMeasurementUnitSelectionV7 */
+        KpiTaskMeasurementUnitSelectionV7: {
+            /**
+             * Volume
+             * @default 0
+             * @constant
+             */
+            volume: 0;
+            /**
+             * Period Minutes
+             * @default null
+             */
+            period_minutes: (5 | 15 | 30 | 60) | null;
+            /** Source Files */
+            source_files: components["schemas"]["KpiTaskMeasurementUnitSourceFileV7"][];
+        };
+        /** KpiTaskMeasurementUnitSourceFileV7 */
+        KpiTaskMeasurementUnitSourceFileV7: {
+            /** Source File Id */
+            source_file_id: string;
+            /** Relative Path */
+            relative_path: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+        };
+        /** KpiTaskMeasurementUnitSummaryV7 */
+        KpiTaskMeasurementUnitSummaryV7: {
+            /** Measurement Unit Id */
+            measurement_unit_id: string;
+            /** Measurement Unit Name */
+            measurement_unit_name: string;
+            /** Measurement Unit Name En */
+            measurement_unit_name_en: string;
+            measurement_unit_type: components["schemas"]["MeasurementUnitTypeV7"];
+            status: components["schemas"]["KpiMeasurementUnitRunStatusV7"];
+            /** @default null */
+            status_reason: components["schemas"]["KpiStateReasonV7"] | null;
+            window: components["schemas"]["KpiWindowV7"];
+            selection: components["schemas"]["KpiTaskMeasurementUnitSelectionV7"];
+            /** Metric Results Total */
+            metric_results_total: number;
+            /** Needs Attention Total */
+            needs_attention_total: number;
+        };
+        /** KpiTaskSummaryV7 */
+        KpiTaskSummaryV7: {
+            /** Task Id */
+            task_id: string;
+            /**
+             * Result Contract Version
+             * @default v7
+             * @constant
+             */
+            result_contract_version: "v7";
+            /**
+             * Rule Version
+             * @default 7.0.0
+             * @constant
+             */
+            rule_version: "7.0.0";
+            /** Generation Id */
+            generation_id: string;
+            /** Published At */
+            published_at: string;
+            result_state: components["schemas"]["KpiResultStateV7"];
+            /** @default null */
+            state_reason: components["schemas"]["KpiStateReasonV7"] | null;
+            task_context: components["schemas"]["KpiTaskContextV7"];
+            counts: components["schemas"]["KpiSummaryCountsV7"];
+            primary_behavior_counts: components["schemas"]["KpiPrimaryBehaviorCountsV7"];
+            /** Units */
+            units: components["schemas"]["KpiTaskMeasurementUnitSummaryV7"][];
+        };
+        /**
+         * KpiUnitBundleRef
+         * @description worker 向父进程传递的唯一大数据引用。
+         */
+        KpiUnitBundleRef: {
+            /** Prepared Relative Path */
+            prepared_relative_path: string;
+            /**
+             * Schema
+             * @default patrolx.kpi.unit-bundle/1
+             * @constant
+             */
+            schema: "patrolx.kpi.unit-bundle/1";
+            /** Size */
+            size: number;
+            /** Sha256 */
+            sha256: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /**
+         * KpiUnitCodeV7
+         * @enum {string}
+         */
+        KpiUnitCodeV7: "percent" | "count" | "bytes" | "millicores" | "unknown";
+        /** KpiWindowV7 */
+        KpiWindowV7: {
+            /** Anchor Date */
+            anchor_date: string;
+            /** Start At */
+            start_at: string;
+            /** End At */
+            end_at: string;
+            /**
+             * Timezone
+             * @default Asia/Shanghai
+             * @constant
+             */
+            timezone: "Asia/Shanghai";
+        };
+        /**
+         * MeasurementUnitTypeV7
+         * @enum {string}
+         */
+        MeasurementUnitTypeV7: "pod_metric_unit" | "container_metric_unit";
     };
     responses: {
         /** @description 关注差异为空、重叠、重复或加入项不属于当前任务可关注范围 */
@@ -6586,6 +8593,1614 @@ export interface operations {
             409: components["responses"]["TaskResultRequiresRebuild"];
             410: components["responses"]["SceneCleaned"];
             422: components["responses"]["ValidationError"];
+        };
+    };
+    createKpiImportV7: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 整批导入成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiImportResultV7"];
+                };
+            };
+            /** @description 请求无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 业务冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 请求过大 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 服务器内部错误 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKpiMeasurementUnitsV7: {
+        parameters: {
+            query?: {
+                search?: string;
+                measurement_unit_type?: components["schemas"]["MeasurementUnitTypeV7"];
+                inspection_enabled?: boolean;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMeasurementUnitPageV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getKpiMeasurementUnitV7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                measurement_unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMeasurementUnitV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateKpiMeasurementUnitV7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                measurement_unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiMeasurementUnitPatchV7"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMeasurementUnitV7"];
+                };
+            };
+            /** @description 请求无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 业务冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKpiMeasurementObjectsV7: {
+        parameters: {
+            query?: {
+                search?: string;
+                lifecycle_state?: components["schemas"]["KpiLifecycleStateV7"];
+                tag_id?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                measurement_unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMeasurementObjectPageV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKpiMetricDefinitionsV7: {
+        parameters: {
+            query?: {
+                /** @description 按名称或业务码模糊搜索 */
+                search?: string;
+                measurement_unit_id?: string;
+                primary_behavior?: components["schemas"]["KpiPrimaryBehaviorV7"];
+                /** @description 可重复 */
+                tag_ids?: string[];
+                lifecycle_state?: components["schemas"]["KpiLifecycleStateV7"];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMetricDefinitionPageV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getKpiMetricDefinitionV7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                metric_definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMetricDefinitionV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateKpiMetricDefinitionV7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                metric_definition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiMetricDefinitionPatchV7"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMetricDefinitionV7"];
+                };
+            };
+            /** @description 请求无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 业务冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKpiMeasurementBindingsV7: {
+        parameters: {
+            query?: {
+                measurement_unit_id?: string;
+                object_key?: string;
+                metric_definition_id?: string;
+                state?: components["schemas"]["KpiBindingStateV7"];
+                /** @description 按名称或业务码模糊搜索 */
+                search?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMeasurementBindingPageV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getKpiMeasurementBindingV7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMeasurementBindingV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resolveKpiMeasurementBindingV7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                binding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiMeasurementBindingPatchV7"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMeasurementBindingV7"];
+                };
+            };
+            /** @description 请求无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 业务冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKpiTagsV7: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["KpiTagStateV7"];
+                /** @description 按名称或业务码模糊搜索 */
+                search?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiTagPageV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createKpiTagV7: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiTagCreateV7"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiTagV7"];
+                };
+            };
+            /** @description 请求无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 业务冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteKpiTagV7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 业务冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateKpiTagV7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiTagPatchV7"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiTagV7"];
+                };
+            };
+            /** @description 请求无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 业务冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKpiBaselinesV7: {
+        parameters: {
+            query?: {
+                version?: string;
+                measurement_unit_id?: string;
+                metric_definition_id?: string;
+                state?: components["schemas"]["KpiBaselineStateV7"];
+                task_id?: string;
+                compare_version?: string;
+                /** @description 按名称或业务码模糊搜索 */
+                search?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiBaselinePageV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKpiBaselineVersionsV7: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiBaselineVersionPageV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getKpiBaselineV7: {
+        parameters: {
+            query?: {
+                task_id?: string;
+            };
+            header?: never;
+            path: {
+                baseline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiBaselineV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateKpiBaselineV7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                baseline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiBaselinePatchV7"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiBaselineV7"];
+                };
+            };
+            /** @description 请求无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 业务冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKpiAuditsV7: {
+        parameters: {
+            query?: {
+                entity_type?: components["schemas"]["KpiAuditEntityTypeV7"];
+                entity_id?: string;
+                action?: components["schemas"]["KpiAuditActionV7"];
+                actor?: string;
+                from_at?: string;
+                to_at?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiAuditPageV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getKpiTaskSummaryV7: {
+        parameters: {
+            query?: {
+                generation_id?: string;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiTaskSummaryV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description kpi_result_not_ready / kpi_result_generation_stale / kpi_result_busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description scene_cleaned */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description kpi_evidence_unavailable */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description kpi_publish_state_uncertain / kpi_result_manifest_mismatch */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listKpiTaskMetricsV7: {
+        parameters: {
+            query?: {
+                generation_id?: string;
+                view?: components["schemas"]["KpiResultViewV7Enum"];
+                /** @description 按名称或业务码模糊搜索 */
+                search?: string;
+                measurement_unit_id?: string;
+                primary_behavior?: components["schemas"]["KpiPrimaryBehaviorV7"];
+                tag_ids?: string[];
+                attention_group?: components["schemas"]["KpiAttentionGroupV7"];
+                status?: components["schemas"]["KpiResultStatusV7"];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMetricResultPageV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description kpi_result_not_ready / kpi_result_generation_stale / kpi_result_busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description scene_cleaned */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description kpi_evidence_unavailable */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description kpi_publish_state_uncertain / kpi_result_manifest_mismatch */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getKpiMetricEvidenceV7: {
+        parameters: {
+            query?: {
+                generation_id?: string;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+                metric_result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMetricEvidenceV7"];
+                };
+            };
+            /** @description 未认证 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 无权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description kpi_result_not_ready / kpi_result_generation_stale / kpi_result_busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description scene_cleaned */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 参数校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description kpi_evidence_unavailable */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description kpi_publish_state_uncertain / kpi_result_manifest_mismatch */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
