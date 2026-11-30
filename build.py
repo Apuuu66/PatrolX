@@ -66,6 +66,7 @@ QUALITY_COMMANDS: OrderedDict[str, str] = OrderedDict(
 )
 ALL_COMMANDS: OrderedDict[str, str] = OrderedDict([*COMMANDS.items(), *QUALITY_COMMANDS.items()])
 PERF_FLAG_ENV = "PATROLX_RUN_PERF"
+EVIDENCE_ROOT_ENV = "PATROLX_EVIDENCE_ROOT"
 
 
 class BuildError(RuntimeError):
@@ -589,7 +590,52 @@ def cmd_e2e_install(context: BuildContext) -> int:
     return context.run([npx, "playwright", "install", "chromium"], context.root / "web")
 
 
+def _is_within(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+    except ValueError:
+        return False
+    return True
+
+
+def require_evidence_root(root: Path) -> Path:
+    """校验并创建仓库外 E2E 证据根，返回 canonical 路径并写回环境变量。"""
+    raw = os.environ.get(EVIDENCE_ROOT_ENV, "").strip()
+    if not raw:
+        raise BuildError(f"缺少 {EVIDENCE_ROOT_ENV}；E2E 证据目录必须显式指定在仓库外")
+    candidate = Path(raw).expanduser()
+    if not candidate.is_absolute():
+        raise BuildError(f"{EVIDENCE_ROOT_ENV} 必须是绝对路径：{raw}")
+    if any(part == ".tmp" for part in candidate.parts):
+        raise BuildError(f"{EVIDENCE_ROOT_ENV} 不得包含 .tmp 路径段：{candidate}")
+    normalized = Path(os.path.normpath(candidate))
+    root_resolved = root.resolve()
+    if _is_within(normalized, root_resolved):
+        raise BuildError(f"{EVIDENCE_ROOT_ENV} 必须位于仓库外：{normalized}")
+
+    # mkdir 前解析最近的已存在祖先，拦截指向仓库内的符号链接。
+    probe = normalized
+    missing: list[str] = []
+    while not probe.exists():
+        missing.insert(0, probe.name)
+        if probe.parent == probe:
+            break
+        probe = probe.parent
+    resolved_probe = probe.resolve()
+    resolved = resolved_probe.joinpath(*missing) if missing else resolved_probe
+    if _is_within(resolved, root_resolved):
+        raise BuildError(f"{EVIDENCE_ROOT_ENV} 必须位于仓库外：{resolved}")
+
+    normalized.mkdir(parents=True, exist_ok=True)
+    canonical = normalized.resolve()
+    if _is_within(canonical, root_resolved):
+        raise BuildError(f"{EVIDENCE_ROOT_ENV} 必须位于仓库外：{canonical}")
+    os.environ[EVIDENCE_ROOT_ENV] = str(canonical)
+    return canonical
+
+
 def cmd_e2e(context: BuildContext) -> int:
+    require_evidence_root(context.root)
     npm = ensure_node_tool("npm")
     with _held_run_lock(context):
         return context.run([npm, "run", "e2e"], context.root / "web")

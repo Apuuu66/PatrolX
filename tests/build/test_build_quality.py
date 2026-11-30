@@ -24,10 +24,16 @@ def _clear_run_lock_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(key, raising=False)
 
 
+def _outside_evidence_root(tmp_path: Path) -> Path:
+    """假仓库位于 tmp_path；证据根必须放在其外部，避免被 fail-closed 拒绝。"""
+    return tmp_path.parent / f"patrolx-evidence-{tmp_path.name}"
+
+
 def _token_probe(seen: dict[str, str | None]) -> object:
     def callback(command: list[str], cwd: Path | None) -> int:
         seen["token"] = os.environ.get(run_lock.RUN_LOCK_TOKEN_ENV)
         seen["fd"] = os.environ.get(run_lock.RUN_LOCK_FD_ENV)
+        seen["evidence_root"] = os.environ.get("PATROLX_EVIDENCE_ROOT")
         return 0
 
     return callback
@@ -121,6 +127,8 @@ def test_verify_one_holds_run_lock_and_exports_token(tmp_path: Path, monkeypatch
 def test_e2e_holds_run_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_run_lock_env(monkeypatch)
     monkeypatch.setattr(build, "find_node_tool", lambda name: name)
+    evidence_root = _outside_evidence_root(tmp_path)
+    monkeypatch.setenv("PATROLX_EVIDENCE_ROOT", str(evidence_root))
     seen: dict[str, str | None] = {}
     runner = FakeRunner(callback=_token_probe(seen))
     context = make_context(tmp_path, runner)
@@ -128,8 +136,76 @@ def test_e2e_holds_run_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert build.cmd_e2e(context) == 0
 
     assert seen["token"] and len(seen["token"]) == 64
+    assert seen["evidence_root"] == str(evidence_root.resolve())
     assert os.environ.get(run_lock.RUN_LOCK_TOKEN_ENV) is None
     assert runner.commands() == [["npm", "run", "e2e"]]
+
+
+def test_e2e_requires_evidence_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_run_lock_env(monkeypatch)
+    monkeypatch.delenv("PATROLX_EVIDENCE_ROOT", raising=False)
+    monkeypatch.setattr(build, "find_node_tool", lambda name: name)
+    runner = FakeRunner()
+    context = make_context(tmp_path, runner)
+
+    with pytest.raises(build.BuildError, match="PATROLX_EVIDENCE_ROOT"):
+        build.cmd_e2e(context)
+
+    assert runner.commands() == []
+
+
+def test_e2e_rejects_evidence_root_inside_repository(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _clear_run_lock_env(monkeypatch)
+    monkeypatch.setattr(build, "find_node_tool", lambda name: name)
+    monkeypatch.setenv(
+        "PATROLX_EVIDENCE_ROOT",
+        str(tmp_path / "web" / "e2e" / "evidence-inside-repo"),
+    )
+    runner = FakeRunner()
+    context = make_context(tmp_path, runner)
+
+    with pytest.raises(build.BuildError, match="仓库外"):
+        build.cmd_e2e(context)
+
+    assert runner.commands() == []
+
+
+def test_e2e_rejects_dot_tmp_evidence_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_run_lock_env(monkeypatch)
+    monkeypatch.setattr(build, "find_node_tool", lambda name: name)
+    monkeypatch.setenv("PATROLX_EVIDENCE_ROOT", str(tmp_path / "evidence" / ".tmp"))
+    runner = FakeRunner()
+    context = make_context(tmp_path, runner)
+
+    with pytest.raises(build.BuildError, match=r"\.tmp"):
+        build.cmd_e2e(context)
+
+    assert runner.commands() == []
+
+
+def test_e2e_reuses_inherited_lock_without_self_lock(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(run_lock.RUN_LOCK_DIR_ENV, str(tmp_path.parent / f"locks-{tmp_path.name}"))
+    monkeypatch.setenv("PATROLX_EVIDENCE_ROOT", str(_outside_evidence_root(tmp_path)))
+    monkeypatch.setattr(build, "find_node_tool", lambda name: name)
+    runner = FakeRunner()
+    context = make_context(tmp_path, runner)
+
+    with run_lock.acquire_run_lock(tmp_path) as parent:
+        monkeypatch.setenv(run_lock.RUN_LOCK_FD_ENV, str(parent.fd))
+        monkeypatch.setenv(run_lock.RUN_LOCK_TOKEN_ENV, parent.token)
+        monkeypatch.setenv(run_lock.RUN_LOCK_PATH_ENV, str(parent.path))
+
+        assert build.cmd_e2e(context) == 0
+        assert runner.commands() == [["npm", "run", "e2e"]]
+
+        with pytest.raises(run_lock.RunLockBusyError):
+            run_lock.acquire_run_lock(tmp_path)
 
 
 def test_heavy_command_reuses_inherited_lock_without_self_lock(
