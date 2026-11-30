@@ -1,0 +1,1806 @@
+{
+  "cleanup_manifest_counts": {
+    "possible_present": 23,
+    "tombstones": 2,
+    "total_names": 25,
+    "unique_names": 25
+  },
+  "cleanup_names": [
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_legacy_recovery_audits",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_maintenance_operations",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_measurement_bindings",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_measurement_derived",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_measurement_resources",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_metric_maintenance_audits",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_metric_maintenance_configs",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_pending_attributions",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_team_focus_items",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_team_focus_revisions",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_v6_measurement_bindings",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_v6_measurement_derived",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_v6_measurement_resources",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_v6_measurement_units",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "kpi_v6_metric_maintenance_configs",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "task_kpi_metric_daily_aggregates_v6",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "task_kpi_metric_results_v6",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "task_kpi_point_files",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "task_kpi_point_generation_locks",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "task_kpi_point_generations",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "task_kpi_point_read_leases",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "no_op_if_missing",
+      "name": "task_kpi_points",
+      "no_op_if_missing": true,
+      "possible_present": false
+    },
+    {
+      "disposition": "no_op_if_missing",
+      "name": "task_kpi_points_v6",
+      "no_op_if_missing": true,
+      "possible_present": false
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "task_kpi_scope_items",
+      "no_op_if_missing": true,
+      "possible_present": true
+    },
+    {
+      "disposition": "drop_if_present",
+      "name": "task_kpi_scope_snapshots",
+      "no_op_if_missing": true,
+      "possible_present": true
+    }
+  ],
+  "conflicts": [],
+  "deletion_candidates": [
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiLegacyRecoveryAudit 与 __tablename__=kpi_legacy_recovery_audits",
+      "id": "orm-kpi_legacy_recovery_audits",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiLegacyRecoveryAudit",
+      "table": "kpi_legacy_recovery_audits"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiMaintenanceOperation 与 __tablename__=kpi_maintenance_operations",
+      "id": "orm-kpi_maintenance_operations",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiMaintenanceOperation",
+      "table": "kpi_maintenance_operations"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiMeasurementBinding 与 __tablename__=kpi_measurement_bindings",
+      "id": "orm-kpi_measurement_bindings",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiMeasurementBinding",
+      "table": "kpi_measurement_bindings"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiMeasurementDerived 与 __tablename__=kpi_measurement_derived",
+      "id": "orm-kpi_measurement_derived",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiMeasurementDerived",
+      "table": "kpi_measurement_derived"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiMeasurementResource 与 __tablename__=kpi_measurement_resources",
+      "id": "orm-kpi_measurement_resources",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiMeasurementResource",
+      "table": "kpi_measurement_resources"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiMetricMaintenanceAudit 与 __tablename__=kpi_metric_maintenance_audits",
+      "id": "orm-kpi_metric_maintenance_audits",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiMetricMaintenanceAudit",
+      "table": "kpi_metric_maintenance_audits"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiMetricMaintenanceConfig 与 __tablename__=kpi_metric_maintenance_configs",
+      "id": "orm-kpi_metric_maintenance_configs",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiMetricMaintenanceConfig",
+      "table": "kpi_metric_maintenance_configs"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiPendingAttribution 与 __tablename__=kpi_pending_attributions",
+      "id": "orm-kpi_pending_attributions",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiPendingAttribution",
+      "table": "kpi_pending_attributions"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiTeamFocusItem 与 __tablename__=kpi_team_focus_items",
+      "id": "orm-kpi_team_focus_items",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiTeamFocusItem",
+      "table": "kpi_team_focus_items"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiTeamFocusRevision 与 __tablename__=kpi_team_focus_revisions",
+      "id": "orm-kpi_team_focus_revisions",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiTeamFocusRevision",
+      "table": "kpi_team_focus_revisions"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiV6MeasurementBinding 与 __tablename__=kpi_v6_measurement_bindings",
+      "id": "orm-kpi_v6_measurement_bindings",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiV6MeasurementBinding",
+      "table": "kpi_v6_measurement_bindings"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiV6MeasurementDerived 与 __tablename__=kpi_v6_measurement_derived",
+      "id": "orm-kpi_v6_measurement_derived",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiV6MeasurementDerived",
+      "table": "kpi_v6_measurement_derived"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiV6MeasurementResource 与 __tablename__=kpi_v6_measurement_resources",
+      "id": "orm-kpi_v6_measurement_resources",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiV6MeasurementResource",
+      "table": "kpi_v6_measurement_resources"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiV6MeasurementUnit 与 __tablename__=kpi_v6_measurement_units",
+      "id": "orm-kpi_v6_measurement_units",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiV6MeasurementUnit",
+      "table": "kpi_v6_measurement_units"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class KpiV6MetricMaintenanceConfig 与 __tablename__=kpi_v6_metric_maintenance_configs",
+      "id": "orm-kpi_v6_metric_maintenance_configs",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "KpiV6MetricMaintenanceConfig",
+      "table": "kpi_v6_metric_maintenance_configs"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class TaskKpiMetricDailyAggregateV6 与 __tablename__=task_kpi_metric_daily_aggregates_v6",
+      "id": "orm-task_kpi_metric_daily_aggregates_v6",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "TaskKpiMetricDailyAggregateV6",
+      "table": "task_kpi_metric_daily_aggregates_v6"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class TaskKpiMetricResultV6 与 __tablename__=task_kpi_metric_results_v6",
+      "id": "orm-task_kpi_metric_results_v6",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "TaskKpiMetricResultV6",
+      "table": "task_kpi_metric_results_v6"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class TaskKpiPointFile 与 __tablename__=task_kpi_point_files",
+      "id": "orm-task_kpi_point_files",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "TaskKpiPointFile",
+      "table": "task_kpi_point_files"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class TaskKpiPointGeneration 与 __tablename__=task_kpi_point_generations",
+      "id": "orm-task_kpi_point_generations",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "TaskKpiPointGeneration",
+      "table": "task_kpi_point_generations"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class TaskKpiPointGenerationLock 与 __tablename__=task_kpi_point_generation_locks",
+      "id": "orm-task_kpi_point_generation_locks",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "TaskKpiPointGenerationLock",
+      "table": "task_kpi_point_generation_locks"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class TaskKpiPointReadLease 与 __tablename__=task_kpi_point_read_leases",
+      "id": "orm-task_kpi_point_read_leases",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "TaskKpiPointReadLease",
+      "table": "task_kpi_point_read_leases"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class TaskKpiScopeItem 与 __tablename__=task_kpi_scope_items",
+      "id": "orm-task_kpi_scope_items",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "TaskKpiScopeItem",
+      "table": "task_kpi_scope_items"
+    },
+    {
+      "action": "remove_symbol_at_t053",
+      "evidence": "实际扫描 app/models/db.py 确认 class TaskKpiScopeSnapshot 与 __tablename__=task_kpi_scope_snapshots",
+      "id": "orm-task_kpi_scope_snapshots",
+      "kind": "orm_class",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbol": "TaskKpiScopeSnapshot",
+      "table": "task_kpi_scope_snapshots"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-daily-health",
+      "kind": "service_file",
+      "path": "app/services/kpi_daily_health.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-daily-health-query",
+      "kind": "service_file",
+      "path": "app/services/kpi_daily_health_query.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-daily-health-snapshot",
+      "kind": "service_file",
+      "path": "app/services/kpi_daily_health_snapshot.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-history",
+      "kind": "service_file",
+      "path": "app/services/kpi_history.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-measurement-scope",
+      "kind": "service_file",
+      "path": "app/services/kpi_measurement_scope.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-metric-maintenance",
+      "kind": "service_file",
+      "path": "app/services/kpi_metric_maintenance.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-point-daily-aggregate",
+      "kind": "service_file",
+      "path": "app/services/kpi_point_daily_aggregate.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-point-migration",
+      "kind": "service_file",
+      "path": "app/services/kpi_point_migration.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-point-publish",
+      "kind": "service_file",
+      "path": "app/services/kpi_point_publish.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-point-store",
+      "kind": "service_file",
+      "path": "app/services/kpi_point_store.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-scope",
+      "kind": "service_file",
+      "path": "app/services/kpi_scope.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-team-focus",
+      "kind": "service_file",
+      "path": "app/services/kpi_team_focus.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-v6-migration",
+      "kind": "service_file",
+      "path": "app/services/kpi_v6_migration.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-v6-terminal-publish",
+      "kind": "service_file",
+      "path": "app/services/kpi_v6_terminal_publish.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_file_at_t053_after_new_path_verified",
+      "evidence": "实际路径扫描确认文件存在；内容属于旧 KPI daily-health/history/point-store/v6/maintenance/workbench/team-focus 服务边界",
+      "id": "service-kpi-workbench",
+      "kind": "service_file",
+      "path": "app/services/kpi_workbench.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "remove_symbols_only",
+      "evidence": "实际扫描 db.py 的 init_db 与模块级定义确认上述旧 KPI 增量修复、迁移签名和迁移调用；保留 init_db 本身",
+      "id": "db-internal-legacy-migration-symbols",
+      "kind": "internal_symbols",
+      "path": "app/models/db.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbols": [
+        "_MIGRATION_SOURCE_TABLES",
+        "_migration_source_signature",
+        "_migration_source_signatures",
+        "_ensure_kpi_measurement_columns",
+        "_ensure_kpi_measurement_constraints",
+        "_ensure_kpi_scope_snapshot_columns",
+        "init_db::ensure_kpi_point_file_store_migration_call",
+        "init_db::migrate_kpi_v6_call"
+      ]
+    },
+    {
+      "action": "remove_symbols_only_after_shared_helpers_split",
+      "do_not_delete": [
+        "_validate_network_scope"
+      ],
+      "evidence": "实际扫描 task_db.py 确认 dataclass、公开查询/发布函数和私有 helper；不得删除整个文件",
+      "id": "task-db-legacy-kpi-symbols",
+      "kind": "service_symbols",
+      "must_preserve": [
+        "_as_utc",
+        "save_task_scope_snapshots 的普通规则分支",
+        "delete_task_data 的普通任务、普通规则和 TaskRecord 清理"
+      ],
+      "path": "app/services/task_db.py",
+      "status": "confirmed_by_actual_path_scan_with_shared_helper_guards",
+      "symbols": [
+        "KpiDailyAggregateData",
+        "KpiHistoryCandidateData",
+        "KpiMetricResultData",
+        "KpiPointFileData",
+        "KpiPointGenerationData",
+        "KpiScopeItemData",
+        "KpiScopeSnapshotData",
+        "KpiV6DataError",
+        "KpiWorkbenchFocusItemData",
+        "KpiWorkbenchScopeItemData",
+        "KpiWorkbenchSourceData",
+        "_daily_aggregate_identity",
+        "_daily_aggregate_identity_from_row",
+        "_daily_aggregate_payload",
+        "_daily_aggregate_row_values",
+        "_kpi_scope_metric_name",
+        "_metric_result_payload",
+        "_point_file_from_row",
+        "_point_generation_from_row",
+        "_upsert_daily_aggregates_in_session",
+        "_validate_daily_aggregate_scope",
+        "_validate_point_generation_scope",
+        "get_active_kpi_point_generation_v6",
+        "get_kpi_daily_aggregate_value_v6",
+        "get_kpi_metric_result_v6",
+        "get_kpi_scope_snapshot",
+        "get_kpi_workbench_source_data",
+        "list_active_kpi_point_source_rules_v6",
+        "list_kpi_daily_aggregate_task_ids_v6",
+        "list_kpi_daily_aggregates_v6",
+        "list_kpi_daily_aggregates_v6_for_tasks",
+        "list_kpi_history_candidates",
+        "list_kpi_metric_results_v6",
+        "publish_kpi_v6_snapshot",
+        "replace_kpi_daily_aggregates_v6",
+        "upsert_kpi_daily_aggregates_v6"
+      ]
+    },
+    {
+      "action": "delete_file_at_t053_after_old_test_dependencies_removed",
+      "evidence": "实际路径扫描确认旧 v6 seed 文件存在；T049A 已禁止调用旧 v6 seed",
+      "id": "seed-kpi-v6",
+      "kind": "seed_file",
+      "path": "tests/fixtures/kpi_v6_seed.py",
+      "status": "confirmed_by_actual_path_scan"
+    },
+    {
+      "action": "delete_after_split_at_t053",
+      "evidence": "实际路径扫描确认旧 KPI 发布、scope、retention 或报告接线；禁止整文件盲删",
+      "id": "wiring-app-cli-py",
+      "kind": "mixed_file_wiring",
+      "path": "app/cli.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbols": [
+        "_publish_kpi_v6_safely",
+        "两处 _publish_kpi_v6_safely 调用点"
+      ]
+    },
+    {
+      "action": "delete_after_split_at_t053",
+      "evidence": "实际路径扫描确认旧 KPI 发布、scope、retention 或报告接线；禁止整文件盲删",
+      "id": "wiring-app-reports-templates-report-html-j2",
+      "kind": "mixed_file_wiring",
+      "path": "app/reports/templates/report.html.j2",
+      "status": "confirmed_by_actual_path_scan",
+      "symbols": [
+        "if kpi_daily_health 精确块"
+      ]
+    },
+    {
+      "action": "delete_after_split_at_t053",
+      "evidence": "实际路径扫描确认旧 KPI 发布、scope、retention 或报告接线；禁止整文件盲删",
+      "id": "wiring-app-services-report-py",
+      "kind": "mixed_file_wiring",
+      "path": "app/services/report.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbols": [
+        "kpi_daily_health_report_context",
+        "render kpi_daily_health 参数"
+      ]
+    },
+    {
+      "action": "delete_after_split_at_t053",
+      "evidence": "实际路径扫描确认旧 KPI 发布、scope、retention 或报告接线；禁止整文件盲删",
+      "id": "wiring-app-services-retention-py",
+      "kind": "mixed_file_wiring",
+      "path": "app/services/retention.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbols": [
+        "kpi_point_publish import",
+        "旧 KPI lease/purge wiring"
+      ]
+    },
+    {
+      "action": "delete_after_split_at_t053",
+      "evidence": "实际路径扫描确认旧 KPI 发布、scope、retention 或报告接线；禁止整文件盲删",
+      "id": "wiring-app-services-task-execution-scope-py",
+      "kind": "mixed_file_wiring",
+      "path": "app/services/task_execution_scope.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbols": [
+        "KpiScopeResolver import/call",
+        "kpi_snapshot field"
+      ]
+    },
+    {
+      "action": "delete_after_split_at_t053",
+      "evidence": "实际路径扫描确认旧 KPI 发布、scope、retention 或报告接线；禁止整文件盲删",
+      "id": "wiring-app-services-tasks-py",
+      "kind": "mixed_file_wiring",
+      "path": "app/services/tasks.py",
+      "status": "confirmed_by_actual_path_scan",
+      "symbols": [
+        "kpi_point_publish import",
+        "kpi_v6_terminal_publish import/call",
+        "get_kpi_scope_snapshot call",
+        "旧 KPI purge wiring"
+      ]
+    },
+    {
+      "action": "delete_files_at_t053_after_replacement_tests_pass",
+      "count": 44,
+      "evidence": "实际路径扫描确认清单内每个文件存在；文件名与内容归属旧 KPI daily-health、history、measurement、point-store、v6、workbench 或 task-db 测试边界",
+      "id": "legacy-kpi-tests",
+      "kind": "test_file_set",
+      "paths": [
+        "tests/kpi_history_helpers.py",
+        "tests/test_kpi_daily_health.py",
+        "tests/test_kpi_daily_health_api.py",
+        "tests/test_kpi_daily_health_fixture.py",
+        "tests/test_kpi_daily_health_snapshot_v6.py",
+        "tests/test_kpi_device_history.py",
+        "tests/test_kpi_device_version_compare.py",
+        "tests/test_kpi_history_api.py",
+        "tests/test_kpi_history_db.py",
+        "tests/test_kpi_history_helpers.py",
+        "tests/test_kpi_history_index.py",
+        "tests/test_kpi_history_local_mode.py",
+        "tests/test_kpi_history_service.py",
+        "tests/test_kpi_maintenance_config.py",
+        "tests/test_kpi_measurement_api.py",
+        "tests/test_kpi_measurement_binding.py",
+        "tests/test_kpi_measurement_derived.py",
+        "tests/test_kpi_measurement_matching.py",
+        "tests/test_kpi_measurement_resources.py",
+        "tests/test_kpi_measurement_scenarios.py",
+        "tests/test_kpi_measurement_scope_v6.py",
+        "tests/test_kpi_point_daily_aggregation.py",
+        "tests/test_kpi_point_generations.py",
+        "tests/test_kpi_point_migration.py",
+        "tests/test_kpi_point_publish.py",
+        "tests/test_kpi_point_store.py",
+        "tests/test_kpi_point_store_contract.py",
+        "tests/test_kpi_point_store_fixture.py",
+        "tests/test_kpi_point_store_perf.py",
+        "tests/test_kpi_result_summary.py",
+        "tests/test_kpi_scope_snapshot.py",
+        "tests/test_kpi_summary_result.py",
+        "tests/test_kpi_team_focus_v6.py",
+        "tests/test_kpi_v6_contract.py",
+        "tests/test_kpi_v6_fixture.py",
+        "tests/test_kpi_v6_fixtures.py",
+        "tests/test_kpi_v6_migration.py",
+        "tests/test_kpi_v6_schemas.py",
+        "tests/test_kpi_version_compare_api.py",
+        "tests/test_kpi_workbench_performance.py",
+        "tests/test_kpi_workbench_v6.py",
+        "tests/test_task_db_kpi_history_queries.py",
+        "tests/test_task_db_v6.py",
+        "tests/test_task_terminal_kpi_publish_v6.py"
+      ],
+      "status": "confirmed_by_actual_path_scan"
+    }
+  ],
+  "deletion_order": {
+    "allow_name_expansion": false,
+    "dynamic_discovery": false,
+    "groups": [
+      {
+        "names": [
+          "task_kpi_point_files",
+          "task_kpi_point_read_leases"
+        ],
+        "order": 1,
+        "reason": "先删除引用 task_kpi_point_generations 的叶表"
+      },
+      {
+        "names": [
+          "task_kpi_point_generation_locks",
+          "task_kpi_point_generations"
+        ],
+        "order": 2,
+        "reason": "叶表删除后再删除生成锁与生成记录"
+      },
+      {
+        "names": [
+          "task_kpi_metric_daily_aggregates_v6",
+          "task_kpi_metric_results_v6",
+          "task_kpi_scope_items",
+          "task_kpi_scope_snapshots"
+        ],
+        "order": 3,
+        "reason": "删除任务作用域旧结果、日聚合和 KPI scope 表；tasks 必须保留"
+      },
+      {
+        "names": [
+          "kpi_legacy_recovery_audits",
+          "kpi_maintenance_operations",
+          "kpi_measurement_bindings",
+          "kpi_measurement_derived",
+          "kpi_measurement_resources",
+          "kpi_metric_maintenance_audits",
+          "kpi_metric_maintenance_configs",
+          "kpi_pending_attributions",
+          "kpi_team_focus_items",
+          "kpi_team_focus_revisions",
+          "kpi_v6_measurement_bindings",
+          "kpi_v6_measurement_derived",
+          "kpi_v6_measurement_resources",
+          "kpi_v6_measurement_units",
+          "kpi_v6_metric_maintenance_configs"
+        ],
+        "order": 4,
+        "reason": "最后删除旧配置、关注、维护和审计表"
+      },
+      {
+        "names": [
+          "task_kpi_points",
+          "task_kpi_points_v6"
+        ],
+        "order": 5,
+        "reason": "历史 tombstone 仅做存在性检查，缺失时安全 no-op"
+      }
+    ],
+    "match_mode": "exact_name_only",
+    "tasks_table_drop_allowed": false
+  },
+  "feature_id": "044",
+  "foreign_keys": [
+    {
+      "child_column": "task_id",
+      "child_table": "task_kpi_metric_daily_aggregates_v6",
+      "parent_column": "task_id",
+      "parent_table": "tasks"
+    },
+    {
+      "child_column": "generation_id",
+      "child_table": "task_kpi_point_files",
+      "parent_column": "generation_id",
+      "parent_table": "task_kpi_point_generations"
+    },
+    {
+      "child_column": "task_id",
+      "child_table": "task_kpi_point_generation_locks",
+      "parent_column": "task_id",
+      "parent_table": "tasks"
+    },
+    {
+      "child_column": "task_id",
+      "child_table": "task_kpi_point_generations",
+      "parent_column": "task_id",
+      "parent_table": "tasks"
+    },
+    {
+      "child_column": "generation_id",
+      "child_table": "task_kpi_point_read_leases",
+      "parent_column": "generation_id",
+      "parent_table": "task_kpi_point_generations"
+    },
+    {
+      "child_column": "task_id",
+      "child_table": "task_kpi_scope_items",
+      "parent_column": "task_id",
+      "parent_table": "tasks"
+    },
+    {
+      "child_column": "task_id",
+      "child_table": "task_kpi_scope_snapshots",
+      "parent_column": "task_id",
+      "parent_table": "tasks"
+    }
+  ],
+  "initialization_verification": {
+    "failure_condition": "任何旧表被重新创建、保留资产变化或迁移记录重复均失败",
+    "required": true,
+    "sequence": [
+      "删除旧 ORM 类及旧迁移、repair 和 seed 初始化调用后运行 init_db()",
+      "再次运行 init_db()",
+      "对同一数据库运行 Base.metadata.create_all(engine)",
+      "再次运行 Base.metadata.create_all(engine)",
+      "断言数据库表集合与 25-name cleanup_names 无交集",
+      "断言 retained_allowlist 与 v7_retained_allowlist 中表仍存在",
+      "断言 schema_migrations 既有记录未变且目标迁移记录唯一"
+    ]
+  },
+  "migration_id": "044_drop_legacy_kpi_tables_v7",
+  "migration_requirements": {
+    "cleanup_manifest_equality": "执行前后必须断言 25 个精确名称唯一并覆盖本文件 cleanup_names",
+    "drop_sql": "逐个精确名称执行 DROP TABLE；仅在存在性检查通过时执行",
+    "existing_schema_migrations_policy": "既有记录不得修改或删除",
+    "foreign_keys_enabled_before_transaction": true,
+    "idempotent_repeat": true,
+    "migration_record_policy": "仅当不存在时新增 044_drop_legacy_kpi_tables_v7",
+    "post_ddl_foreign_key_check": "PRAGMA foreign_key_check 必须返回空结果后才允许提交",
+    "transaction": "BEGIN IMMEDIATE"
+  },
+  "requires_main_confirmation": [
+    {
+      "id": "mixed-service-kpi-measurement-units",
+      "path": "app/services/kpi_measurement_units.py",
+      "owner": "T013",
+      "decision_status": "planning_frozen",
+      "reason": "混合文件仍含 inspect_measurement_files 与 KPI inspector 路径，不能整文件删除。",
+      "required_decision": "T013 精确拆分或迁移 KPI inspection 符号；通用 measurement 服务符号保留，T053 不删除该文件。"
+    },
+    {
+      "id": "measurement-history-seed-owner",
+      "path": "web/e2e/seed_kpi_measurement_history.py",
+      "owner": "T015B",
+      "co_owners": [
+        "T049A"
+      ],
+      "decision_status": "planning_frozen",
+      "reason": "旧 measurement-history seed 同时关联 v7 retention/measurement-history 覆盖与旧前端 E2E。",
+      "required_decision": "T015B 在独立 retention harness 中建立 v7 measurement-history 覆盖；T049A 随后只逐文件删除该旧 seed，T053 不处理 web 文件。"
+    },
+    {
+      "id": "retention-seed-owner",
+      "path": "web/e2e/seed_retention.py",
+      "owner": "T015B",
+      "decision_status": "planning_frozen",
+      "reason": "该路径是 034 retention seed，T015B 要原地改写为 v7 purge 语义。",
+      "required_decision": "T015B 原地改写 seed_retention.py；T049A 禁止删除，T004A1 不得覆盖。"
+    },
+    {
+      "id": "retention-spec-owner",
+      "path": "web/e2e/retention.spec.ts",
+      "owner": "T015B",
+      "decision_status": "planning_frozen",
+      "reason": "现有 034 的仅保留最近 50 个现场语义必须替换为 v7 KPI purge 语义。",
+      "required_decision": "T015B 原地改写 retention.spec.ts 为 v7 purge E2E；T049A 禁止删除。"
+    },
+    {
+      "id": "retention-config-owner",
+      "path": "web/playwright.retention.config.ts",
+      "owner": "T015B",
+      "decision_status": "planning_frozen",
+      "reason": "独立 retention 配置与 T004A1 公共默认配置职责冲突。",
+      "required_decision": "T015B 独占维护 playwright.retention.config.ts；T004A1 不覆盖，T049A 不删除。"
+    },
+    {
+      "id": "legacy-seed-kpi-v6-workbench",
+      "path": "web/e2e/seed_kpi_v6_workbench.py",
+      "owner": "T049A",
+      "decision_status": "planning_frozen",
+      "reason": "旧 v6 workbench seed 仅服务被退役前端。",
+      "required_decision": "T049A 按 frontend_retirement.delete_files 逐文件删除；T053 不得处理该 web 文件。"
+    },
+    {
+      "id": "legacy-kpi-version-compare-fixtures",
+      "paths": [
+        "tests/fixtures/kpi-version-compare/README.md",
+        "tests/fixtures/kpi-version-compare/index-baseline.jsonl",
+        "tests/fixtures/kpi-version-compare/index-current.jsonl"
+      ],
+      "owner": "T053",
+      "co_owners": [
+        "T049B"
+      ],
+      "decision_status": "planning_frozen",
+      "reason": "版本比较 fixture 依赖旧 API 测试，但文件清理属于最终后端旧结构清扫。",
+      "required_decision": "T049B 先退役对应 API 与测试；T053 再逐文件删除上述三个 fixture，T049A 不删除。"
+    },
+    {
+      "id": "test-api-owner",
+      "path": "tests/test_api.py",
+      "owner": "T049B",
+      "co_owners": [
+        "T013"
+      ],
+      "decision_status": "planning_frozen",
+      "reason": "混合 API 测试同时覆盖普通任务与旧 KPI v6。",
+      "required_decision": "T049B 只移除旧 KPI API 与 v6 断言；T013 提供 v7 snapshot/evidence 替代覆盖；普通任务 API 断言保留，T053 不删除测试文件。"
+    },
+    {
+      "id": "test-baseline-consistency-owner",
+      "path": "tests/test_baseline_consistency.py",
+      "owner": "T013",
+      "decision_status": "planning_frozen",
+      "reason": "daily-health 一致性测试必须随 v7 inspector 契约调整。",
+      "required_decision": "T013 将 daily-health 一致性断言改写为 v7 snapshot/evidence 契约，保留普通 baseline 断言。"
+    },
+    {
+      "id": "test-baseline-delete-owner",
+      "path": "tests/test_baseline_delete.py",
+      "owner": "T015A",
+      "decision_status": "planning_frozen",
+      "reason": "普通删除语义需要与 v7 purge 生命周期对齐。",
+      "required_decision": "T015A 保留普通删除语义并调整 v7 purge 生命周期断言，T053 不删除测试文件。"
+    },
+    {
+      "id": "test-delete-race-owner",
+      "path": "tests/test_delete_race.py",
+      "owner": "T015A",
+      "decision_status": "planning_frozen",
+      "reason": "旧 kpi_point_publish 依赖不属于 v7 purge 模型。",
+      "required_decision": "T015A 用 task_data_purge_jobs 与 completed fence 替换旧 kpi_point_publish 依赖，并保留删除竞态覆盖。"
+    },
+    {
+      "id": "test-kpi-measurement-inspector-owner",
+      "path": "tests/test_kpi_measurement_inspector.py",
+      "owner": "T013",
+      "decision_status": "planning_frozen",
+      "reason": "测试需覆盖 v7 parser 到 snapshot/evidence 的新接线。",
+      "required_decision": "T013 重写为 v7 inspector、skip/error 隔离和单文件失败不中断任务覆盖。"
+    },
+    {
+      "id": "test-kpi-only-rule-library-owner",
+      "path": "tests/test_kpi_only_rule_library.py",
+      "owner": "T013",
+      "decision_status": "planning_frozen",
+      "reason": "KPI-only 规则库断言必须迁移到 v7，同时保持原包只读。",
+      "required_decision": "T013 迁移 KPI-only 规则库断言到 v7 并验证原包只读；T053 不删除测试文件。"
+    },
+    {
+      "id": "test-retention-owner",
+      "path": "tests/test_retention.py",
+      "owner": "T015A",
+      "decision_status": "planning_frozen",
+      "reason": "该测试当前表达 034 留存语义，不是 T053 删除对象。",
+      "required_decision": "T015A 原地替换为 v7 KPI purge、completed fence、410 映射和重复清理覆盖；T053 禁止删除。"
+    },
+    {
+      "id": "test-sample-guard-owner",
+      "path": "tests/test_sample_guard.py",
+      "owner": "T013",
+      "decision_status": "planning_frozen",
+      "reason": "代表性 KPI 合成包守卫需匹配 v7 输入和输出。",
+      "required_decision": "T013 更新代表性 KPI 合成包覆盖并保留真实包只读守卫。"
+    },
+    {
+      "id": "test-task-db-backfill-owner",
+      "path": "tests/test_task_db_backfill.py",
+      "owner": "T053",
+      "decision_status": "planning_frozen",
+      "reason": "该测试保留普通 backfill，同时可能引用旧 point 表。",
+      "required_decision": "T053 只移除 legacy point-table imports 与断言，保留任务 DB backfill 覆盖。"
+    },
+    {
+      "id": "test-task-rebuild-v6-owner",
+      "path": "tests/test_task_rebuild_v6.py",
+      "owner": "T049B",
+      "co_owners": [
+        "T053"
+      ],
+      "decision_status": "planning_frozen",
+      "reason": "测试同时连接 v6 API、旧数据库结构和任务重建边界。",
+      "required_decision": "T049B 移除 v6 API 与 fixture 依赖；T053 仅处理旧 DB 结构断言，保留 v7 任务重建覆盖。"
+    },
+    {
+      "id": "test-task-terminal-publication-owner",
+      "path": "tests/test_task_terminal_publication.py",
+      "owner": "T014",
+      "decision_status": "planning_frozen",
+      "reason": "终态发布门禁已由 v7 snapshot 与 publish-commit 语义替代。",
+      "required_decision": "T014 改写为 v7 终态发布、失败 409 和锁顺序边界测试，T053 不删除测试文件。"
+    },
+    {
+      "id": "retained-inspector-path",
+      "path": "app/inspectors/kpi/measurement.py",
+      "owner": "T013",
+      "decision_status": "planning_frozen",
+      "reason": "该文件是 v7 KPI inspector 路径，不是 T053 删除候选。",
+      "required_decision": "T013 是唯一 owner，保留并改造为 v7 inspector；T053 禁止删除，也不得按旧表清理对象处理。"
+    },
+    {
+      "id": "rule-network-assignment-test-owner",
+      "path": "tests/test_rule_network_assignments_v6.py",
+      "owner": "T019A",
+      "co_owners": [
+        "T019B"
+      ],
+      "decision_status": "planning_frozen",
+      "reason": "普通规则归属迁移由 v2 operation 承担，测试不能由 T053 删除。",
+      "required_decision": "T019A 用 tests/test_rule_network_assignments_v2.py 替换旧 v6 覆盖；T019B 只验证运行时挂载；T053 不得删除或混入数据库 cleanup_names。"
+    }
+  ],
+  "retained_allowlist": [
+    {
+      "category": "auth_asset",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "auth_sessions",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "auth_asset",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "auth_users",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "inventory_asset",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "inventory_change_audits",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "inventory_asset",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "inventory_devices",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "inventory_asset",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "inventory_observations",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "inventory_asset",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "inventory_parse_results",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "kpi_rule_assignment",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "kpi_rule_assignment_audits",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "kpi_rule_assignment",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "kpi_rule_assignment_global_state",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "kpi_rule_assignment",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "kpi_rule_assignment_states",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "kpi_rule_assignment",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "kpi_rule_network_assignments",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "ordinary_rule_state",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "rule_states",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "migration_metadata",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "schema_migrations",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "purge_job",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "task_data_purge_jobs",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "ordinary_rule_result",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "task_rule_results",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "ordinary_rule_scope",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "task_rule_scope_items",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "ordinary_rule_scope",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "task_rule_scope_snapshots",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "task",
+      "evidence": "data-model.md §7.4；quickstart.md §10；实际 db.py 路径扫描",
+      "name": "tasks",
+      "t053_must_not_delete": true
+    }
+  ],
+  "schema_version": 1,
+  "staging_protection": {
+    "before_staging": [
+      "git status --short",
+      "git diff --cached --name-status",
+      "git diff --cached --name-only"
+    ],
+    "real_data_policy": "真实包、解压内容、数据库、日志、报告、截图与未知来源归档不得进入暂存区",
+    "staging_policy": "只按本次会话确认文件逐路径暂存；禁止 git add -A 和宽泛通配符",
+    "stop_condition": "发现真实数据或来源不明文件已进入暂存区时立即停止提交与推送并报告"
+  },
+  "status": "planning_frozen",
+  "task_id": "T053",
+  "v7_assets_must_not_be_deleted_by_t053": true,
+  "v7_retained_allowlist": [
+    {
+      "category": "configuration_asset",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_baseline_revisions",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "configuration_asset",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_baselines",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "configuration_audit",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_config_audits",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "idempotency_asset",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_idempotency_records",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "configuration_asset",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_measurement_objects",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "configuration_asset",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_measurement_units",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "configuration_asset",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_metric_bindings",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "configuration_asset",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_metric_definitions",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "configuration_asset",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_metric_tags",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "configuration_asset",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_tag_definitions",
+      "t053_must_not_delete": true
+    },
+    {
+      "category": "task_publication_projection",
+      "evidence": "data-model.md §4/§7；quickstart.md §8/§10；v7 配置与发布投影不属于旧 KPI 表",
+      "name": "kpi_v7_task_publication_states",
+      "t053_must_not_delete": true
+    }
+  ],
+  "frontend_retirement": {
+    "task_id": "T049A",
+    "schema_version": 1,
+    "status": "planning_frozen",
+    "execution_mode": "exact_path_or_symbol_allowlist_only",
+    "path_expansion_allowed": false,
+    "directory_deletion_allowed": false,
+    "prefix_discovery_allowed": false,
+    "counts": {
+      "delete_files": 18,
+      "modify_files": 9,
+      "protected_existing_paths": 12,
+      "protected_planned_paths": 2
+    },
+    "delete_files": [
+      {
+        "path": "web/src/pages/KpiResultWorkbenchPage.tsx",
+        "kind": "legacy_kpi_page",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/pages/KpiResultWorkbenchPage.test.tsx",
+        "kind": "legacy_kpi_page_test",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/KpiEvidenceDrawer.tsx",
+        "kind": "legacy_kpi_component",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/KpiEvidenceDrawer.test.tsx",
+        "kind": "legacy_kpi_component_test",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/KpiMetricResultsTable.tsx",
+        "kind": "legacy_kpi_component",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/KpiMetricResultsTable.test.tsx",
+        "kind": "legacy_kpi_component_test",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/KpiResultViews.tsx",
+        "kind": "legacy_kpi_component",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/KpiResultViews.test.tsx",
+        "kind": "legacy_kpi_component_test",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/KpiSummaryHeader.tsx",
+        "kind": "legacy_kpi_component",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/KpiSummaryHeader.test.tsx",
+        "kind": "legacy_kpi_component_test",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/TeamFocusDrawer.tsx",
+        "kind": "legacy_kpi_component",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/src/components/kpi-workbench/TeamFocusDrawer.test.tsx",
+        "kind": "legacy_kpi_component_test",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/e2e/kpi-result-workbench.spec.ts",
+        "kind": "legacy_v6_e2e_spec",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/e2e/measurement-scope-v6.spec.ts",
+        "kind": "legacy_v6_e2e_spec",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/e2e/task-rebuild-v6.spec.ts",
+        "kind": "legacy_v6_e2e_spec",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/e2e/seed_kpi_measurement_history.py",
+        "kind": "legacy_v6_seed",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/e2e/seed_kpi_v6_workbench.py",
+        "kind": "legacy_v6_seed",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a",
+        "status": "confirmed_by_actual_path_scan"
+      },
+      {
+        "path": "web/playwright.v6-local.config.ts",
+        "kind": "legacy_v6_harness_config",
+        "owner": "T049A",
+        "action": "delete_file_at_t049a_after_legacy_harness_retired",
+        "status": "confirmed_by_actual_path_scan",
+        "delete_before_t049a": false,
+        "retain_as_compatibility_harness_until": "T049A"
+      }
+    ],
+    "modify_files": [
+      {
+        "path": "web/src/App.tsx",
+        "kind": "route_wiring",
+        "owner": "T049A",
+        "action": "remove_exact_legacy_symbols_at_t049a_after_t018b_route_rewire",
+        "status": "confirmed_by_actual_path_scan",
+        "file_deletion_allowed": false,
+        "symbols": [
+          "const KpiResultWorkbenchPage = lazy(() =>",
+          "import(\"./pages/KpiResultWorkbenchPage\")",
+          "{ path: \"tasks/:taskId/kpi\", element: <KpiResultWorkbenchPage /> }"
+        ],
+        "preconditions": [
+          "T018B 已将任务详情 KPI 唯一入口接线到新结果页",
+          "tasks/:taskId/kpi 路由已由 T018B 迁移到新结果页组件"
+        ],
+        "must_preserve_symbols": [
+          "MeasurementUnitsPage",
+          "{ path: \"measurement-units\", element: <MeasurementUnitsPage /> }"
+        ]
+      },
+      {
+        "path": "web/src/layouts/MainLayout.tsx",
+        "kind": "page_title_rule",
+        "owner": "T049A",
+        "action": "remove_exact_legacy_symbols_at_t049a_after_t018b_title_rewire",
+        "status": "confirmed_by_actual_path_scan",
+        "file_deletion_allowed": false,
+        "symbols": [
+          "{ pattern: /^\\/tasks\\/[^/]+\\/kpi$/, title: \"KPI 巡检结果\" }"
+        ],
+        "preconditions": [
+          "T018B 已提供新的 KPI 结果路由标题规则"
+        ],
+        "must_preserve_symbols": [
+          "{ pattern: /^\\/measurement-units$/, title: \"基础指标\" }"
+        ]
+      },
+      {
+        "path": "web/src/layouts/MainLayout.test.tsx",
+        "kind": "page_title_test",
+        "owner": "T049A",
+        "action": "remove_exact_legacy_symbols_at_t049a_after_t018b_title_rewire",
+        "status": "confirmed_by_actual_path_scan",
+        "file_deletion_allowed": false,
+        "symbols": [
+          "expect(resolvePageTitle(\"/tasks/task-a/kpi\")).toBe(\"KPI 巡检结果\");"
+        ],
+        "preconditions": [
+          "T018B 已把该断言替换为新的 KPI 结果标题断言"
+        ]
+      },
+      {
+        "path": "web/e2e/start-backend.sh",
+        "kind": "shared_e2e_launcher",
+        "owner": "T004A1",
+        "executor": "T049A",
+        "action": "remove_exact_legacy_seed_invocations_at_t049a",
+        "status": "confirmed_by_actual_path_scan",
+        "file_deletion_allowed": false,
+        "symbols": [
+          "\"$VENV_PYTHON\" \"$ROOT_DIR/web/e2e/seed_kpi_measurement_history.py\"",
+          "\"$VENV_PYTHON\" \"$ROOT_DIR/web/e2e/seed_kpi_v6_workbench.py\""
+        ],
+        "required_decision": "T004A1 保留公共 launcher 所有权；T049A 只允许移除上述两条旧 seed 调用，不得重写 retention、inventory、create-user、home、alarm 或 uvicorn 逻辑。"
+      },
+      {
+        "path": "web/package.json",
+        "kind": "shared_package_scripts",
+        "owner": "T004A1",
+        "executor": "T049A",
+        "action": "remove_exact_legacy_v6_e2e_script_at_t049a_after_harness_retired",
+        "status": "planning_frozen_requires_t004a1_script_name",
+        "script_name": "e2e:v6",
+        "file_deletion_allowed": false,
+        "must_preserve_scripts": [
+          "dev",
+          "build",
+          "preview",
+          "gen-api",
+          "test",
+          "e2e"
+        ],
+        "required_decision": "T004A1 负责添加指向 web/playwright.v6-local.config.ts 的 e2e:v6 legacy script；T049A 在同一任务内只移除该 script 和已退役 v6 harness 文件，保留其他 scripts 不变。"
+      },
+      {
+        "path": "web/src/pages/InspectorsPage.tsx",
+        "kind": "rule_network_assignment_consumer",
+        "owner": "T049A",
+        "action": "migrate_exact_symbols_at_t049a_to_generated_v2_client",
+        "status": "confirmed_by_actual_path_scan",
+        "file_deletion_allowed": false,
+        "symbols": [
+          "listKpiRuleNetworkAssignmentsV6",
+          "updateKpiRuleNetworkAssignmentV6",
+          "batchUpdateKpiRuleNetworkAssignmentsV6",
+          "KpiRuleNetworkAssignmentQueryV6",
+          "KpiRuleAssignmentBatchRequestV6",
+          "KpiRuleNetworkAssignmentV6",
+          "KpiRuleAssignmentWriteResultV6"
+        ],
+        "target_symbols": [
+          "listRuleNetworkAssignmentsV2",
+          "updateRuleNetworkAssignmentV2",
+          "batchUpdateRuleNetworkAssignmentsV2"
+        ],
+        "required_decision": "T049A 必须改用 OpenAPI 生成客户端中的 v2 规则归属 operation；禁止手写 /api/v2 路径，禁止删除页面。"
+      },
+      {
+        "path": "web/src/pages/InspectorsPage.test.tsx",
+        "kind": "rule_network_assignment_consumer_test",
+        "owner": "T049A",
+        "action": "migrate_exact_symbols_at_t049a_to_generated_v2_client",
+        "status": "confirmed_by_actual_path_scan",
+        "file_deletion_allowed": false,
+        "symbols": [
+          "listKpiRuleNetworkAssignmentsV6",
+          "updateKpiRuleNetworkAssignmentV6",
+          "batchUpdateKpiRuleNetworkAssignmentsV6",
+          "KpiRuleNetworkAssignmentQueryV6",
+          "KpiRuleAssignmentBatchRequestV6",
+          "KpiRuleNetworkAssignmentV6",
+          "KpiRuleAssignmentWriteResultV6"
+        ],
+        "target_symbols": [
+          "listRuleNetworkAssignmentsV2",
+          "updateRuleNetworkAssignmentV2",
+          "batchUpdateRuleNetworkAssignmentsV2"
+        ],
+        "required_decision": "T049A 必须让测试 mock 和断言跟随生成 v2 客户端；禁止删除测试文件。"
+      },
+      {
+        "path": "web/src/api/http.ts",
+        "kind": "legacy_kpi_v6_client_symbols",
+        "owner": "T049A",
+        "action": "remove_exact_symbols_at_t049a",
+        "status": "confirmed_by_actual_path_scan",
+        "file_deletion_allowed": false,
+        "preserve_all_symbols_not_listed": true,
+        "symbols": [
+          "KPI_V6_PATHS",
+          "V6PathKey",
+          "v6Path",
+          "getKpiTaskSummaryV6",
+          "listKpiTeamFocusV6",
+          "patchKpiTeamFocusV6",
+          "listKpiRuleNetworkAssignmentsV6",
+          "updateKpiRuleNetworkAssignmentV6",
+          "batchUpdateKpiRuleNetworkAssignmentsV6",
+          "listKpiTaskMetricsV6",
+          "getKpiMetricEvidenceV6",
+          "getKpiMetricTechnicalAnalysisV6",
+          "listKpiMeasurementUnitsV6",
+          "getKpiMeasurementUnitV6",
+          "setKpiMeasurementInspectionEnabledV6",
+          "listKpiMeasurementBindingsV6",
+          "correctKpiMeasurementBindingV6",
+          "listKpiLegacyRecoveryAuditsV6",
+          "retryKpiLegacyRecoveryV6",
+          "listKpiPendingAttributionsV6",
+          "resolveKpiPendingAttributionV6",
+          "getKpiMaintenanceOperationV6",
+          "KpiTaskSummaryV6",
+          "KpiMetricResultV6",
+          "KpiMetricResultPageV6",
+          "KpiTeamFocusPageV6",
+          "KpiTeamFocusItemV6",
+          "KpiTeamFocusPatchRequestV6",
+          "KpiTeamFocusPatchResponseV6",
+          "KpiTeamFocusQueryV6",
+          "KpiMetricEvidenceV6",
+          "KpiTechnicalAnalysisV6",
+          "KpiDailyBucketV6",
+          "KpiTaskMetricQueryV6",
+          "KpiMeasurementUnitV6",
+          "KpiMeasurementUnitPageV6",
+          "KpiMeasurementInspectionPatchV6",
+          "KpiMeasurementUnitQueryV6",
+          "KpiMeasurementBindingV6",
+          "KpiMeasurementBindingPageV6",
+          "KpiMeasurementBindingPatchV6",
+          "KpiMeasurementBindingQueryV6",
+          "KpiLegacyRecoveryAuditV6",
+          "KpiLegacyRecoveryAuditPageV6",
+          "KpiLegacyRecoveryAuditQueryV6",
+          "KpiLegacyRecoveryRetryRequestV6",
+          "KpiPendingAttributionV6",
+          "KpiPendingAttributionPageV6",
+          "KpiPendingAttributionQueryV6",
+          "KpiPendingAttributionResolveRequestV6",
+          "KpiMaintenanceOperationAcceptedV6",
+          "KpiMaintenanceOperationV6",
+          "KpiRuleNetworkAssignmentV6",
+          "KpiRuleNetworkAssignmentPageV6",
+          "KpiRuleAssignmentWriteResultV6",
+          "KpiRuleAssignmentPatchRequestV6",
+          "KpiRuleAssignmentBatchRequestV6",
+          "KpiRuleAssignmentBatchResponseV6",
+          "KpiRuleNetworkAssignmentQueryV6"
+        ],
+        "symbol_counts": {
+          "helpers": 3,
+          "methods": 19,
+          "types": 37,
+          "total": 59
+        },
+        "must_preserve_symbols": [
+          "BASE",
+          "AUTH_BASE",
+          "request",
+          "KPI_V5_BASE",
+          "getKpiDailyHealthMetric"
+        ],
+        "preconditions": [
+          "T034 已重建 MeasurementUnitsPage 并移除 measurement v6 调用",
+          "T018B 已移除 TaskDetailPage 的 getKpiTaskSummaryV6 调用",
+          "T030A 的新 Evidence Drawer 不依赖旧 v6 evidence 类型",
+          "T049A 已完成 InspectorsPage 的 v2 规则归属迁移"
+        ]
+      },
+      {
+        "path": "web/src/api/http.auth.test.ts",
+        "kind": "legacy_kpi_v6_auth_test",
+        "owner": "T049A",
+        "action": "replace_exact_legacy_auth_error_case_at_t049a_with_v7_equivalent",
+        "status": "confirmed_by_actual_path_scan",
+        "file_deletion_allowed": false,
+        "symbols": [
+          "getKpiMetricEvidenceV6",
+          "kpi_evidence_unavailable"
+        ],
+        "required_decision": "T049A 将该用例改为生成的 v7 evidence operation 鉴权与错误契约测试，不得保留 V6 调用。"
+      }
+    ],
+    "protected_existing_paths": [
+      {
+        "path": "web/src/pages/MeasurementUnitsPage.tsx",
+        "owner": "T034",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "t049a_must_not_modify": true,
+        "required_decision": "由 T034 原地覆盖重建为 v7 基础指标管理页，不得作为旧 KPI 前端退役对象。"
+      },
+      {
+        "path": "web/src/pages/MeasurementUnitsPage.test.tsx",
+        "owner": "T034",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "t049a_must_not_modify": true,
+        "required_decision": "由 T034 原地覆盖重建测试，不得作为旧 KPI 前端退役对象。"
+      },
+      {
+        "path": "web/src/pages/TaskDetailPage.tsx",
+        "owner": "T018B",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "required_decision": "由 T018B 接入唯一 v7 KPI 入口并移除 getKpiTaskSummaryV6 消费；T049A 不删除该页面。"
+      },
+      {
+        "path": "web/src/pages/TaskDetailPage.test.tsx",
+        "owner": "T018B",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "required_decision": "由 T018B 更新唯一 KPI 入口测试；T049A 不删除该测试。"
+      },
+      {
+        "path": "web/e2e/seed_retention.py",
+        "owner": "T015B",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "required_decision": "T015B 原地改写为 v7 purge seed；不是 T049A 删除对象，也不是 T004A1 公共配置。"
+      },
+      {
+        "path": "web/e2e/retention.spec.ts",
+        "owner": "T015B",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "required_decision": "T015B 原地改写为 v7 purge E2E；T049A 不删除。"
+      },
+      {
+        "path": "web/playwright.retention.config.ts",
+        "owner": "T015B",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "required_decision": "T015B 独占维护独立 retention 配置；T049A 不删除、T004A1 不覆盖。"
+      },
+      {
+        "path": "web/playwright.config.ts",
+        "owner": "T004A1",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "required_decision": "T004A1 独占公共默认 Playwright harness；T049A 不修改、不删除。"
+      },
+      {
+        "path": "web/package.json",
+        "owner": "T004A1",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "required_decision": "T004A1 独占公共 scripts；T049A 不修改、不删除。"
+      },
+      {
+        "path": "web/package-lock.json",
+        "owner": "T004A1",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "required_decision": "T004A1 独占公共依赖锁；T049A 不修改、不删除。"
+      },
+      {
+        "path": "web/e2e/start-backend.sh",
+        "owner": "T004A1",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "required_decision": "文件保留且归 T004A1；T049A 只可执行 modify_files 中列出的两条旧 seed 调用移除。"
+      },
+      {
+        "path": "web/src/api/client.ts",
+        "owner": "T049B",
+        "status": "confirmed_by_actual_path_scan",
+        "t049a_must_not_delete": true,
+        "t049a_must_not_modify": true,
+        "required_decision": "生成客户端由 T049B 在 OpenAPI 退役后重新生成；T049A 禁止手工修改。"
+      }
+    ],
+    "protected_planned_paths": [
+      {
+        "planned_path": "web/src/components/kpi-v7/KpiEvidenceDrawer.tsx",
+        "currently_exists": false,
+        "owner": "T030A",
+        "t049a_must_not_delete": true,
+        "required_decision": "T030A 创建并拥有新 v7 Evidence Drawer；它与旧 components/kpi-workbench/KpiEvidenceDrawer.tsx 是不同文件。"
+      },
+      {
+        "planned_path": "web/src/components/kpi-v7/KpiEvidenceDrawer.test.tsx",
+        "currently_exists": false,
+        "owner": "T030A",
+        "t049a_must_not_delete": true,
+        "required_decision": "T030A 创建并拥有新 v7 Evidence Drawer 测试；T049A 仅删除旧 workbench 版本。"
+      }
+    ],
+    "legacy_harness_lifecycle": [
+      {
+        "path": "web/playwright.v6-local.config.ts",
+        "owner": "T049A",
+        "keep_during_workstreams": [
+          "W1",
+          "W2",
+          "W3",
+          "W4",
+          "W5",
+          "W6"
+        ],
+        "retain_until": "T049A 执行时",
+        "delete_at": "T049A",
+        "delete_before_t049a": false,
+        "required_decision": "W1-W6 保留为 legacy 兼容 harness；仅在 T004A1 的 v7 harness 可用且旧 v6 specs/seed 不再依赖后由 T049A 删除。"
+      },
+      {
+        "path": "web/playwright.retention.config.ts",
+        "owner": "T015B",
+        "retain_until": "保留",
+        "delete_at": null,
+        "required_decision": "独立 retention harness 由 T015B 原地维护，不属于 legacy v6 launcher，T049A 禁止删除。"
+      },
+      {
+        "path": "web/playwright.config.ts",
+        "owner": "T004A1",
+        "retain_until": "保留",
+        "delete_at": null,
+        "required_decision": "公共默认 v7 harness 由 T004A1 冻结，T049A 禁止删除或改写。"
+      }
+    ],
+    "ownership_boundaries": [
+      {
+        "owner": "T004A1",
+        "owns": [
+          "web/e2e/start-backend.sh",
+          "web/playwright.config.ts",
+          "web/package.json",
+          "web/package-lock.json"
+        ],
+        "decision": "公共 launcher、默认 Playwright 配置和 package scripts 归 T004A1；T049A 只可移除 start-backend.sh 中两条旧 seed 调用。"
+      },
+      {
+        "owner": "T015B",
+        "owns": [
+          "web/e2e/seed_retention.py",
+          "web/e2e/retention.spec.ts",
+          "web/playwright.retention.config.ts"
+        ],
+        "decision": "T015B 原地新增或改写 v7 retention seed、spec 和独立配置；T049A 禁止删除，T004A1 不得覆盖。"
+      },
+      {
+        "owner": "T018B",
+        "owns": [
+          "web/src/pages/TaskDetailPage.tsx",
+          "web/src/pages/TaskDetailPage.test.tsx",
+          "web/src/App.tsx 的新 KPI 路由接线",
+          "web/src/layouts/MainLayout.tsx 的新 KPI 标题接线"
+        ],
+        "decision": "T018B 先完成新入口、路由和标题接线；T049A 再移除已无消费者的旧组件符号，不重写 T018B 产物。"
+      },
+      {
+        "owner": "T030A",
+        "owns": [
+          "web/src/components/kpi-v7/KpiEvidenceDrawer.tsx",
+          "web/src/components/kpi-v7/KpiEvidenceDrawer.test.tsx"
+        ],
+        "decision": "新 kpi-v7 Evidence Drawer 仅归 T030A；T049A 只删除 components/kpi-workbench 下的旧同名文件。"
+      },
+      {
+        "owner": "T034",
+        "owns": [
+          "web/src/pages/MeasurementUnitsPage.tsx",
+          "web/src/pages/MeasurementUnitsPage.test.tsx"
+        ],
+        "decision": "MeasurementUnitsPage 及测试由 T034 覆盖重建，T049A 不删除、不修改。"
+      },
+      {
+        "owner": "T049A",
+        "owns": [
+          "frontend_retirement.delete_files",
+          "frontend_retirement.modify_files"
+        ],
+        "decision": "T049A 只能按本清单逐文件删除或按精确符号修改；禁止目录删除、通配符、前缀发现和整目录清理。"
+      },
+      {
+        "owner": "T049B",
+        "owns": [
+          "web/src/api/client.ts 重新生成",
+          "旧 v6 OpenAPI paths 与 operations 退役"
+        ],
+        "decision": "T049B 只处理生成客户端与 API 契约退役；不得把 web 路径加入 T053 数据库 cleanup_names。"
+      },
+      {
+        "owner": "T053",
+        "owns": [
+          "deletion_candidates 中的后端与数据库旧结构"
+        ],
+        "decision": "T053 只处理后端和数据库旧结构；所有 web 文件和 v7 保留资产均不得混入 T053 cleanup_names。"
+      }
+    ]
+  }
+}
