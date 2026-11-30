@@ -116,7 +116,7 @@
 - [x] T033A [US3] 在 `app/api/kpi_v7/audits.py`、`tests/test_kpi_v7_api_audits.py` 实现 `GET /api/v7/kpi/audits`，只返回追加审计并复用 T006 的查询与权限边界；失败测试：audit 路由 owner 缺失、viewer 可写、敏感快照泄露或分页/筛选与 OpenAPI 不一致时失败；证据：audit API 契约、权限和只读测试通过。T033A 依赖 T006、T017。
 - [x] T034 [US3] 在 `web/src/pages/MeasurementUnitsPage.tsx`、`web/src/pages/MeasurementUnitsPage.test.tsx` 实现固定测量单元、对象列表、启停和 discovery 候选/冲突视图；失败测试：创建第三类测量单元、viewer 可编辑、对象状态派生错误时失败；证据：页面 Vitest 通过。T034 依赖 T033、T018A1。
 - [x] T035 [US3] 在 `web/src/pages/MetricsLabelsPage.tsx`、`web/src/pages/MetricsLabelsPage.test.tsx` 及私有编辑抽屉实现指标主行为单选、附加标签多选、标签颜色展示和绑定确认；失败测试：修改主行为定义、猜测未知指标标签、编辑后当前任务重算时失败；证据：页面与交互测试通过。T035 依赖 T033、T018A1。
-- [ ] T036 [P] [US3] 在 `tests/test_kpi_v7_discovery_config.py` 补充 discovery 正常、冲突、未知指标、未知测量单元和已确认绑定保护场景；失败测试：候选覆盖 confirmed、未知指标未先建定义、范围外 CSV 被发现时失败；证据：服务测试和 fixture 场景映射通过。T036 依赖 T008B、T005B、T006。
+- [x] T036 [P] [US3] 在 `tests/test_kpi_v7_discovery_config.py` 补充 discovery 正常、冲突、未知指标、未知测量单元和已确认绑定保护场景；失败测试：候选覆盖 confirmed、未知指标未先建定义、范围外 CSV 被发现时失败；证据：服务测试和 fixture 场景映射通过。T036 依赖 T008B、T005B、T006。
 - [ ] T037 [P] [US3] 在 `web/e2e/kpi-v7-config.spec.ts` 只覆盖 US3 测量单元、指标标签、viewer/admin 权限、指标标签编辑和候选确认页面路径；失败测试：入口不可达、只读用户可保存、当前任务被重算或误覆盖其他用户故事时失败；证据：Playwright trace 与断言截图。T037 依赖 T034、T035、T018B 和 T004A1；完整八入口由 T050 覆盖。
 
 **检查点 5**：US3 可独立维护配置，执行链只消费已确认绑定。
@@ -134,8 +134,8 @@
 - [x] T038 [P] [US4] 在 `tests/contract/test_kpi_v7_baselines_api.py` 为基线列表、值编辑、清空和 revision 冲突编写契约测试；失败测试：DTO 映射、`after_value=null`、乐观锁或错误码不一致时失败；证据：基线 contract 测试通过。T038 依赖 T017；完成后方可进入 T039。
 - [x] T039 [US4] 在 `app/api/kpi_v7/baselines.py` 实现基线只读和值编辑端点，复用 `config.py` 原子 revision、修订、编辑人和 `value_change` 审计；失败测试：创建/删除基线身份、内存基线、清空未递增 revision 或部分写入时失败；证据：API 集成与事务测试通过。T039 依赖 T038、T017。
 - [x] T040 [US4] 在 `web/src/pages/BaselineManagementPage.tsx`、`web/src/pages/BaselineManagementPage.test.tsx` 实现按版本/测量单元/对象/指标查看、编辑和清空基线值；失败测试：新增身份、编辑唯一键、内存出现基线、viewer 可编辑时失败；证据：页面 Vitest 通过。T040 依赖 T039、T018A1。
-- [ ] T041 [P] [US4] 在 `tests/test_kpi_v7_baselines_config.py` 覆盖清空基线、revision 冲突、并发写和审计同事务；失败测试：`no_baseline`、revision、最近编辑人或审计任一缺失时失败；证据：服务层并发/事务测试通过。T041 依赖 T006、T010、T039。
-- [ ] T042 [P] [US4] 在 `tests/test_kpi_v7_config_snapshot_freeze.py` 覆盖任务 A/B 基线冻结隔离和配置变化不影响已发布快照；发布恢复与在线/CLI 终态分别由 T011A、T014 唯一负责，T042 不重复实现或断言；失败测试：修改基线改变已发布结果、当前任务被重算或依赖页面时失败；证据：A/B 冻结测试通过。T042 依赖 T006、T010，不依赖 T040。
+- [x] T041 [P] [US4] 在 `tests/test_kpi_v7_baselines_config.py` 覆盖清空基线、revision 冲突、并发写和审计同事务；失败测试：`no_baseline`、revision、最近编辑人或审计任一缺失时失败；证据：服务层并发/事务测试通过。T041 依赖 T006、T010、T039。
+- [x] T042 [P] [US4] 在 `tests/test_kpi_v7_config_snapshot_freeze.py` 覆盖任务 A/B 基线冻结隔离和配置变化不影响已发布快照；发布恢复与在线/CLI 终态分别由 T011A、T014 唯一负责，T042 不重复实现或断言；失败测试：修改基线改变已发布结果、当前任务被重算或依赖页面时失败；证据：A/B 冻结测试通过。T042 依赖 T006、T010，不依赖 T040。
 - [ ] T043 [P] [US4] 在 `web/e2e/kpi-v7-baseline.spec.ts` 完成任务 A 发布、编辑/清空基线、任务 B 发布的用户路径；失败测试：A 结果变化、B 未使用新值或清空后误判为超基线时失败；证据：Playwright trace 与两任务结果快照。T043 依赖 T039、T040、T042、T018B 和 T004A1。
 
 **检查点 6**：US4 可独立验收，历史任务结果保持可解释。
@@ -153,7 +153,7 @@
 - [x] T044 [P] [US5] 在 `tests/contract/test_kpi_v7_tags_api.py` 为标签字典增删改、颜色校验、使用中删除冲突和主行为只读编写契约测试；失败测试：非法颜色、删除使用中标签、主行为被新增/删除/改语义时失败；证据：标签 contract 测试通过。T044 依赖 T017；完成后方可进入 T045。
 - [x] T045 [US5] 在 `app/api/kpi_v7/tags.py` 实现附加标签字典端点并复用 `config.py` 的 revision、审计和幂等；失败测试：团队关注关系写表、部分写入、viewer 可写或同键异指纹未冲突时失败；证据：API 与权限测试通过。T045 依赖 T044、T017。
 - [x] T046 [US5] 在 `web/src/pages/TagDictionaryPage.tsx`、`web/src/pages/TagDictionaryPage.test.tsx` 实现标签列表、创建/编辑抽屉、色块和使用中删除提示；失败测试：可编辑主行为、颜色展示错误、删除使用中标签无提示时失败；证据：页面 Vitest 通过。T046 依赖 T045、T018A1。
-- [ ] T047 [P] [US5] 在 `tests/test_kpi_v7_tags_config.py` 覆盖标签分配、组合筛选、使用中约束和审计；失败测试：团队关注写入独立表、标签改名丢失身份、删除后孤儿分配时失败；证据：标签服务与查询测试通过。T047 依赖 T006、T045、T016。
+- [x] T047 [P] [US5] 在 `tests/test_kpi_v7_tags_config.py` 覆盖标签分配、组合筛选、使用中约束和审计；失败测试：团队关注写入独立表、标签改名丢失身份、删除后孤儿分配时失败；证据：标签服务与查询测试通过。T047 依赖 T006、T045、T016。
 - [ ] T048 [P] [US5] 在 `web/e2e/kpi-v7-tag-dictionary.spec.ts` 覆盖新增标签、分配指标、结果筛选和删除阻断；失败测试：结果页不能按标签命中、删除未阻止或主行为被修改时失败；证据：Playwright trace 与筛选结果截图。T048 依赖 T025B、T044-T047、T046、T018B、T004A1。
 
 **检查点 7**：五个用户故事全部可独立验收。
