@@ -375,7 +375,7 @@ describe("T003A 运行锁保护", () => {
 
 describe("fixture manifest schema", () => {
   const snapshotA = {
-    taskId: "task_kpi_v7_e2e_a",
+    taskId: "task-kpi_v7_e2e-a",
     generationId: "g_20261101T000000Z_aaaaaaaaaaaa",
     resultIds: [`kr_${"a".repeat(32)}`, `kr_${"b".repeat(32)}`],
     evidenceIds: [`ev_${"c".repeat(32)}`],
@@ -386,7 +386,7 @@ describe("fixture manifest schema", () => {
   };
   const snapshotB = {
     ...snapshotA,
-    taskId: "task_kpi_v7_e2e_b",
+    taskId: "task-kpi_v7_e2e-b",
     generationId: "g_20261101T000001Z_bbbbbbbbbbbb",
     resultIds: [`kr_${"e".repeat(32)}`],
     evidenceIds: [`ev_${"f".repeat(32)}`],
@@ -395,7 +395,7 @@ describe("fixture manifest schema", () => {
   };
   const snapshotCleaned = {
     ...snapshotA,
-    taskId: "task_kpi_v7_e2e_cleaned",
+    taskId: "task-kpi_v7_e2e-cleaned",
     generationId: "g_20261101T000002Z_cccccccccccc",
     resultIds: [`kr_${"1".repeat(32)}`],
     evidenceIds: [`ev_${"2".repeat(32)}`],
@@ -509,12 +509,62 @@ describe("fixture manifest schema", () => {
     const evidenceId = `ev_${"c".repeat(32)}`;
     expect(
       mod.deriveEvidenceIds({
-        files: {
-          "manifest.json": { size_bytes: 1, sha256: "0".repeat(64) },
-          "config-snapshot.json": { size_bytes: 1, sha256: "0".repeat(64) },
-          [`evidence/${evidenceId}.json`]: { size_bytes: 1, sha256: "0".repeat(64) },
-        },
+        files: [
+          { path: "manifest.json", size_bytes: 1, sha256: "0".repeat(64) },
+          { path: "config-snapshot.json", size_bytes: 1, sha256: "0".repeat(64) },
+          { path: `evidence/${evidenceId}.json`, size_bytes: 1, sha256: "0".repeat(64) },
+        ],
       }),
     ).toEqual([evidenceId]);
+    expect(() => mod.deriveEvidenceIds({ files: { "manifest.json": {} } })).toThrow(/files 数组/);
+  });
+
+  it("从 result.json 与 result-index 分片派生 result ID，并拒绝缺字段或不一致", async () => {
+    const mod = await import("./kpi-v7-fixture-manifest");
+    const first = `kr_${"a".repeat(32)}`;
+    const second = `kr_${"b".repeat(32)}`;
+    const third = `kr_${"c".repeat(32)}`;
+    const descriptor = (path: string, entryCount: number) => ({
+      path,
+      entry_count: entryCount,
+      shard_kind: "view",
+      view: "all",
+    });
+    const shard = (ids: string[]) => ({
+      schema_version: "patrolx.kpi.result-index/1",
+      shard_kind: "view",
+      view: "all",
+      entries: ids.map((result_id) => ({ ordinal: 0, result_id })),
+    });
+    const result = {
+      views: { all: { index_shards: [descriptor("result-index/shard-0001.json", 2), descriptor("result-index/shard-0002.json", 1)], total: 3 } },
+    };
+    expect(mod.deriveResultIds(result, [shard([second, first]), shard([third])])).toEqual([first, second, third]);
+
+    expect(() => mod.deriveResultIds({}, [])).toThrow(/views\.all/);
+    expect(() =>
+      mod.deriveResultIds(
+        {
+          views: { all: { index_shards: [descriptor("result-index/shard-0001.json", 2)], total: 2 } },
+        },
+        [shard([first])],
+      ),
+    ).toThrow(/entry_count/);
+    expect(() =>
+      mod.deriveResultIds(
+        {
+          views: { all: { index_shards: [descriptor("result-index/shard-0001.json", 1)], total: 2 } },
+        },
+        [shard([first])],
+      ),
+    ).toThrow(/总数/);
+    expect(() =>
+      mod.deriveResultIds(
+        {
+          views: { all: { index_shards: [descriptor("result-index/shard-0001.json", 2)], total: 2 } },
+        },
+        [shard([first, first])],
+      ),
+    ).toThrow(/重复 result_id/);
   });
 });

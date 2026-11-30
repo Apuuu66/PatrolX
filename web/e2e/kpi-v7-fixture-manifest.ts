@@ -7,7 +7,7 @@
 
 export const FIXTURE_MANIFEST_SCHEMA_VERSION = "patrolx.kpi-v7-e2e-fixture-manifest/1";
 
-const TASK_ID_PATTERN = "^task_[A-Za-z0-9_.-]+$";
+const TASK_ID_PATTERN = "^task-[A-Za-z0-9_.-]+$";
 const GENERATION_ID_PATTERN = "^g_[0-9]{8}T[0-9]{6}Z_[0-9a-f]{12}$";
 const RESULT_ID_PATTERN = "^kr_[0-9a-f]{32}$";
 const EVIDENCE_ID_PATTERN = "^ev_[0-9a-f]{32}$";
@@ -357,18 +357,109 @@ export function deriveGenerationId(current: unknown): string {
   return value;
 }
 
-/** 从发布 manifest.json 的 files 中派生 evidence ID。 */
+/** 从发布 manifest.json 的 files 数组中派生 evidence ID。 */
 export function deriveEvidenceIds(manifest: unknown): string[] {
-  if (!isRecord(manifest) || !isRecord(manifest.files)) {
-    throw new FixtureManifestError("manifest.json 缺少 files 对象");
+  if (!isRecord(manifest) || !Array.isArray(manifest.files)) {
+    throw new FixtureManifestError("manifest.json 缺少 files 数组");
   }
   const evidencePattern = /^evidence\/(ev_[0-9a-f]{32})\.json$/;
   const ids = new Set<string>();
-  for (const file of Object.keys(manifest.files)) {
-    const match = evidencePattern.exec(file);
+  for (const file of manifest.files) {
+    if (!isRecord(file) || typeof file.path !== "string") {
+      throw new FixtureManifestError("manifest.json files 条目缺少 path");
+    }
+    const match = evidencePattern.exec(file.path);
     if (match?.[1]) {
       ids.add(match[1]);
     }
+  }
+  return [...ids].sort();
+}
+
+const INDEX_SHARD_PATH_PATTERN = /^result-index\/shard-[0-9a-f]{4}\.json$/;
+const RESULT_INDEX_SCHEMA_VERSION = "patrolx.kpi.result-index/1";
+
+/**
+ * 从 result.json 的 views.all.index_shards 描述符与已读取的分片内容派生 result ID。
+ *
+ * 描述符与分片一一对应；任一 entry_count、view、shard_kind、schema_version 或总数
+ * 不一致都 fail-closed，避免把预固定或截断的 ID 写进 fixture manifest。
+ */
+export function deriveResultIds(result: unknown, indexShards: readonly unknown[]): string[] {
+  if (!isRecord(result) || !isRecord(result.views) || !isRecord(result.views.all)) {
+    throw new FixtureManifestError("result.json 缺少 views.all");
+  }
+  const all = result.views.all;
+  if (!Array.isArray(all.index_shards)) {
+    throw new FixtureManifestError("result.json 缺少 views.all.index_shards 数组");
+  }
+  if (!Array.isArray(indexShards)) {
+    throw new FixtureManifestError("result-index 分片列表必须是数组");
+  }
+  if (indexShards.length !== all.index_shards.length) {
+    throw new FixtureManifestError("result-index 分片数量与描述符不一致");
+  }
+  if (!Number.isInteger(all.total) || (all.total as number) < 0) {
+    throw new FixtureManifestError("result.json views.all.total 无效");
+  }
+
+  const ids = new Set<string>();
+  const seenPaths = new Set<string>();
+  all.index_shards.forEach((descriptor, index) => {
+    if (!isRecord(descriptor)) {
+      throw new FixtureManifestError("views.all.index_shards 条目必须是对象");
+    }
+    if (typeof descriptor.path !== "string" || !INDEX_SHARD_PATH_PATTERN.test(descriptor.path)) {
+      throw new FixtureManifestError("views.all.index_shards 条目 path 无效");
+    }
+    if (seenPaths.has(descriptor.path)) {
+      throw new FixtureManifestError(`views.all.index_shards 包含重复分片 ${descriptor.path}`);
+    }
+    seenPaths.add(descriptor.path);
+    // 发布产物的 views.all 描述符只带 shard_kind=view；view 由所在视图与分片内容共同确认。
+    if (descriptor.shard_kind !== "view" || (descriptor.view !== undefined && descriptor.view !== "all")) {
+      throw new FixtureManifestError("views.all.index_shards 条目必须是 all 视图分片");
+    }
+    if (!Number.isInteger(descriptor.entry_count) || (descriptor.entry_count as number) < 0) {
+      throw new FixtureManifestError("views.all.index_shards 条目 entry_count 无效");
+    }
+
+    const shard = indexShards[index];
+    if (!isRecord(shard)) {
+      throw new FixtureManifestError(`result-index 分片 ${descriptor.path} 必须是对象`);
+    }
+    if (shard.schema_version !== RESULT_INDEX_SCHEMA_VERSION) {
+      throw new FixtureManifestError(`result-index 分片 ${descriptor.path} schema_version 不受支持`);
+    }
+    if (shard.shard_kind !== "view" || shard.view !== "all") {
+      throw new FixtureManifestError(`result-index 分片 ${descriptor.path} 不是 all 视图分片`);
+    }
+    if (!Array.isArray(shard.entries)) {
+      throw new FixtureManifestError(`result-index 分片 ${descriptor.path} 缺少 entries 数组`);
+    }
+    if (shard.entries.length !== descriptor.entry_count) {
+      throw new FixtureManifestError(`result-index 分片 ${descriptor.path} entries 与 entry_count 不一致`);
+    }
+    for (const entry of shard.entries) {
+      if (!isRecord(entry)) {
+        throw new FixtureManifestError(`result-index 分片 ${descriptor.path} entry 必须是对象`);
+      }
+      const resultId = assertString(
+        entry.result_id,
+        `result-index 分片 ${descriptor.path} entry.result_id`,
+        new RegExp(RESULT_ID_PATTERN),
+      );
+      if (ids.has(resultId)) {
+        throw new FixtureManifestError(`result-index 包含重复 result_id ${resultId}`);
+      }
+      ids.add(resultId);
+    }
+  });
+
+  if (ids.size !== all.total) {
+    throw new FixtureManifestError(
+      `result-index result_id 总数 ${ids.size} 与 views.all.total ${all.total} 不一致`,
+    );
   }
   return [...ids].sort();
 }
