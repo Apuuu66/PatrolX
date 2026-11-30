@@ -5,6 +5,7 @@
 """
 
 import time
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -54,6 +55,17 @@ def create_app() -> FastAPI:
     app.include_router(v6_router)
     app.include_router(v7_router)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+    default_openapi = app.openapi
+
+    def custom_openapi() -> dict[str, Any]:
+        schema = default_openapi()
+        components = schema.setdefault("components", {})
+        schemes = components.setdefault("securitySchemes", {})
+        schemes.setdefault("bearerAuth", {"type": "http", "scheme": "bearer"})
+        return schema
+
+    app.openapi = custom_openapi  # type: ignore[method-assign]
 
     @app.middleware("http")
     async def access_log(request, call_next):

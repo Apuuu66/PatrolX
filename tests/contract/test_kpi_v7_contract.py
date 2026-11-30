@@ -1,7 +1,7 @@
 """KPI v7 静态契约冻结测试（T001）。
 
 只验证 ``docs/api/openapi.yaml`` 的 v7 部分、DTO 约束与 pending 清单；
-运行时路由挂载与深度 equality 由 T003B 负责。
+运行时路由挂载与深度 equality 由 T019C 负责。
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import ValidationError
 
+from app.contract.export import validate_pending_manifest
 from app.models.kpi_v7 import (
     KpiMeasurementBindingCreateV7,
     KpiMetricResultPageV7,
@@ -296,18 +297,12 @@ def test_v7_metric_result_page_rejects_summary_counts_shape() -> None:
         raise AssertionError("KpiMetricResultPageV7 未拒绝 summary counts 字段")
 
 
-def test_pending_runtime_manifest_is_exact() -> None:
+def test_pending_runtime_manifest_is_cleared_and_exact() -> None:
     spec = _spec()
     pending = json.loads(PENDING_PATH.read_text(encoding="utf-8"))
     assert set(pending) == {"operation_ids", "component_schemas", "reason", "cleared_by"}
-    operations = pending["operation_ids"]
-    assert len(operations) == len(set(operations))
-    assert set(operations) == set(V7_OPERATIONS.values())
-    schemas = pending["component_schemas"]
-    assert len(schemas) == len(set(schemas))
-    known = set(spec["components"]["schemas"])
-    assert set(schemas) <= known
-    for item in [*operations, *schemas]:
-        assert "*" not in item and "?" not in item and not item.endswith("/")
+    assert pending["operation_ids"] == []
+    assert pending["component_schemas"] == []
+    assert validate_pending_manifest(pending, spec) == []
     assert pending["reason"]
     assert pending["cleared_by"] == "T019C"

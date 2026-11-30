@@ -1,21 +1,28 @@
-"""T019B：KPI v7 包壳与 v2 规则归属迁移路由的运行时挂载快照。
+"""KPI v7 路由聚合与运行时契约挂载快照。
 
-只验证基础挂载：v7 包壳进入 ``/api/v7``、T019A 的四个规则归属 operation 进入
-运行时路由表、旧 v5/v6/v2 路由暂时保留且路由包不重复注册。完整运行时
-OpenAPI equality 由 T019C 负责。
+验证 7 个领域路由全部挂载到 ``/api/v7``、v2 规则归属迁移路由进入运行时
+路由表、旧 v5/v6/v2 路由暂时保留且路由包不重复注册，并保证运行时
+OpenAPI 与静态契约在无 pending 豁免下完全一致。
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from pathlib import Path
 from typing import Any
 
+import yaml
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api import kpi_v7, rule_network_assignments_v2
 from app.api import router as router_module
+from app.api.kpi_v7 import audits, baselines, config, evidence, imports, results, tags
+from app.contract.export import diff_contracts, empty_pending_manifest
 from app.main import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+CONTRACT_PATH = ROOT / "docs" / "api" / "openapi.yaml"
 
 _V2_ASSIGNMENT_OPERATIONS = {
     ("GET", "/api/v2/rule-network-assignments"): "listRuleNetworkAssignmentsV2",
@@ -26,6 +33,15 @@ _V2_ASSIGNMENT_OPERATIONS = {
 _V6_ASSIGNMENT_PATHS = {
     path.replace("/api/v2/rule-network-assignments", "/api/v6/kpi/rule-network-assignments")
     for _, path in _V2_ASSIGNMENT_OPERATIONS
+}
+_V7_DOMAIN_ROUTERS = {
+    "imports": imports.router,
+    "results": results.router,
+    "evidence": evidence.router,
+    "config": config.router,
+    "audits": audits.router,
+    "baselines": baselines.router,
+    "tags": tags.router,
 }
 
 
@@ -45,6 +61,25 @@ def test_v7_shell_is_mounted_exactly_once_under_api_v7() -> None:
     ]
     assert len(shell_mounts) == 1
     assert kpi_v7.router.routes == []
+
+
+def test_all_v7_domain_routers_are_mounted_exactly_once() -> None:
+    create_app()
+
+    for name, domain_router in _V7_DOMAIN_ROUTERS.items():
+        mounts = [
+            route
+            for route in router_module.v7_router.routes
+            if getattr(route, "original_router", None) is domain_router
+        ]
+        assert len(mounts) == 1, f"{name} 领域路由未挂载或重复挂载"
+
+
+def test_v7_runtime_openapi_matches_static_contract() -> None:
+    generated = create_app().openapi()
+    contract = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+
+    assert diff_contracts(generated, contract, pending=empty_pending_manifest()) == []
 
 
 def test_v2_rule_assignment_migration_is_mounted_exactly_once() -> None:

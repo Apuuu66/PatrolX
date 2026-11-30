@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from fastapi import Depends
+from fastapi import Depends, Query
 
 from app.api.kpi_v7.dependencies import build_v7_router, error_responses, raise_config_error, require_viewer
 from app.core.config import settings
@@ -27,10 +27,16 @@ router = build_v7_router()
 def get_kpi_metric_evidence(
     task_id: str,
     metric_result_id: str,
+    generation_id: str = Query(default=None),
     _auth: AuthSession = Depends(require_viewer),
 ) -> KpiMetricEvidenceV7:
     """读取单个指标证据。"""
     try:
-        return query.get_metric_evidence(settings.output / task_id, task_id, metric_result_id)
+        return query.get_metric_evidence(
+            settings.output / task_id,
+            task_id,
+            metric_result_id,
+            generation_id=generation_id,
+        )
     except KpiConfigError as exc:
         raise_config_error(exc)
