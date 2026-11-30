@@ -9,11 +9,13 @@ from __future__ import annotations
 import hashlib
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Header, Response, UploadFile
+from fastapi import Depends, File, Header, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.kpi_v7.dependencies import (
+    build_v7_router,
     csv_request_fingerprint,
+    error_responses,
     get_db_session,
     new_request_id,
     normalize_filename,
@@ -25,7 +27,7 @@ from app.services.auth import AuthSession
 from app.services.kpi_v7.errors import KpiConfigError
 from app.services.kpi_v7.imports import MAX_IMPORT_BYTES, import_preset_csv
 
-router = APIRouter(prefix="/kpi", tags=["KpiV7"])
+router = build_v7_router()
 
 _IDEMPOTENCY_KEY_PATTERN = r"^[!-~]{1,255}$"
 
@@ -34,13 +36,14 @@ _IDEMPOTENCY_KEY_PATTERN = r"^[!-~]{1,255}$"
     "/imports",
     response_model=KpiImportResultV7,
     operation_id="createKpiImportV7",
+    responses=error_responses("400", "409", "413", "500"),
     status_code=201,
 )
 async def create_kpi_import(
     response: Response,
     file: Annotated[UploadFile, File(...)],
     idempotency_key: Annotated[
-        str | None,
+        str,
         Header(alias="Idempotency-Key", pattern=_IDEMPOTENCY_KEY_PATTERN),
     ] = None,
     _auth: AuthSession = Depends(require_admin),

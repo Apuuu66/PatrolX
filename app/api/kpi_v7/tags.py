@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import Depends, Header, Query, Response
 from sqlalchemy.orm import Session
 
 from app.api.kpi_v7.dependencies import (
+    build_v7_router,
+    error_responses,
     get_db_session,
     json_request_fingerprint,
     new_request_id,
@@ -26,7 +28,7 @@ from app.services.auth import AuthSession
 from app.services.kpi_v7 import config, repository
 from app.services.kpi_v7.errors import KpiConfigError
 
-router = APIRouter(prefix="/kpi", tags=["KpiV7"])
+router = build_v7_router()
 
 _IDEMPOTENCY_KEY_PATTERN = r"^[!-~]{1,255}$"
 
@@ -37,10 +39,10 @@ _IDEMPOTENCY_KEY_PATTERN = r"^[!-~]{1,255}$"
     operation_id="listKpiTagsV7",
 )
 def list_kpi_tags(
-    state: KpiTagStateV7 | None = None,
-    search: str | None = None,
-    page: int = 1,
-    page_size: int = 50,
+    state: KpiTagStateV7 = None,
+    search: str = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
     session: Session = Depends(get_db_session),
 ) -> KpiTagPageV7:
@@ -59,13 +61,14 @@ def list_kpi_tags(
     "/tags",
     response_model=KpiTagV7,
     operation_id="createKpiTagV7",
+    responses=error_responses("400", "409"),
     status_code=201,
 )
 def create_kpi_tag(
     response: Response,
     payload: KpiTagCreateV7,
     idempotency_key: Annotated[
-        str | None,
+        str,
         Header(alias="Idempotency-Key", pattern=_IDEMPOTENCY_KEY_PATTERN),
     ] = None,
     _auth: AuthSession = Depends(require_admin),
@@ -93,6 +96,7 @@ def create_kpi_tag(
     "/tags/{tag_id}",
     response_model=KpiTagV7,
     operation_id="updateKpiTagV7",
+    responses=error_responses("400", "404", "409"),
 )
 def update_kpi_tag(
     tag_id: str,
@@ -120,6 +124,7 @@ def update_kpi_tag(
 @router.delete(
     "/tags/{tag_id}",
     operation_id="deleteKpiTagV7",
+    responses=error_responses("404", "409"),
     status_code=204,
 )
 def delete_kpi_tag(

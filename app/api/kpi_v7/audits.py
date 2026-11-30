@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.kpi_v7.dependencies import get_db_session, require_viewer
+from app.api.kpi_v7.dependencies import build_v7_router, get_db_session, require_viewer
 from app.models.kpi_v7 import (
     KpiAuditActionV7,
     KpiAuditEntityTypeV7,
@@ -16,7 +16,7 @@ from app.models.kpi_v7 import (
 from app.services.auth import AuthSession
 from app.services.kpi_v7 import repository
 
-router = APIRouter(prefix="/kpi", tags=["KpiV7"])
+router = build_v7_router()
 
 
 @router.get(
@@ -25,12 +25,12 @@ router = APIRouter(prefix="/kpi", tags=["KpiV7"])
     operation_id="listKpiAuditsV7",
 )
 def list_kpi_audits(
-    entity_type: KpiAuditEntityTypeV7 | None = None,
-    entity_id: str | None = None,
-    action: KpiAuditActionV7 | None = None,
-    actor: str | None = None,
-    from_at: datetime | None = None,
-    to_at: datetime | None = None,
+    entity_type: KpiAuditEntityTypeV7 = None,
+    entity_id: str = None,
+    action: KpiAuditActionV7 = None,
+    actor: str = None,
+    from_at: datetime = None,
+    to_at: datetime = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),

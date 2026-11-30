@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Iterator
 from typing import Any, NoReturn
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -111,8 +111,44 @@ def install_v7_error_handlers(app: FastAPI) -> None:
         )
 
 
+_DEFAULT_ERROR_DESCRIPTIONS = {
+    "401": "未认证",
+    "403": "无权限",
+    "422": "参数校验失败",
+}
+
+
+def error_responses(*status_codes: str) -> dict[str, dict[str, object]]:
+    """构造 v7 统一错误响应声明，供路由显式补充 4xx/5xx。"""
+    return {code: {"description": "业务错误", "model": Error} for code in status_codes}
+
+
+class KpiV7Router(APIRouter):
+    """v7 路由基类：统一补充认证、权限和校验错误响应与安全声明。"""
+
+    def add_api_route(self, path: str, endpoint, **kwargs):  # type: ignore[override]
+        responses: dict[str, dict[str, object]] = {
+            code: {"description": description, "model": Error}
+            for code, description in _DEFAULT_ERROR_DESCRIPTIONS.items()
+        }
+        responses.update(kwargs.pop("responses", None) or {})
+        extra = dict(kwargs.pop("openapi_extra", None) or {})
+        extra.setdefault("security", [{"bearerAuth": []}])
+        kwargs["responses"] = responses
+        kwargs["openapi_extra"] = extra
+        return super().add_api_route(path, endpoint, **kwargs)
+
+
+def build_v7_router() -> KpiV7Router:
+    """创建带统一错误与安全声明的 v7 领域路由。"""
+    return KpiV7Router(prefix="/kpi", tags=["KpiV7"])
+
+
 __all__ = [
+    "KpiV7Router",
+    "build_v7_router",
     "csv_request_fingerprint",
+    "error_responses",
     "get_db_session",
     "install_v7_error_handlers",
     "json_request_fingerprint",

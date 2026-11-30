@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.kpi_v7.dependencies import (
+    build_v7_router,
+    error_responses,
     get_db_session,
     json_request_fingerprint,
     new_request_id,
@@ -25,7 +27,7 @@ from app.services.auth import AuthSession
 from app.services.kpi_v7 import config, repository
 from app.services.kpi_v7.errors import KpiConfigError
 
-router = APIRouter(prefix="/kpi", tags=["KpiV7"])
+router = build_v7_router()
 
 
 @router.get(
@@ -34,13 +36,13 @@ router = APIRouter(prefix="/kpi", tags=["KpiV7"])
     operation_id="listKpiBaselinesV7",
 )
 def list_kpi_baselines(
-    version: str | None = None,
-    measurement_unit_id: str | None = None,
-    metric_definition_id: str | None = None,
-    state: KpiBaselineStateV7 | None = None,
-    task_id: str | None = None,
-    compare_version: str | None = None,
-    search: str | None = None,
+    version: str = None,
+    measurement_unit_id: str = None,
+    metric_definition_id: str = None,
+    state: KpiBaselineStateV7 = None,
+    task_id: str = None,
+    compare_version: str = None,
+    search: str = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
@@ -81,10 +83,11 @@ def list_kpi_baseline_versions(
     "/baselines/{baseline_id}",
     response_model=KpiBaselineV7,
     operation_id="getKpiBaselineV7",
+    responses=error_responses("404"),
 )
 def get_kpi_baseline(
     baseline_id: str,
-    task_id: str | None = None,
+    task_id: str = None,
     _auth: AuthSession = Depends(require_viewer),
     session: Session = Depends(get_db_session),
 ) -> KpiBaselineV7:
@@ -99,6 +102,7 @@ def get_kpi_baseline(
     "/baselines/{baseline_id}",
     response_model=KpiBaselineV7,
     operation_id="updateKpiBaselineV7",
+    responses=error_responses("400", "404", "409"),
 )
 def update_kpi_baseline(
     baseline_id: str,

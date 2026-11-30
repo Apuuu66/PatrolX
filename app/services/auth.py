@@ -7,7 +7,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import Depends, Header
+from fastapi import Depends, Request
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -271,8 +271,13 @@ def _resolve_session(token: str) -> AuthSession:
         raise AuthError("database_unavailable", "数据库不可用", 500, {"reason": str(exc)}) from exc
 
 
-def get_current_user(authorization: Annotated[str | None, Header()] = None) -> AuthSession:
-    """FastAPI 依赖：从 Authorization header 提取 Bearer token 并校验。"""
+def get_current_user(request: Request) -> AuthSession:
+    """FastAPI 依赖：从 Authorization header 提取 Bearer token 并校验。
+
+    通过 ``Request`` 读取 header，避免在 OpenAPI 中生成与契约不一致的
+    ``authorization`` 查询/头参数；认证声明由路由级 ``security`` 表达。
+    """
+    authorization = request.headers.get("authorization")
     if not authorization or not authorization.startswith("Bearer "):
         raise AuthError("unauthorized", "未登录", 401)
     token = authorization.removeprefix("Bearer ").strip()

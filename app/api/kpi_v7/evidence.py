@@ -6,22 +6,23 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import Depends
 
-from app.api.kpi_v7.dependencies import raise_config_error, require_viewer
+from app.api.kpi_v7.dependencies import build_v7_router, error_responses, raise_config_error, require_viewer
 from app.core.config import settings
 from app.models.kpi_v7 import KpiMetricEvidenceV7
 from app.services.auth import AuthSession
 from app.services.kpi_v7 import query
 from app.services.kpi_v7.errors import KpiConfigError
 
-router = APIRouter(prefix="/kpi", tags=["KpiV7"])
+router = build_v7_router()
 
 
 @router.get(
     "/tasks/{task_id}/metrics/{metric_result_id}/evidence",
     response_model=KpiMetricEvidenceV7,
     operation_id="getKpiMetricEvidenceV7",
+    responses=error_responses("404", "409", "410", "424", "500"),
 )
 def get_kpi_metric_evidence(
     task_id: str,

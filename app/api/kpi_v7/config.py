@@ -6,10 +6,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.kpi_v7.dependencies import (
+    build_v7_router,
+    error_responses,
     get_db_session,
     json_request_fingerprint,
     new_request_id,
@@ -37,7 +39,7 @@ from app.services.auth import AuthSession
 from app.services.kpi_v7 import config, repository
 from app.services.kpi_v7.errors import KpiConfigError
 
-router = APIRouter(prefix="/kpi", tags=["KpiV7"])
+router = build_v7_router()
 
 
 def _page(page: int, page_size: int) -> dict[str, int]:
@@ -50,9 +52,9 @@ def _page(page: int, page_size: int) -> dict[str, int]:
     operation_id="listKpiMeasurementUnitsV7",
 )
 def list_kpi_measurement_units(
-    search: str | None = None,
-    measurement_unit_type: MeasurementUnitTypeV7 | None = None,
-    inspection_enabled: bool | None = None,
+    search: str = None,
+    measurement_unit_type: MeasurementUnitTypeV7 = None,
+    inspection_enabled: bool = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
@@ -74,6 +76,7 @@ def list_kpi_measurement_units(
     "/measurement-units/{measurement_unit_id}",
     response_model=KpiMeasurementUnitV7,
     operation_id="getKpiMeasurementUnitV7",
+    responses=error_responses("404"),
 )
 def get_kpi_measurement_unit(
     measurement_unit_id: str,
@@ -91,6 +94,7 @@ def get_kpi_measurement_unit(
     "/measurement-units/{measurement_unit_id}",
     response_model=KpiMeasurementUnitV7,
     operation_id="updateKpiMeasurementUnitV7",
+    responses=error_responses("400", "404", "409"),
 )
 def update_kpi_measurement_unit(
     measurement_unit_id: str,
@@ -119,12 +123,13 @@ def update_kpi_measurement_unit(
     "/measurement-units/{measurement_unit_id}/objects",
     response_model=KpiMeasurementObjectPageV7,
     operation_id="listKpiMeasurementObjectsV7",
+    responses=error_responses("404"),
 )
 def list_kpi_measurement_objects(
     measurement_unit_id: str,
-    search: str | None = None,
-    lifecycle_state: KpiLifecycleStateV7 | None = None,
-    tag_id: str | None = None,
+    search: str = None,
+    lifecycle_state: KpiLifecycleStateV7 = None,
+    tag_id: str = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
@@ -151,11 +156,11 @@ def list_kpi_measurement_objects(
     operation_id="listKpiMetricDefinitionsV7",
 )
 def list_kpi_metric_definitions(
-    search: str | None = None,
-    measurement_unit_id: str | None = None,
-    primary_behavior: KpiPrimaryBehaviorV7 | None = None,
-    tag_ids: list[str] | None = Query(default=None),
-    lifecycle_state: KpiLifecycleStateV7 | None = None,
+    search: str = None,
+    measurement_unit_id: str = None,
+    primary_behavior: KpiPrimaryBehaviorV7 = None,
+    tag_ids: list[str] = Query(default=None),
+    lifecycle_state: KpiLifecycleStateV7 = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
@@ -179,6 +184,7 @@ def list_kpi_metric_definitions(
     "/metrics/{metric_definition_id}",
     response_model=KpiMetricDefinitionV7,
     operation_id="getKpiMetricDefinitionV7",
+    responses=error_responses("404"),
 )
 def get_kpi_metric_definition(
     metric_definition_id: str,
@@ -196,6 +202,7 @@ def get_kpi_metric_definition(
     "/metrics/{metric_definition_id}",
     response_model=KpiMetricDefinitionV7,
     operation_id="updateKpiMetricDefinitionV7",
+    responses=error_responses("400", "404", "409"),
 )
 def update_kpi_metric_definition(
     metric_definition_id: str,
@@ -226,11 +233,11 @@ def update_kpi_metric_definition(
     operation_id="listKpiMeasurementBindingsV7",
 )
 def list_kpi_measurement_bindings(
-    measurement_unit_id: str | None = None,
-    object_key: str | None = None,
-    metric_definition_id: str | None = None,
-    state: KpiBindingStateV7 | None = None,
-    search: str | None = None,
+    measurement_unit_id: str = None,
+    object_key: str = None,
+    metric_definition_id: str = None,
+    state: KpiBindingStateV7 = None,
+    search: str = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
@@ -254,6 +261,7 @@ def list_kpi_measurement_bindings(
     "/measurement-bindings/{binding_id}",
     response_model=KpiMeasurementBindingV7,
     operation_id="getKpiMeasurementBindingV7",
+    responses=error_responses("404"),
 )
 def get_kpi_measurement_binding(
     binding_id: str,
@@ -271,6 +279,7 @@ def get_kpi_measurement_binding(
     "/measurement-bindings/{binding_id}",
     response_model=KpiMeasurementBindingV7,
     operation_id="resolveKpiMeasurementBindingV7",
+    responses=error_responses("400", "404", "409"),
 )
 def resolve_kpi_measurement_binding(
     binding_id: str,
