@@ -16,8 +16,11 @@ from typing import Any
 from app.core.metrics import RULES_TOTAL
 from app.inspectors.base import Inspector, PrepareSpec
 from app.inspectors.registry import RuleRegistry
+from app.models.kpi_v7 import KpiUnitBundleRef
 from app.models.schemas import RuleResult, RuleStatus
 from app.services.extraction.manifest import read_manifest as read_manifest_v5
+from app.services.kpi_v7 import selector
+from app.services.kpi_v7.config_snapshot import load_config_snapshot
 from app.services.parallel import STAGE_INSPECT, STAGE_PREPARE, ParallelPolicy, StageRunner, UnitPlan
 from app.services.prepare import marker_path, rule_file_sha256
 from app.services.scanning import validate_patterns
@@ -35,6 +38,7 @@ from app.services.unit_runtime import (
     log_entry,
     make_result,
     run_inspect_call,
+    validate_bundle_refs,
 )
 
 __all__ = [
@@ -93,6 +97,7 @@ class Executor:
         self.collected: dict[str, RuleResult] = {}
         self.policy = policy or ParallelPolicy()
         self._worker_setup = worker_setup
+        self.bundle_refs: dict[str, tuple[KpiUnitBundleRef, ...]] = {}
 
     def extract_plan(self) -> list[str]:
         """解压阶段计划：主包最先，其余 pkg.extract.* 按 code 排序。"""
@@ -171,6 +176,22 @@ class Executor:
     def _no_match_reason(self, rule: Inspector, ctx: RuleContext) -> str:
         """兼容内部调用；统一使用 manifest v5 审计原因构造。"""
         return build_no_match_reason(rule, ctx)
+
+    def _kpi_selected_files(self, code: str, ctx: RuleContext) -> list[Path] | None:
+        """KPI 规则接入冻结 selector；未冻结配置时保持既有匹配行为。"""
+        if code != "kpi.measurement_units":
+            return None
+        snapshot_path = ctx.prepared_dir / code / "config-snapshot.json"
+        if not snapshot_path.is_file():
+            return None
+        snapshot = load_config_snapshot(snapshot_path)
+        selections = selector.select_measurement_units(snapshot, ctx.ensure_catalog(), task_id=ctx.task_id)
+        selected: list[Path] = []
+        for result in selections.values():
+            if result.selection is None:
+                continue
+            selected.extend(Path(item.relative_path) for item in result.selection.source_files)
+        return sorted(set(selected), key=lambda path: path.as_posix())
 
     def _plan_prepare(
         self,
@@ -290,6 +311,10 @@ class Executor:
 
         try:
             matched = self._matched_files(rule, ctx, sink=plan.logs)
+            selected = self._kpi_selected_files(code, ctx)
+            if selected is not None:
+                selected_set = set(selected)
+                matched = [path for path in matched if path in selected_set]
         except ValueError as exc:
             plan.short_circuit = build_result(
                 rule,
@@ -347,6 +372,29 @@ class Executor:
         )
         return plan
 
+    def _bundle_ref_error(self, rule: Inspector, ctx: RuleContext, error: str) -> RuleResult:
+        """把父进程 bundle 校验失败转为稳定单元 error。"""
+        ctx.log("error", "bundle_ref_invalid", task_id=ctx.task_id, rule_code=rule.code, error=error)
+        return build_result(
+            rule,
+            status=RuleStatus.ERROR,
+            summary="bundle ref 校验失败",
+            duration_ms=0,
+            metadata={"error": f"bundle_ref_invalid: {error}"},
+        )
+
+    def _set_bundle_refs(
+        self, rule: Inspector, ctx: RuleContext, refs: Sequence[KpiUnitBundleRef]
+    ) -> RuleResult | None:
+        """父进程校验并保存单个 inspect 单元的 bundle refs。"""
+        try:
+            verified = validate_bundle_refs(ctx.data_dir, rule.code, refs)
+        except ValueError as exc:
+            self.bundle_refs.pop(rule.code, None)
+            return self._bundle_ref_error(rule, ctx, str(exc))
+        self.bundle_refs[rule.code] = verified
+        return None
+
     def _store_result(self, result: RuleResult, *, collect: bool = True) -> RuleResult:
         """结果收集与 RULES_TOTAL 自增只发生在父进程。"""
         if collect:
@@ -362,10 +410,14 @@ class Executor:
             return self._store_result(plan.short_circuit, collect=collect)
         rule = self.registry.get(code)
         ctx.files = [Path(item) for item in (plan.request.files if plan.request is not None else ())]
+        ctx.bundle_refs.clear()
         logs: list[dict[str, Any]] = []
         started = time.monotonic()
         result = run_inspect_call(rule, ctx, logs, started)
         flush_logs(ctx, logs)
+        validation_error = self._set_bundle_refs(rule, ctx, tuple(ctx.bundle_refs))
+        if validation_error is not None:
+            result = validation_error
         return self._store_result(result, collect=collect)
 
     def _stage_runner(self) -> StageRunner:
@@ -411,15 +463,20 @@ class Executor:
             runner.close()
 
         for plan, outcome in zip(inspect_plans, outcomes, strict=True):
+            rule = self.registry.get(plan.code)
             result = plan.short_circuit if outcome is None else outcome.result
             if result is None:
                 result = build_result(
-                    self.registry.get(plan.code),
+                    rule,
                     status=RuleStatus.ERROR,
                     summary="规则执行异常",
                     duration_ms=0,
                     metadata={"error": WORKER_RESULT_MISSING},
                 )
+            if outcome is not None and outcome.result is result:
+                validation_error = self._set_bundle_refs(rule, ctx, outcome.bundle_refs)
+                if validation_error is not None:
+                    result = validation_error
             results[plan.code] = self._store_result(result)
         return results
 

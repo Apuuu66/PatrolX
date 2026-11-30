@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
+import stat
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -14,6 +17,7 @@ from typing import Any
 from app.inspectors.base import Inspector, PrepareSpec
 from app.inspectors.registry import RuleRegistry
 from app.inspectors.registry import registry as runtime_registry
+from app.models.kpi_v7 import KpiUnitBundleRef
 from app.models.schemas import PackageKind, Product, RuleResult, RuleStatus
 from app.services.scanning import TaskFileCatalog
 
@@ -26,6 +30,10 @@ PREPARE_REBUILT = "REBUILT"
 PREPARE_FAILED = "FAILED"
 PREPARE_HIT = "HIT"
 PREPARE_SKIP = "SKIP"
+
+_MAX_BUNDLE_REFS = 64
+_MAX_TOTAL_BUNDLE_BYTES = 4 * 1024**3
+_MAX_TOTAL_BUNDLE_ROWS = 20_000_000
 
 
 class RuleContext:
@@ -66,6 +74,8 @@ class RuleContext:
         self.files: list[Path] = []
         self.catalog: TaskFileCatalog | None = None
         self.prepare_states: dict[str, str] = {}
+        self.owner_code: str | None = None
+        self.bundle_refs: list[KpiUnitBundleRef] = []
 
     def log(self, level: str, message: str, **detail: object) -> None:
         self._log(level, message, detail)
@@ -91,6 +101,28 @@ class RuleContext:
         if self.catalog is not None:
             return [self.catalog.resolve(ctx_file) for ctx_file in self.files]
         return [ctx_file if ctx_file.is_absolute() else self.data_dir / ctx_file for ctx_file in self.files]
+
+    def add_bundle_ref(self, prepared_relative_path: str, *, row_count: int) -> KpiUnitBundleRef:
+        """在 worker 内构造受限 bundle 引用；完整数据只允许留在任务目录。"""
+        path = self.data_dir / prepared_relative_path
+        if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+            raise ValueError("bundle ref 必须指向普通文件")
+        try:
+            size = path.stat(follow_symlinks=False).st_size
+        except OSError as exc:
+            raise ValueError("bundle ref 文件不可读取") from exc
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        ref = KpiUnitBundleRef(
+            prepared_relative_path=prepared_relative_path,
+            size=size,
+            sha256=digest.hexdigest(),
+            row_count=row_count,
+        )
+        self.bundle_refs.append(ref)
+        return ref
 
 
 def make_result(rule: Inspector, *, status: RuleStatus, summary: str, **kw: object) -> RuleResult:
@@ -144,6 +176,7 @@ class UnitOutcome:
     result: RuleResult | None = None
     prepare_state: str | None = None
     logs: tuple[dict[str, Any], ...] = ()
+    bundle_refs: tuple[KpiUnitBundleRef, ...] = ()
     error: str | None = None
 
 
@@ -315,12 +348,13 @@ def execute_unit(request: UnitRequest, registry: RuleRegistry | None = None) -> 
     active_registry = registry if registry is not None else runtime_registry
     logs: list[dict[str, Any]] = []
     ctx = _build_context(request, logs)
+    ctx.owner_code = request.owner_code
     started = time.monotonic()
     if request.unit_kind == UnitKind.PREPARE:
         state = run_prepare_call(active_registry.prepare(request.code), ctx, logs)
-        return _finish_outcome(request, logs, started, prepare_state=state)
+        return _finish_outcome(request, logs, started, prepare_state=state, bundle_refs=tuple(ctx.bundle_refs))
     result = run_inspect_call(active_registry.get(request.code), ctx, logs, started)
-    return _finish_outcome(request, logs, started, result=result)
+    return _finish_outcome(request, logs, started, result=result, bundle_refs=tuple(ctx.bundle_refs))
 
 
 def _build_context(request: UnitRequest, logs: list[dict[str, Any]]) -> RuleContext:
@@ -343,6 +377,69 @@ def _build_context(request: UnitRequest, logs: list[dict[str, Any]]) -> RuleCont
     return ctx
 
 
+def _verify_bundle_file(root: Path, ref: KpiUnitBundleRef) -> tuple[int, int]:
+    """重开普通文件并返回实际 size 与 bundle 行数；哈希不一致立即拒绝。"""
+    path = root / ref.prepared_relative_path
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise ValueError(f"bundle ref 必须指向普通文件: {ref.prepared_relative_path}")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ValueError(f"bundle ref 必须指向普通文件: {ref.prepared_relative_path}")
+            digest = hashlib.sha256()
+            row_count = 0
+            size = 0
+            with os.fdopen(fd, "rb", closefd=False) as handle:
+                for line in handle:
+                    size += len(line)
+                    digest.update(line)
+                    if not line.strip():
+                        raise ValueError(f"bundle ref 存在空行: {ref.prepared_relative_path}")
+                    row_count += 1
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise ValueError(f"bundle ref 文件不可读取: {ref.prepared_relative_path}") from exc
+    if size != ref.size:
+        raise ValueError(f"bundle ref size 不一致: {ref.prepared_relative_path}")
+    if digest.hexdigest() != ref.sha256:
+        raise ValueError(f"bundle ref sha256 不一致: {ref.prepared_relative_path}")
+    return size, row_count
+
+
+def validate_bundle_refs(
+    root: Path | str,
+    owner_code: str,
+    refs: Sequence[KpiUnitBundleRef],
+) -> tuple[KpiUnitBundleRef, ...]:
+    """父进程重开并接收 bundle refs；所有预算先于业务结果通过。"""
+    refs = tuple(refs)
+    if len(refs) > _MAX_BUNDLE_REFS:
+        raise ValueError(f"一次 UnitOutcome 最多 {_MAX_BUNDLE_REFS} 个 bundle ref")
+    total_size = 0
+    total_rows = 0
+    seen: set[str] = set()
+    for ref in refs:
+        parts = ref.prepared_relative_path.split("/")
+        if len(parts) < 3 or parts[1] != owner_code:
+            raise ValueError(f"bundle ref 不在 owner 目录: {ref.prepared_relative_path}")
+        if ref.prepared_relative_path in seen:
+            raise ValueError(f"bundle ref 重复: {ref.prepared_relative_path}")
+        seen.add(ref.prepared_relative_path)
+        actual_size, actual_rows = _verify_bundle_file(Path(root), ref)
+        if actual_rows != ref.row_count:
+            raise ValueError(f"bundle ref row_count 不一致: {ref.prepared_relative_path}")
+        total_size += actual_size
+        total_rows += actual_rows
+    if total_size > _MAX_TOTAL_BUNDLE_BYTES:
+        raise ValueError("bundle refs 总大小超过 4 GiB")
+    if total_rows > _MAX_TOTAL_BUNDLE_ROWS:
+        raise ValueError("bundle refs 总行数超过 20,000,000")
+    return refs
+
+
 def _finish_outcome(
     request: UnitRequest,
     logs: list[dict[str, Any]],
@@ -350,6 +447,7 @@ def _finish_outcome(
     *,
     result: RuleResult | None = None,
     prepare_state: str | None = None,
+    bundle_refs: tuple[KpiUnitBundleRef, ...] = (),
 ) -> UnitOutcome:
     return UnitOutcome(
         unit_kind=request.unit_kind,
@@ -360,4 +458,5 @@ def _finish_outcome(
         result=result,
         prepare_state=prepare_state,
         logs=tuple(logs),
+        bundle_refs=bundle_refs,
     )
