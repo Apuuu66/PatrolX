@@ -1,13 +1,26 @@
-"""规则网元归属 v6 服务与 API 契约测试。"""
+"""规则网元归属 v2 服务、API 与迁移契约测试（T019A）。"""
 
 from __future__ import annotations
 
+import ast
+import json
+import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import cache
+from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from app.api import rule_network_assignments_v2
+from app.api.errors import AppError
+from app.core.config import settings
 from app.inspectors.base import Inspector
 from app.models import kpi_v6 as schemas
 from app.models.db import (
@@ -18,18 +31,36 @@ from app.models.db import (
     RuleState,
     session_factory,
 )
-from app.models.schemas import Priority, RuleCategory, Severity
-from app.services.auth import AuthSession
+from app.models.schemas import Error, Priority, RuleCategory, Severity
+from app.services.auth import AuthSession, get_current_user
+
+CONTRACT_PATH = Path(__file__).resolve().parents[1] / "docs" / "api" / "openapi.yaml"
+_V2_PREFIX = "/api/v2/rule-network-assignments"
+_V2_OPERATIONS = {
+    ("GET", _V2_PREFIX),
+    ("POST", f"{_V2_PREFIX}/batch"),
+    ("GET", f"{_V2_PREFIX}/audits"),
+    ("PATCH", f"{_V2_PREFIX}/{{rule_code}}"),
+}
+_V2_OPERATION_IDS = {
+    "listRuleNetworkAssignmentsV2",
+    "batchUpdateRuleNetworkAssignmentsV2",
+    "listRuleNetworkAssignmentAuditsV2",
+    "updateRuleNetworkAssignmentV2",
+}
+_ASSET_TABLES = {
+    "kpi_rule_assignment_states",
+    "kpi_rule_network_assignments",
+    "kpi_rule_assignment_global_state",
+    "kpi_rule_assignment_audits",
+}
+_HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete", "head", "options", "trace"})
+
 
 _ADMIN = AuthSession(
     token="rule-assignment-admin-token",
     username="rule-admin",
     role="admin",
-)
-_VIEWER = AuthSession(
-    token="rule-assignment-viewer-token",
-    username="rule-viewer",
-    role="viewer",
 )
 
 
@@ -486,27 +517,162 @@ def test_catalog_filters_search_and_audits(
     assert audit_page.items[0].after_network_element_types == ["UMF"]
 
 
-def test_api_exposes_catalog_patch_batch_audit_and_conflicts(
+def _build_v2_app() -> FastAPI:
+    """只挂载 v2 规则归属路由，避免依赖 T019B 的运行时挂载。"""
+    app = FastAPI()
+    app.include_router(rule_network_assignments_v2.router, prefix="/api/v2")
+
+    @app.exception_handler(AppError)
+    async def _app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=Error(code=exc.code, message=exc.message, detail=exc.detail).model_dump(),
+        )
+
+    return app
+
+
+def _v2_client(role: str = "admin") -> TestClient:
+    app = _build_v2_app()
+    app.dependency_overrides[get_current_user] = lambda: AuthSession(
+        token=f"rule-assignment-v2-{role}-token",
+        username=f"rule-v2-{role}",
+        role=role,
+    )
+    return TestClient(app)
+
+
+@cache
+def _load_contract() -> dict:
+    return yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+
+
+def _v2_operations(contract: dict) -> dict[tuple[str, str], dict]:
+    operations: dict[tuple[str, str], dict] = {}
+    for path, item in contract.get("paths", {}).items():
+        if path != _V2_PREFIX and not path.startswith(_V2_PREFIX + "/"):
+            continue
+        for method, operation in item.items():
+            if method.lower() in _HTTP_METHODS and isinstance(operation, dict):
+                operations[(method.upper(), path)] = operation
+    return operations
+
+
+def _collect_refs(value: Any) -> set[str]:
+    refs: set[str] = set()
+    if isinstance(value, dict):
+        ref = value.get("$ref")
+        if isinstance(ref, str):
+            refs.add(ref)
+        for child in value.values():
+            refs |= _collect_refs(child)
+    elif isinstance(value, list):
+        for child in value:
+            refs |= _collect_refs(child)
+    return refs
+
+
+def test_v2_contract_has_exactly_four_migrated_operations() -> None:
+    contract = _load_contract()
+    operations = _v2_operations(contract)
+
+    assert set(operations) == _V2_OPERATIONS
+    assert len(operations) == 4
+    assert {operation["operationId"] for operation in operations.values()} == _V2_OPERATION_IDS
+
+
+def test_v2_router_declares_exactly_four_rule_assignment_operations() -> None:
+    methods = {
+        (method, route.path)
+        for route in rule_network_assignments_v2.router.routes
+        for method in getattr(route, "methods", set())
+    }
+    assert methods == {
+        ("GET", "/rule-network-assignments"),
+        ("POST", "/rule-network-assignments/batch"),
+        ("GET", "/rule-network-assignments/audits"),
+        ("PATCH", "/rule-network-assignments/{rule_code}"),
+    }
+
+
+def test_v2_migration_preserves_four_rule_assignment_asset_tables(isolated_db) -> None:
+    assert {
+        KpiRuleAssignmentState.__tablename__,
+        KpiRuleNetworkAssignment.__tablename__,
+        KpiRuleAssignmentGlobalState.__tablename__,
+        KpiRuleAssignmentAudit.__tablename__,
+    } == _ASSET_TABLES
+
+    with sqlite3.connect(settings.sqlite_path) as connection:
+        rows = connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    assert _ASSET_TABLES <= {row[0] for row in rows}
+
+
+def test_v2_rule_assignment_contract_is_not_polluted_by_v7_kpi_dtos() -> None:
+    contract = _load_contract()
+    operations = _v2_operations(contract)
+
+    refs: set[str] = set()
+    for operation in operations.values():
+        refs |= _collect_refs(operation)
+    assert refs
+    assert not [ref for ref in refs if "V7" in ref]
+    ref_names = {ref.rsplit("/", 1)[-1] for ref in refs}
+    assert {
+        "KpiRuleNetworkAssignmentPageV6",
+        "KpiRuleAssignmentBatchRequestV6",
+        "KpiRuleAssignmentBatchResponseV6",
+        "KpiRuleAssignmentAuditPageV6",
+        "KpiRuleAssignmentPatchRequestV6",
+        "KpiRuleAssignmentWriteResultV6",
+    } <= ref_names
+
+    v7_text = json.dumps(
+        {path: item for path, item in contract["paths"].items() if path.startswith("/api/v7/")},
+        ensure_ascii=False,
+    )
+    for schema_name, schema in contract["components"]["schemas"].items():
+        if schema_name.endswith("V7"):
+            v7_text += json.dumps(schema, ensure_ascii=False)
+    for token in (
+        *_ASSET_TABLES,
+        "KpiRuleAssignment",
+        "KpiRuleNetworkAssignment",
+    ):
+        assert token not in v7_text
+
+
+def test_v2_router_source_does_not_import_v7_kpi_dtos() -> None:
+    source = Path(rule_network_assignments_v2.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    imported_modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            imported_modules.add(node.module)
+        elif isinstance(node, ast.Import):
+            imported_modules.update(alias.name for alias in node.names)
+    assert not [module for module in imported_modules if "kpi_v7" in module]
+    assert "V7" not in source
+
+
+def test_v2_api_exposes_catalog_patch_batch_audit_and_conflicts(
     isolated_db,
     assignment_registry: _FakeRegistry,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from fastapi.testclient import TestClient
-
-    from app.main import app
     from app.services import rule_network_assignments
 
     monkeypatch.setattr(rule_network_assignments, "registry", assignment_registry)
-    client = TestClient(app)
+    client = _v2_client()
 
-    listed = client.get("/api/v6/kpi/rule-network-assignments", params={"page_size": 20})
+    listed = client.get(_V2_PREFIX, params={"page_size": 20})
     assert listed.status_code == 200
     assert listed.json()["global_revision"] == 0
     assert listed.json()["total"] == 2
     assert {item["assignment_state"] for item in listed.json()["items"]} == {"unassigned"}
 
     patched = client.patch(
-        "/api/v6/kpi/rule-network-assignments/kpi.measurement_units",
+        f"{_V2_PREFIX}/kpi.measurement_units",
         json={
             "expected_revision": 0,
             "network_element_types": ["UMF", "CSP"],
@@ -518,14 +684,14 @@ def test_api_exposes_catalog_patch_batch_audit_and_conflicts(
     assert patched.json()["revision"] == 1
 
     filtered = client.get(
-        "/api/v6/kpi/rule-network-assignments",
+        _V2_PREFIX,
         params={"network_element_type": "UMF"},
     )
     assert filtered.status_code == 200
     assert [item["rule_code"] for item in filtered.json()["items"]] == ["kpi.measurement_units"]
 
     batch = client.post(
-        "/api/v6/kpi/rule-network-assignments/batch",
+        f"{_V2_PREFIX}/batch",
         json={
             "items": [
                 {
@@ -547,7 +713,7 @@ def test_api_exposes_catalog_patch_batch_audit_and_conflicts(
     assert len(batch.json()["audit_ids"]) == 2
 
     stale = client.patch(
-        "/api/v6/kpi/rule-network-assignments/kpi.measurement_units",
+        f"{_V2_PREFIX}/kpi.measurement_units",
         json={
             "expected_revision": 1,
             "network_element_types": ["UMF"],
@@ -557,7 +723,7 @@ def test_api_exposes_catalog_patch_batch_audit_and_conflicts(
     assert stale.json()["code"] == "rule_assignment_revision_conflict"
 
     audits = client.get(
-        "/api/v6/kpi/rule-network-assignments/audits",
+        f"{_V2_PREFIX}/audits",
         params={"network_element_type": "UMF", "page_size": 20},
     )
     assert audits.status_code == 200
@@ -565,21 +731,18 @@ def test_api_exposes_catalog_patch_batch_audit_and_conflicts(
     assert {item["result"] for item in audits.json()["items"]} == {"success"}
 
 
-def test_api_validates_filter_and_empty_unassign(
+def test_v2_api_validates_filter_and_empty_unassign(
     isolated_db,
     assignment_registry: _FakeRegistry,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from fastapi.testclient import TestClient
-
-    from app.main import app
     from app.services import rule_network_assignments
 
     monkeypatch.setattr(rule_network_assignments, "registry", assignment_registry)
-    client = TestClient(app)
+    client = _v2_client()
 
     conflicting = client.get(
-        "/api/v6/kpi/rule-network-assignments",
+        _V2_PREFIX,
         params={
             "network_element_type": "UMF",
             "assignment_state": "unassigned",
@@ -589,14 +752,14 @@ def test_api_validates_filter_and_empty_unassign(
     assert conflicting.json()["code"] == "invalid_rule_assignment_filter"
 
     invalid_type = client.get(
-        "/api/v6/kpi/rule-network-assignments",
+        _V2_PREFIX,
         params={"network_element_type": "GENERIC"},
     )
     assert invalid_type.status_code == 400
     assert invalid_type.json()["code"] == "invalid_network_element_type"
 
     unconfirmed = client.patch(
-        "/api/v6/kpi/rule-network-assignments/kpi.measurement_units",
+        f"{_V2_PREFIX}/kpi.measurement_units",
         json={
             "expected_revision": 0,
             "network_element_types": [],
@@ -606,23 +769,18 @@ def test_api_validates_filter_and_empty_unassign(
     assert unconfirmed.status_code == 422
 
 
-def test_api_maps_viewer_to_domain_forbidden(
+def test_v2_api_maps_viewer_to_domain_forbidden(
     isolated_db,
     assignment_registry: _FakeRegistry,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from fastapi.testclient import TestClient
-
-    from app.main import app
     from app.services import rule_network_assignments
-    from app.services.auth import get_current_user
 
     monkeypatch.setattr(rule_network_assignments, "registry", assignment_registry)
-    app.dependency_overrides[get_current_user] = lambda: _VIEWER
-    client = TestClient(app)
+    client = _v2_client(role="viewer")
 
     denied = client.patch(
-        "/api/v6/kpi/rule-network-assignments/kpi.measurement_units",
+        f"{_V2_PREFIX}/kpi.measurement_units",
         json={
             "expected_revision": 0,
             "network_element_types": ["UMF"],

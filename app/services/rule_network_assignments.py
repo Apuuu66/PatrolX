@@ -1,4 +1,8 @@
-"""业务规则网元归属的共享配置、revision 与追加审计。"""
+"""业务规则网元归属的共享配置、revision 与追加审计。
+
+普通规则归属不属于 KPI v7 配置域；HTTP 契约由
+``app.api.rule_network_assignments_v2`` 承载，本模块只负责业务与持久化。
+"""
 
 from __future__ import annotations
 
@@ -20,6 +24,14 @@ from app.models.db import (
     session_factory,
 )
 from app.services.auth import AuthSession
+
+__all__ = [
+    "RuleAssignmentError",
+    "batch_update_rule_assignments",
+    "list_rule_assignment_audits",
+    "list_rule_assignments",
+    "update_rule_assignment",
+]
 
 _FORBIDDEN_TYPES = frozenset({"*", "COMMON", "PUBLIC", "GENERIC", ""})
 _SNAPSHOT_NOTICE = "归属变更只影响后续启动或显式重建的任务。"

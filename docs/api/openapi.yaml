@@ -1198,7 +1198,7 @@ paths:
   /api/v2/inspector-states:
     get:
       summary: 旧版规则启停状态列表（冻结，仅兼容）
-      description: v2 契约冻结，仅标记 deprecated，供旧客户端兼容；v6 前端、新服务和执行器不得调用，也不得读取其 enabled 值参与执行范围判定。列表入口由 `/api/v6/kpi/rule-network-assignments`
+      description: v2 契约冻结，仅标记 deprecated，供旧客户端兼容；v6 前端、新服务和执行器不得调用，也不得读取其 enabled 值参与执行范围判定。列表入口由 `/api/v2/rule-network-assignments`
         取代；同路径替代接口不适用。物理删除必须另行下线 v5。
       operationId: listInspectorStatesV2
       parameters:
@@ -1352,6 +1352,137 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v2/rule-network-assignments:
+    get:
+      tags:
+      - RuleNetworkAssignment
+      summary: 分页查询业务规则及其网元归属
+      description: 只返回当前注册表中的普通业务规则；隐藏的解压、分类和 prepare 技术单元不出现。 network_element_type 存在时只返回已归属该类型的规则；assignment_state=unassigned
+        时只返回零归属规则，且不得同时指定 network_element_type。两个筛选均省略时返回全部规则。 排序固定为 priority、rule_code。
+      operationId: listRuleNetworkAssignmentsV2
+      parameters:
+      - $ref: '#/components/parameters/NetworkElementTypeQueryOptional'
+      - $ref: '#/components/parameters/AssignmentStateQuery'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: search
+        in: query
+        required: false
+        description: 同时匹配规则代码、名称、分类和描述。
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: 规则归属目录分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiRuleNetworkAssignmentPageV6'
+        '400':
+          $ref: '#/components/responses/InvalidRuleAssignmentFilter'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v2/rule-network-assignments/batch:
+    post:
+      tags:
+      - RuleNetworkAssignment
+      summary: 原子批量替换规则网元归属
+      description: 所有规则在同一事务内校验并写入。任一规则 revision 冲突、网元类型非法或清空归属 未确认时，整批不应用。成功后每条规则各产生一条审计，全局 revision 只递增一次。 本接口不接受 public、*、COMMON、空字符串或全类型通配作为归属。
+      operationId: batchUpdateRuleNetworkAssignmentsV2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiRuleAssignmentBatchRequestV6'
+      responses:
+        '200':
+          description: 整批保存成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiRuleAssignmentBatchResponseV6'
+        '400':
+          $ref: '#/components/responses/InvalidRuleAssignmentRequest'
+        '403':
+          $ref: '#/components/responses/KpiRuleAssignmentWriteForbidden'
+        '404':
+          $ref: '#/components/responses/RuleNotFound'
+        '409':
+          $ref: '#/components/responses/RuleAssignmentRevisionConflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v2/rule-network-assignments/audits:
+    get:
+      tags:
+      - RuleNetworkAssignment
+      summary: 分页查询规则归属变更审计
+      description: 返回成功和失败写入的追加审计。network_element_type 筛选匹配变更前或变更后集合， 用于追溯某条规则何时进入或离开该网元类型。审计不可编辑或删除。
+      operationId: listRuleNetworkAssignmentAuditsV2
+      parameters:
+      - name: rule_code
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - $ref: '#/components/parameters/NetworkElementTypeQueryOptional'
+      - name: result
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiRuleAssignmentAuditResult'
+      - name: source
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiRuleAssignmentAuditSource'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 规则归属审计分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiRuleAssignmentAuditPageV6'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v2/rule-network-assignments/{rule_code}:
+    patch:
+      tags:
+      - RuleNetworkAssignment
+      summary: 替换单条规则的网元归属
+      description: 以完整集合替换规则当前归属。network_element_types 可为空数组以清空最后归属， 但必须同时提交 confirm_unassign=true；清空后规则进入 unassigned 并停止参与后续任务。
+        变更只影响后续启动或显式重建的任务，不重写已发布结果。
+      operationId: updateRuleNetworkAssignmentV2
+      parameters:
+      - $ref: '#/components/parameters/RuleCodePath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiRuleAssignmentPatchRequestV6'
+      responses:
+        '200':
+          description: 保存后的规则归属
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiRuleAssignmentWriteResultV6'
+        '400':
+          $ref: '#/components/responses/InvalidRuleAssignmentRequest'
+        '403':
+          $ref: '#/components/responses/KpiRuleAssignmentWriteForbidden'
+        '404':
+          $ref: '#/components/responses/RuleNotFound'
+        '409':
+          $ref: '#/components/responses/RuleAssignmentRevisionConflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /api/v3/tasks:
     post:
       summary: Create Task V3
