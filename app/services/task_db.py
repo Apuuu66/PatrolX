@@ -13,11 +13,11 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -2560,3 +2560,199 @@ def backfill_from_output(output: Path | None = None) -> int:
     if imported:
         logger.info("task_backfill_done", imported=imported)
     return imported
+
+
+# ---------------------------------------------------------------------------
+# KPI v7 发布状态、幂等与清理栅栏
+# ---------------------------------------------------------------------------
+
+
+def _ensure_utc(value: datetime) -> datetime:
+    """SQLite 读回的 datetime 无时区，统一补成 UTC 再比较。"""
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def create_kpi_v7_publication_state(
+    task_id: str,
+    *,
+    transaction_id: str,
+    current_generation_id: str,
+    publish_epoch: int = 0,
+    publish_state: str = "prepared",
+    snapshot_schema_version: str = "v7",
+    last_publish_commit_marker: str = "",
+) -> None:
+    """创建任务级 v7 发布投影；重复创建时由调用方先读取。"""
+    from app.models.db import KpiV7TaskPublicationState
+
+    now = datetime.now(UTC)
+    with session_factory() as session:
+        if session.get(KpiV7TaskPublicationState, task_id) is not None:
+            return
+        session.add(
+            KpiV7TaskPublicationState(
+                task_id=task_id,
+                publish_epoch=publish_epoch,
+                transaction_id=transaction_id,
+                current_generation_id=current_generation_id,
+                publish_state=publish_state,
+                snapshot_schema_version=snapshot_schema_version,
+                last_publish_commit_marker=last_publish_commit_marker,
+                updated_at=now,
+            )
+        )
+        session.commit()
+
+
+def cas_kpi_v7_publication(
+    task_id: str,
+    *,
+    publish_epoch: int,
+    transaction_id: str,
+    current_generation_id: str,
+    publish_state: str = "completed",
+    last_publish_commit_marker: str,
+) -> bool:
+    """发布 CAS；四段键任一不匹配即 no-op。"""
+    from app.models.db import KpiV7TaskPublicationState
+
+    now = datetime.now(UTC)
+    with session_factory() as session:
+        row = session.get(KpiV7TaskPublicationState, task_id)
+        if row is None:
+            return False
+        if (
+            row.publish_epoch != publish_epoch
+            or row.transaction_id != transaction_id
+            or row.current_generation_id != current_generation_id
+        ):
+            return False
+        row.publish_state = publish_state
+        row.last_publish_commit_marker = last_publish_commit_marker
+        row.updated_at = now
+        session.commit()
+        return True
+
+
+def get_kpi_v7_publication_state(task_id: str) -> dict[str, object] | None:
+    from app.models.db import KpiV7TaskPublicationState
+
+    with session_factory() as session:
+        row = session.get(KpiV7TaskPublicationState, task_id)
+        if row is None:
+            return None
+        return {
+            "task_id": row.task_id,
+            "publish_epoch": row.publish_epoch,
+            "transaction_id": row.transaction_id,
+            "current_generation_id": row.current_generation_id,
+            "publish_state": row.publish_state,
+            "snapshot_schema_version": row.snapshot_schema_version,
+            "last_publish_commit_marker": row.last_publish_commit_marker,
+            "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+        }
+
+
+def get_kpi_v7_idempotency_response(
+    actor: str, idempotency_operation: str, idempotency_key: str
+) -> tuple[int, dict[str, object]] | None:
+    from app.models.db import KpiV7IdempotencyRecord
+
+    with session_factory() as session:
+        row = session.get(KpiV7IdempotencyRecord, (actor, idempotency_operation, idempotency_key))
+        if row is None:
+            return None
+        if _ensure_utc(row.expires_at) <= datetime.now(UTC):
+            session.delete(row)
+            session.commit()
+            return None
+        return int(row.response_status), dict(row.response_snapshot or {})
+
+
+def put_kpi_v7_idempotency_response(
+    actor: str,
+    idempotency_operation: str,
+    idempotency_key: str,
+    *,
+    request_fingerprint: str,
+    response_status: int,
+    response_snapshot: dict[str, object],
+) -> bool:
+    """写入幂等响应；主键冲突时返回 False。"""
+    from app.models.db import KpiV7IdempotencyRecord
+
+    now = datetime.now(UTC)
+    with session_factory() as session:
+        existing = session.get(KpiV7IdempotencyRecord, (actor, idempotency_operation, idempotency_key))
+        if existing is not None:
+            if _ensure_utc(existing.expires_at) <= now:
+                session.delete(existing)
+                session.flush()
+            else:
+                return existing.request_fingerprint == request_fingerprint
+        session.add(
+            KpiV7IdempotencyRecord(
+                actor=actor,
+                idempotency_operation=idempotency_operation,
+                idempotency_key=idempotency_key,
+                request_fingerprint=request_fingerprint,
+                response_status=response_status,
+                response_snapshot=response_snapshot,
+                created_at=now,
+                expires_at=now + timedelta(days=30),
+            )
+        )
+        session.commit()
+        return True
+
+
+def mark_kpi_v7_purge_completed(
+    task_id: str,
+    *,
+    job_id: str,
+    run_id: str,
+    run_epoch: int,
+    request_fingerprint: str,
+    paths: list[str] | None = None,
+) -> None:
+    """写入 KPI v7 completed 清理栅栏。"""
+    now = datetime.now(UTC)
+    with session_factory() as session:
+        row = TaskDataPurgeJob(
+            job_id=job_id,
+            task_id=task_id,
+            scope_key="kpi_v7",
+            job_kind="kpi_v7",
+            status="completed",
+            attempt_count=1,
+            requested_at=now,
+            started_at=now,
+            completed_at=now,
+            request_fingerprint=request_fingerprint,
+            paths=paths or ["kpi/"],
+            run_id=run_id,
+            run_epoch=run_epoch,
+        )
+        session.merge(row)
+        session.commit()
+
+
+def has_kpi_v7_purge_fence(task_id: str, *, run_id: str, run_epoch: int) -> bool:
+    with session_factory() as session:
+        stmt = select(TaskDataPurgeJob).where(
+            TaskDataPurgeJob.task_id == task_id,
+            TaskDataPurgeJob.job_kind == "kpi_v7",
+            TaskDataPurgeJob.status == "completed",
+            TaskDataPurgeJob.completed_at.is_not(None),
+        )
+        stmt = stmt.where(TaskDataPurgeJob.run_id == run_id, TaskDataPurgeJob.run_epoch == run_epoch)
+        return session.scalars(stmt).first() is not None
+
+
+def clear_kpi_v7_purge_fence(task_id: str) -> None:
+    with session_factory() as session:
+        session.query(TaskDataPurgeJob).filter(
+            TaskDataPurgeJob.task_id == task_id,
+            TaskDataPurgeJob.job_kind == "kpi_v7",
+        ).delete(synchronize_session=False)
+        session.commit()

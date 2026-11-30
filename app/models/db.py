@@ -1,6 +1,6 @@
 """SQLAlchemy 任务元数据模型（在线模式；结果数据仍在 output/ 文件）。"""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from threading import Lock
 
@@ -13,6 +13,7 @@ from sqlalchemy import (
     Engine,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -175,6 +176,7 @@ def init_db() -> None:
             if not schema_initialized or _migration_source_signatures.get(path) != migration_signature:
                 migrate_kpi_v6()
                 _migration_source_signatures[path] = migration_signature
+            ensure_kpi_v7_schema(engine)
             _initialized_schema_signatures[path] = _sqlite_schema_signature(path, engine)
         except Exception:
             _initialized_schema_signatures.pop(path, None)
@@ -182,6 +184,95 @@ def init_db() -> None:
             raise
         finally:
             engine.dispose()
+
+
+def ensure_kpi_v7_schema(engine: Engine) -> None:
+    """创建 v7 长期表并幂等写入固定测量单元/附加标签。"""
+    from app.models.db import (  # local import keeps module initialization order simple
+        KpiV7Baseline,
+        KpiV7BaselineRevision,
+        KpiV7ConfigAudit,
+        KpiV7IdempotencyRecord,
+        KpiV7MeasurementBinding,
+        KpiV7MeasurementObject,
+        KpiV7MeasurementUnit,
+        KpiV7MetricDefinition,
+        KpiV7MetricTag,
+        KpiV7TagDefinition,
+        KpiV7TaskPublicationState,
+    )
+
+    v7_tables = [
+        KpiV7MeasurementUnit.__table__,
+        KpiV7MeasurementObject.__table__,
+        KpiV7MetricDefinition.__table__,
+        KpiV7MeasurementBinding.__table__,
+        KpiV7TagDefinition.__table__,
+        KpiV7MetricTag.__table__,
+        KpiV7Baseline.__table__,
+        KpiV7BaselineRevision.__table__,
+        KpiV7ConfigAudit.__table__,
+        KpiV7IdempotencyRecord.__table__,
+        KpiV7TaskPublicationState.__table__,
+    ]
+    Base.metadata.create_all(engine, tables=v7_tables)
+    _ensure_task_data_purge_v7_columns(engine)
+    now = datetime.now(UTC)
+    with Session(bind=engine) as session:
+        for unit_id, unit_type, name_zh, name_en in (
+            ("pod_metric_unit", "POD", "Pod 指标测量单元", "Pod Metric Unit"),
+            ("container_metric_unit", "CONTAINER", "Container 指标测量单元", "Container Metric Unit"),
+        ):
+            if session.get(KpiV7MeasurementUnit, unit_id) is None:
+                session.add(
+                    KpiV7MeasurementUnit(
+                        measurement_unit_id=unit_id,
+                        unit_type=unit_type,
+                        name_zh=name_zh,
+                        name_en=name_en,
+                        inspection_enabled=True,
+                        revision=0,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
+        tags = (
+            ("tag_team_focus", "team_focus", "团队关注", "团队重点关注指标", "#1677FF", 10),
+            ("tag_media", "media", "媒体", "媒体相关指标", "#13C2C2", 20),
+            ("tag_core_metric", "core_metric", "核心指标", "核心指标", "#722ED1", 30),
+            ("tag_on_call", "on_call", "值班关注", "值班关注指标", "#FA8C16", 40),
+        )
+        for tag_id, code, name, description, color, order in tags:
+            if session.get(KpiV7TagDefinition, tag_id) is None:
+                session.add(
+                    KpiV7TagDefinition(
+                        tag_id=tag_id,
+                        tag_code=code,
+                        name=name,
+                        description=description,
+                        color=color,
+                        state="active",
+                        system_seeded=True,
+                        sort_order=order,
+                        revision=0,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
+        session.commit()
+
+
+def _ensure_task_data_purge_v7_columns(engine: Engine) -> None:
+    """为清理任务表补充 v7 run 栅栏字段。"""
+    inspector = inspect(engine)
+    if not inspector.has_table(TaskDataPurgeJob.__tablename__):
+        return
+    existing = {column["name"] for column in inspector.get_columns(TaskDataPurgeJob.__tablename__)}
+    with engine.begin() as connection:
+        if "run_id" not in existing:
+            connection.execute(text("ALTER TABLE task_data_purge_jobs ADD COLUMN run_id VARCHAR(64)"))
+        if "run_epoch" not in existing:
+            connection.execute(text("ALTER TABLE task_data_purge_jobs ADD COLUMN run_epoch INTEGER DEFAULT 0"))
 
 
 def _rebuild_legacy_inventory_tables(engine: Engine) -> None:
@@ -1142,6 +1233,8 @@ class TaskDataPurgeJob(Base):
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     request_fingerprint: Mapped[str] = mapped_column(String(64))
     paths: Mapped[list] = mapped_column(JSON, default=list)
+    run_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    run_epoch: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class KpiLegacyRecoveryAudit(Base):
@@ -1213,6 +1306,273 @@ class KpiMaintenanceOperation(Base):
     actor: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# KPI v7 长期配置与发布投影
+# ---------------------------------------------------------------------------
+
+
+class KpiV7MeasurementUnit(Base):
+    __tablename__ = "kpi_v7_measurement_units"
+    __table_args__ = (
+        CheckConstraint("measurement_unit_id IN ('pod_metric_unit','container_metric_unit')", name="ck_kpi_v7_unit_id"),
+        CheckConstraint("unit_type IN ('POD','CONTAINER')", name="ck_kpi_v7_unit_type"),
+        CheckConstraint(
+            "(measurement_unit_id = 'pod_metric_unit' AND unit_type = 'POD') OR "
+            "(measurement_unit_id = 'container_metric_unit' AND unit_type = 'CONTAINER')",
+            name="ck_kpi_v7_unit_pair",
+        ),
+    )
+
+    measurement_unit_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    unit_type: Mapped[str] = mapped_column(String(16))
+    name_zh: Mapped[str] = mapped_column(String(128))
+    name_en: Mapped[str] = mapped_column(String(128))
+    inspection_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7MeasurementObject(Base):
+    __tablename__ = "kpi_v7_measurement_objects"
+
+    measurement_unit_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("kpi_v7_measurement_units.measurement_unit_id", ondelete="RESTRICT"), primary_key=True
+    )
+    object_key: Mapped[str] = mapped_column(String(256), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(256))
+    source: Mapped[str] = mapped_column(String(16))
+    origin_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    origin_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7MetricDefinition(Base):
+    __tablename__ = "kpi_v7_metric_definitions"
+    __table_args__ = (
+        UniqueConstraint("metric_id", name="uq_kpi_v7_metric_id"),
+        CheckConstraint(
+            "primary_behavior IN ('display_only','success_rate','failure_count','cpu_guard','memory_guard')",
+            name="ck_kpi_v7_primary_behavior",
+        ),
+        CheckConstraint("lifecycle_state IN ('pending','confirmed','conflict','ignored')", name="ck_kpi_v7_lifecycle"),
+        CheckConstraint("unit_code IN ('percent','count','bytes','millicores','unknown')", name="ck_kpi_v7_unit_code"),
+    )
+
+    metric_definition_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    metric_id: Mapped[str] = mapped_column(String(256))
+    name_zh: Mapped[str] = mapped_column(String(256))
+    name_en: Mapped[str] = mapped_column(String(256))
+    unit_code: Mapped[str] = mapped_column(String(16))
+    display_unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    primary_behavior: Mapped[str] = mapped_column(String(32))
+    lifecycle_state: Mapped[str] = mapped_column(String(16))
+    source: Mapped[str] = mapped_column(String(16))
+    origin_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    origin_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7MeasurementBinding(Base):
+    __tablename__ = "kpi_v7_metric_bindings"
+    __table_args__ = (
+        UniqueConstraint("binding_id", name="uq_kpi_v7_binding_id"),
+        Index(
+            "uq_kpi_v7_confirmed_identity",
+            "measurement_unit_id",
+            "object_key",
+            "metric_definition_id",
+            unique=True,
+            sqlite_where=text("state = 'confirmed'"),
+        ),
+        CheckConstraint("state IN ('candidate','confirmed','conflict','ignored')", name="ck_kpi_v7_binding_state"),
+        ForeignKeyConstraint(
+            ["measurement_unit_id", "object_key"],
+            ["kpi_v7_measurement_objects.measurement_unit_id", "kpi_v7_measurement_objects.object_key"],
+            ondelete="RESTRICT",
+        ),
+    )
+
+    binding_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    measurement_unit_id: Mapped[str] = mapped_column(String(64))
+    object_key: Mapped[str] = mapped_column(String(256))
+    metric_definition_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("kpi_v7_metric_definitions.metric_definition_id", ondelete="RESTRICT")
+    )
+    source_column: Mapped[str] = mapped_column(String(256))
+    source_column_key: Mapped[str] = mapped_column(String(128))
+    source_path_patterns: Mapped[list] = mapped_column(JSON, default=list)
+    state: Mapped[str] = mapped_column(String(16), default="candidate")
+    source: Mapped[str] = mapped_column(String(16))
+    origin_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    origin_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7TagDefinition(Base):
+    __tablename__ = "kpi_v7_tag_definitions"
+    __table_args__ = (
+        UniqueConstraint("tag_code", name="uq_kpi_v7_tag_code"),
+        CheckConstraint("state IN ('active','disabled')", name="ck_kpi_v7_tag_state"),
+        CheckConstraint(
+            "color IS NULL OR color GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]'",
+            name="ck_kpi_v7_tag_color",
+        ),
+    )
+
+    tag_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tag_code: Mapped[str] = mapped_column(String(128))
+    name: Mapped[str] = mapped_column(String(128))
+    description: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    state: Mapped[str] = mapped_column(String(16), default="active")
+    system_seeded: Mapped[bool] = mapped_column(Boolean, default=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7MetricTag(Base):
+    __tablename__ = "kpi_v7_metric_tags"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["metric_definition_id"],
+            ["kpi_v7_metric_definitions.metric_definition_id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(["tag_id"], ["kpi_v7_tag_definitions.tag_id"], ondelete="RESTRICT"),
+    )
+
+    metric_definition_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tag_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    source: Mapped[str] = mapped_column(String(16))
+    assigned_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7Baseline(Base):
+    __tablename__ = "kpi_v7_baselines"
+    __table_args__ = (
+        UniqueConstraint(
+            "version_key",
+            "measurement_unit_id",
+            "object_key",
+            "metric_definition_id",
+            name="uq_kpi_v7_baseline_identity",
+        ),
+        CheckConstraint("state IN ('no_baseline','active')", name="ck_kpi_v7_baseline_state"),
+        CheckConstraint(
+            "(state = 'active' AND baseline_value IS NOT NULL) OR (state = 'no_baseline' AND baseline_value IS NULL)",
+            name="ck_kpi_v7_baseline_value",
+        ),
+        CheckConstraint(
+            "baseline_value IS NULL OR (baseline_value >= 0 AND baseline_value <= 100)", name="ck_kpi_v7_baseline_range"
+        ),
+        ForeignKeyConstraint(
+            ["measurement_unit_id", "object_key"],
+            ["kpi_v7_measurement_objects.measurement_unit_id", "kpi_v7_measurement_objects.object_key"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["metric_definition_id"], ["kpi_v7_metric_definitions.metric_definition_id"], ondelete="RESTRICT"
+        ),
+    )
+
+    baseline_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version_key: Mapped[str] = mapped_column(String(128))
+    measurement_unit_id: Mapped[str] = mapped_column(String(64))
+    object_key: Mapped[str] = mapped_column(String(256))
+    metric_definition_id: Mapped[str] = mapped_column(String(64))
+    baseline_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    state: Mapped[str] = mapped_column(String(16), default="no_baseline")
+    source: Mapped[str] = mapped_column(String(16))
+    origin_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    origin_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    last_source_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    value_updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    value_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7BaselineRevision(Base):
+    __tablename__ = "kpi_v7_baseline_revisions"
+    __table_args__ = (
+        UniqueConstraint("baseline_id", "revision", name="uq_kpi_v7_baseline_revision"),
+        ForeignKeyConstraint(["baseline_id"], ["kpi_v7_baselines.baseline_id"], ondelete="RESTRICT"),
+    )
+
+    baseline_revision_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    baseline_id: Mapped[str] = mapped_column(String(64))
+    revision: Mapped[int] = mapped_column(Integer)
+    before_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    after_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    actor: Mapped[str] = mapped_column(String(128))
+    reason: Mapped[str] = mapped_column(String(512))
+    config_audit_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7ConfigAudit(Base):
+    __tablename__ = "kpi_v7_config_audits"
+
+    audit_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    entity_type: Mapped[str] = mapped_column(String(32))
+    entity_id: Mapped[str] = mapped_column(String(256))
+    action: Mapped[str] = mapped_column(String(32))
+    before_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    actor: Mapped[str] = mapped_column(String(128))
+    source: Mapped[str] = mapped_column(String(16))
+    request_id: Mapped[str] = mapped_column(String(256))
+    idempotency_operation: Mapped[str] = mapped_column(String(128))
+    idempotency_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    request_fingerprint: Mapped[str] = mapped_column(String(64))
+    response_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    response_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    change_reason: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7IdempotencyRecord(Base):
+    __tablename__ = "kpi_v7_idempotency_records"
+    __table_args__ = (
+        UniqueConstraint("actor", "idempotency_operation", "idempotency_key", name="uq_kpi_v7_idempotency_scope"),
+    )
+
+    actor: Mapped[str] = mapped_column(String(128), primary_key=True)
+    idempotency_operation: Mapped[str] = mapped_column(String(128), primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    request_fingerprint: Mapped[str] = mapped_column(String(64))
+    response_status: Mapped[int] = mapped_column(Integer)
+    response_snapshot: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV7TaskPublicationState(Base):
+    __tablename__ = "kpi_v7_task_publication_states"
+
+    task_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    publish_epoch: Mapped[int] = mapped_column(Integer, default=0)
+    transaction_id: Mapped[str] = mapped_column(String(64))
+    current_generation_id: Mapped[str] = mapped_column(String(64))
+    publish_state: Mapped[str] = mapped_column(String(32), default="completed")
+    snapshot_schema_version: Mapped[str] = mapped_column(String(32), default="v7")
+    last_publish_commit_marker: Mapped[str] = mapped_column(String(128))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class AuthUser(Base):
