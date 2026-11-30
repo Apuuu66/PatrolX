@@ -829,10 +829,12 @@ def explain_match(
         )
     try:
         catalog = TaskFileCatalog.build(task_dir)
+        matched = catalog.match(rule.source_patterns)
+        for path in matched:
+            catalog.resolve_verified(path)
     except Exception as exc:  # noqa: BLE001 - catalog 失败同样按分类门禁失败返回
         summary = f"catalog 构建失败: {exc}"
         raise _classification_diagnostic_error(summary, exc) from exc
-    matched = catalog.match(rule.source_patterns)
     pattern_matches = {
         pattern: [path.as_posix() for path in catalog.match([pattern])] for pattern in rule.source_patterns
     }

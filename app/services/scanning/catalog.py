@@ -114,9 +114,9 @@ class TaskFileCatalog:
         if not stat.S_ISREG(stat_result.st_mode):
             raise ManifestV5Error(f"catalog 条目不是普通文件: {relative.as_posix()}")
         if stat_result.st_size != entry.size:
-            raise ManifestV5Error(f"catalog 文件大小不一致: {relative.as_posix()}")
+            raise ManifestV5Error(f"catalog 文件摘要或大小不一致: {relative.as_posix()}")
         if sha256_file(path) != entry.sha256:
-            raise ManifestV5Error(f"catalog 文件摘要不一致: {relative.as_posix()}")
+            raise ManifestV5Error(f"catalog 文件摘要或大小不一致: {relative.as_posix()}")
         resolved = path.resolve()
         if not resolved.is_relative_to(self.root):
             raise ManifestV5Error(f"catalog 路径越界: {relative.as_posix()}")
