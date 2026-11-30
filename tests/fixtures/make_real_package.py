@@ -15,6 +15,7 @@ import struct
 import tarfile
 import zipfile
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -1136,6 +1137,699 @@ def build_kpi_daily_health_fixture(directory: Path) -> Path:
     return output
 
 
+KPI_V7_FIXTURE_PACKAGE_NAME = "KPI_V7_Representative_20260918.zip"
+KPI_V7_FIXTURE_MANIFEST_PATH = "KPI/v7-fixture-manifest.json"
+KPI_V7_FIXTURE_PERF_RESULT_NAME = "PerfResult_20260918.zip"
+KPI_V7_FIXTURE_ID = "kpi_v7_fixture_20260918"
+KPI_V7_FIXTURE_DATE = FIXED_DATE
+KPI_V7_FIXTURE_DATA_DATE = "2026-09-18"
+KPI_V7_FIXTURE_WINDOW_START = "2026-09-16"
+KPI_V7_FIXTURE_WINDOW_END = "2026-09-18"
+KPI_V7_FIXTURE_ANCHOR_TIME = "2026-09-18 09:00:00"
+KPI_V7_FIXTURE_MISSING_FILE = "pod_metric_unit_15_0_missing_202609180000.csv"
+
+KPI_V7_CSV_COLUMNS = (
+    "Namespace",
+    "Pod Name",
+    "Container Name",
+    "StarTime",
+    "EndTime",
+    "Period(Minute)",
+    "Reliability",
+    "Cause",
+    "CPU Max Usage(%)",
+    "Physical Memory Usage(%)",
+    "Success Rate(%)",
+    "Failure Count",
+    "Session Count",
+    "Custom Unknown Metric",
+)
+
+# 与 specs/044-kpi-base-management/fixture-provenance.json 的 26 个场景一一对应，
+# 另外显式声明 CPU 未超基线的正常对象，避免“未超”只能被间接推断。
+KPI_V7_FIXTURE_SCENARIOS = (
+    "boundary-1440m-excluded",
+    "boundary-cause-nonempty-excluded",
+    "boundary-container-ports-excluded",
+    "boundary-container-process-metric-unit-excluded",
+    "boundary-corrupted-evidence",
+    "boundary-display-only",
+    "boundary-invalid-time",
+    "boundary-no-matching-files",
+    "boundary-node-metric-unit-excluded",
+    "boundary-period-priority",
+    "boundary-reliability-excluded",
+    "boundary-volume-0-included",
+    "boundary-volume-1-excluded",
+    "boundary-volume-2-excluded",
+    "boundary-window-inside",
+    "boundary-window-outside",
+    "scenario-cpu-normal",
+    "scenario-cpu-over-baseline",
+    "scenario-failure-count-gt-zero",
+    "scenario-memory-trend",
+    "scenario-missing-file",
+    "scenario-multiple-periods",
+    "scenario-no-baseline",
+    "scenario-no-valid-points",
+    "scenario-normal-path",
+    "scenario-success-rate-below-100",
+    "scenario-unknown-metric",
+)
+
+# name, measurement_unit_id, period, volume, role, present
+_KPI_V7_FILES: tuple[tuple[str, str, int, int, str, bool], ...] = (
+    ("pod_metric_unit_15_0_202609180000.csv", "pod_metric_unit", 15, 0, "selected", True),
+    ("container_metric_unit_15_0_202609180000.csv", "container_metric_unit", 15, 0, "selected", True),
+    ("pod_metric_unit_30_0_202609180000.csv", "pod_metric_unit", 30, 0, "period_candidate", True),
+    ("pod_metric_unit_60_0_202609180000.csv", "pod_metric_unit", 60, 0, "period_candidate", True),
+    ("pod_metric_unit_5_0_202609180000.csv", "pod_metric_unit", 5, 0, "period_candidate", True),
+    ("container_metric_unit_30_0_202609180000.csv", "container_metric_unit", 30, 0, "period_candidate", True),
+    ("pod_metric_unit_1440_0_202609180000.csv", "pod_metric_unit", 1440, 0, "excluded_period", True),
+    ("container_metric_unit_1440_0_202609180000.csv", "container_metric_unit", 1440, 0, "excluded_period", True),
+    ("pod_metric_unit_15_1_202609180000.csv", "pod_metric_unit", 15, 1, "excluded_volume", True),
+    ("pod_metric_unit_15_2_202609180000.csv", "pod_metric_unit", 15, 2, "excluded_volume", True),
+    ("container_metric_unit_15_1_202609180000.csv", "container_metric_unit", 15, 1, "excluded_volume", True),
+    ("container_metric_unit_15_2_202609180000.csv", "container_metric_unit", 15, 2, "excluded_volume", True),
+    ("node_metric_unit_15_0_202609180000.csv", "node_metric_unit", 15, 0, "out_of_scope", True),
+    (
+        "container_process_metric_unit_15_0_202609180000.csv",
+        "container_process_metric_unit",
+        15,
+        0,
+        "out_of_scope",
+        True,
+    ),
+    ("container_ports_15_0_202609180000.csv", "container_ports", 15, 0, "out_of_scope", True),
+    (KPI_V7_FIXTURE_MISSING_FILE, "pod_metric_unit", 15, 0, "missing", False),
+)
+
+_KPI_V7_DAY_TIMES: tuple[tuple[str, tuple[str, str, str]], ...] = (
+    ("2026-09-16", ("01:00:00", "08:00:00", "16:00:00")),
+    ("2026-09-17", ("01:00:00", "08:00:00", "16:00:00")),
+    ("2026-09-18", ("01:00:00", "06:00:00", "09:00:00")),
+)
+
+
+@dataclass(frozen=True)
+class _KpiV7ObjectSpec:
+    pod: str
+    container: str = ""
+    cpu: tuple[tuple[float, ...], ...] = ()
+    memory: tuple[tuple[float, ...], ...] = ()
+    success_rate: tuple[tuple[float, ...], ...] = ()
+    failure_count: tuple[tuple[int, ...], ...] = ()
+    session_count: tuple[tuple[int, ...], ...] = ()
+    unknown_metric: tuple[tuple[str, ...], ...] = ()
+    baseline: float | None = None
+    expected_status: str = "normal"
+    expected_reasons: tuple[str, ...] = ()
+    source_pattern: str | None = None
+    extra_rows: tuple[list[str], ...] = ()
+
+
+def _kpi_v7_days(*values: float) -> tuple[tuple[float, float, float], ...]:
+    """把三个日值展开为每天三个采样点，保持趋势可断言。"""
+    return tuple((value, value, value) for value in values)
+
+
+def _kpi_v7_value(value: object) -> str:
+    if value is None or value == "":
+        return ""
+    if isinstance(value, float):
+        return f"{value:g}"
+    return str(value)
+
+
+def _kpi_v7_row(
+    *,
+    pod: str,
+    container: str = "",
+    start: str,
+    period: int = 15,
+    reliability: str = "Reliable",
+    cause: str = "",
+    cpu: object = "",
+    memory: object = "",
+    success_rate: object = "",
+    failure_count: object = "",
+    session_count: object = "",
+    unknown_metric: object = "",
+) -> list[str]:
+    try:
+        parsed = datetime.fromisoformat(start)
+    except ValueError:
+        parsed = None
+    end = (parsed + timedelta(minutes=period)).strftime("%Y-%m-%d %H:%M:%S") if parsed else ""
+    return [
+        "default",
+        pod,
+        container,
+        start,
+        end,
+        str(period),
+        reliability,
+        cause,
+        _kpi_v7_value(cpu),
+        _kpi_v7_value(memory),
+        _kpi_v7_value(success_rate),
+        _kpi_v7_value(failure_count),
+        _kpi_v7_value(session_count),
+        _kpi_v7_value(unknown_metric),
+    ]
+
+
+def _kpi_v7_object_key(spec: _KpiV7ObjectSpec) -> str:
+    return f"default/{spec.pod}/{spec.container}" if spec.container else f"default/{spec.pod}"
+
+
+_KPI_V7_POD_SPECS: tuple[_KpiV7ObjectSpec, ...] = (
+    _KpiV7ObjectSpec(
+        pod="pod-cpu-high",
+        cpu=_kpi_v7_days(70.0, 85.0, 92.5),
+        memory=_kpi_v7_days(40.0, 44.0, 48.0),
+        success_rate=_kpi_v7_days(100.0, 100.0, 100.0),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(10, 11, 12),
+        baseline=80.0,
+        expected_status="attention",
+        expected_reasons=("cpu_above_baseline",),
+        extra_rows=(
+            _kpi_v7_row(
+                pod="pod-cpu-high",
+                start="2026-09-15 23:00:00",
+                cpu=99.9,
+                memory=50.0,
+                success_rate=100.0,
+                failure_count=0,
+                session_count=1,
+            ),
+            _kpi_v7_row(
+                pod="pod-cpu-high",
+                start="2026-09-18 07:00:00",
+                reliability="Unreliable",
+                cpu=99.9,
+                memory=50.0,
+                success_rate=100.0,
+                failure_count=0,
+                session_count=1,
+            ),
+            _kpi_v7_row(
+                pod="pod-cpu-high",
+                start="2026-09-18 07:30:00",
+                cause="SensorFault",
+                cpu=99.9,
+                memory=50.0,
+                success_rate=100.0,
+                failure_count=0,
+                session_count=1,
+            ),
+            _kpi_v7_row(
+                pod="pod-cpu-high",
+                start="not-a-valid-time",
+                cpu=99.9,
+                memory=50.0,
+                success_rate=100.0,
+                failure_count=0,
+                session_count=1,
+            ),
+        ),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-cpu-normal",
+        cpu=_kpi_v7_days(60.0, 65.0, 75.0),
+        memory=_kpi_v7_days(41.0, 42.0, 43.0),
+        success_rate=_kpi_v7_days(100.0, 100.0, 100.0),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(20, 21, 22),
+        baseline=80.0,
+        expected_status="normal",
+        extra_rows=(
+            _kpi_v7_row(
+                pod="pod-cpu-normal",
+                start="2026-09-17 08:00:00",
+                cpu=65.0,
+                memory=42.0,
+                success_rate=100.0,
+                failure_count=0,
+                session_count=21,
+            ),
+        ),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-no-baseline",
+        cpu=_kpi_v7_days(50.0, 55.0, 60.0),
+        memory=_kpi_v7_days(45.0, 46.0, 47.0),
+        success_rate=_kpi_v7_days(100.0, 100.0, 100.0),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(30, 31, 32),
+        expected_status="no_baseline",
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-success-low",
+        cpu=_kpi_v7_days(50.0, 55.0, 60.0),
+        memory=_kpi_v7_days(45.0, 46.0, 47.0),
+        success_rate=_kpi_v7_days(99.5, 99.0, 98.5),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(40, 41, 42),
+        expected_status="attention",
+        expected_reasons=("success_rate_below_100",),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-failures",
+        cpu=_kpi_v7_days(50.0, 55.0, 60.0),
+        memory=_kpi_v7_days(45.0, 46.0, 47.0),
+        success_rate=_kpi_v7_days(99.8, 99.7, 99.6),
+        failure_count=_kpi_v7_days(1, 2, 4),
+        session_count=_kpi_v7_days(50, 51, 52),
+        expected_status="attention",
+        expected_reasons=("failure_count_positive",),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-memory",
+        cpu=_kpi_v7_days(50.0, 55.0, 60.0),
+        memory=_kpi_v7_days(55.0, 62.0, 78.0),
+        success_rate=_kpi_v7_days(100.0, 100.0, 100.0),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(60, 61, 62),
+        expected_status="observe",
+        expected_reasons=("memory_trend_display_only",),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-no-points",
+        expected_status="unjudgeable",
+        expected_reasons=("no_effective_points",),
+        extra_rows=(
+            _kpi_v7_row(pod="pod-no-points", start="2026-09-18 08:00:00", reliability="Unreliable", cpu=88.8),
+            _kpi_v7_row(pod="pod-no-points", start="2026-09-18 08:15:00", cause="SensorFault", cpu=77.7),
+            _kpi_v7_row(pod="pod-no-points", start="not-a-valid-time", cpu=66.6),
+        ),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-display-only",
+        cpu=_kpi_v7_days(10.0, 10.0, 10.0),
+        memory=_kpi_v7_days(20.0, 21.0, 22.0),
+        success_rate=_kpi_v7_days(100.0, 100.0, 100.0),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(42, 43, 44),
+        unknown_metric=(("7.5", "7.5", "7.5"), ("8.5", "8.5", "8.5"), ("9.5", "9.5", "9.5")),
+        expected_status="display_only",
+        expected_reasons=("display_only",),
+        extra_rows=(
+            _kpi_v7_row(pod="pod-display-only", start="2026-09-18 08:30:00", cpu="", memory=22.0, session_count=45),
+        ),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-missing",
+        expected_status="skip",
+        expected_reasons=("source_file_missing",),
+        source_pattern=f"kpi/{KPI_V7_FIXTURE_MISSING_FILE}",
+    ),
+)
+
+_KPI_V7_CONTAINER_SPECS: tuple[_KpiV7ObjectSpec, ...] = (
+    _KpiV7ObjectSpec(
+        pod="pod-container",
+        container="container-cpu-high",
+        cpu=_kpi_v7_days(80.0, 85.0, 91.0),
+        memory=_kpi_v7_days(50.0, 55.0, 60.0),
+        success_rate=_kpi_v7_days(100.0, 100.0, 100.0),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(10, 11, 12),
+        baseline=75.0,
+        expected_status="attention",
+        expected_reasons=("cpu_above_baseline",),
+        extra_rows=(
+            _kpi_v7_row(
+                pod="pod-container",
+                container="container-cpu-high",
+                start="2026-09-18 07:30:00",
+                cause="SensorFault",
+                cpu=99.9,
+            ),
+        ),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-container",
+        container="container-cpu-normal",
+        cpu=_kpi_v7_days(60.0, 65.0, 70.0),
+        memory=_kpi_v7_days(51.0, 52.0, 53.0),
+        success_rate=_kpi_v7_days(100.0, 100.0, 100.0),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(20, 21, 22),
+        baseline=75.0,
+        expected_status="normal",
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-container",
+        container="container-no-baseline",
+        cpu=_kpi_v7_days(40.0, 45.0, 50.0),
+        memory=_kpi_v7_days(52.0, 53.0, 54.0),
+        success_rate=_kpi_v7_days(100.0, 100.0, 100.0),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(30, 31, 32),
+        expected_status="no_baseline",
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-container",
+        container="container-memory",
+        cpu=_kpi_v7_days(50.0, 55.0, 60.0),
+        memory=_kpi_v7_days(60.0, 68.0, 80.0),
+        success_rate=_kpi_v7_days(100.0, 100.0, 100.0),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(40, 41, 42),
+        expected_status="observe",
+        expected_reasons=("memory_trend_display_only",),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-container",
+        container="container-success-low",
+        cpu=_kpi_v7_days(50.0, 55.0, 60.0),
+        memory=_kpi_v7_days(53.0, 54.0, 55.0),
+        success_rate=_kpi_v7_days(99.0, 98.0, 97.5),
+        failure_count=_kpi_v7_days(0, 0, 0),
+        session_count=_kpi_v7_days(50, 51, 52),
+        expected_status="attention",
+        expected_reasons=("success_rate_below_100",),
+    ),
+    _KpiV7ObjectSpec(
+        pod="pod-container",
+        container="container-failures",
+        cpu=_kpi_v7_days(50.0, 55.0, 60.0),
+        memory=_kpi_v7_days(54.0, 55.0, 56.0),
+        success_rate=_kpi_v7_days(99.8, 99.7, 99.6),
+        failure_count=_kpi_v7_days(1, 2, 3),
+        session_count=_kpi_v7_days(60, 61, 62),
+        expected_status="attention",
+        expected_reasons=("failure_count_positive",),
+    ),
+)
+
+
+def _kpi_v7_object_rows(spec: _KpiV7ObjectSpec) -> list[list[str]]:
+    rows: list[list[str]] = []
+    if spec.cpu or spec.memory or spec.success_rate or spec.failure_count or spec.session_count:
+        for day_index, (day, clocks) in enumerate(_KPI_V7_DAY_TIMES):
+            for point_index, clock in enumerate(clocks):
+                rows.append(
+                    _kpi_v7_row(
+                        pod=spec.pod,
+                        container=spec.container,
+                        start=f"{day} {clock}",
+                        cpu=spec.cpu[day_index][point_index] if spec.cpu else "",
+                        memory=spec.memory[day_index][point_index] if spec.memory else "",
+                        success_rate=spec.success_rate[day_index][point_index] if spec.success_rate else "",
+                        failure_count=spec.failure_count[day_index][point_index] if spec.failure_count else "",
+                        session_count=spec.session_count[day_index][point_index] if spec.session_count else "",
+                        unknown_metric=spec.unknown_metric[day_index][point_index] if spec.unknown_metric else "",
+                    )
+                )
+    rows.extend(spec.extra_rows)
+    return rows
+
+
+def _kpi_v7_csv(rows: list[list[str]]) -> bytes:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(KPI_V7_CSV_COLUMNS)
+    writer.writerows(rows)
+    return buffer.getvalue().encode("utf-8")
+
+
+def _kpi_v7_single_point_rows(*, pod: str, container: str = "", cpu: float) -> list[list[str]]:
+    return [
+        _kpi_v7_row(
+            pod=pod,
+            container=container,
+            start=KPI_V7_FIXTURE_ANCHOR_TIME,
+            cpu=cpu,
+            memory=50.0,
+            success_rate=100.0,
+            failure_count=0,
+            session_count=1,
+        )
+    ]
+
+
+def _kpi_v7_object_entries(specs: tuple[_KpiV7ObjectSpec, ...], unit_id: str) -> list[dict[str, object]]:
+    return [
+        {
+            "object_key": _kpi_v7_object_key(spec),
+            "measurement_unit_id": unit_id,
+            "namespace": "default",
+            "pod_name": spec.pod,
+            "container_name": spec.container,
+            "expected_status": spec.expected_status,
+            "expected_reasons": list(spec.expected_reasons),
+        }
+        for spec in specs
+    ]
+
+
+def _kpi_v7_binding_entries(specs: tuple[_KpiV7ObjectSpec, ...], unit_id: str) -> list[dict[str, object]]:
+    return [
+        {
+            "object_key": _kpi_v7_object_key(spec),
+            "measurement_unit_id": unit_id,
+            "metric_ids": [
+                "cpu_max_usage",
+                "success_rate",
+                "failure_count",
+                "physical_memory_usage",
+                "session_count",
+            ],
+            "source_path_patterns": [spec.source_pattern or f"kpi/{unit_id}_*_0_*.csv"],
+            "expected_status": spec.expected_status,
+            "expected_reasons": list(spec.expected_reasons),
+        }
+        for spec in specs
+    ]
+
+
+def _kpi_v7_manifest() -> dict[str, object]:
+    all_specs = (*_KPI_V7_POD_SPECS, *_KPI_V7_CONTAINER_SPECS)
+    return {
+        "schema_version": 1,
+        "package_kind": "kpi_v7_representative",
+        "fixture_id": KPI_V7_FIXTURE_ID,
+        "package_name": KPI_V7_FIXTURE_PACKAGE_NAME,
+        "synthetic": True,
+        "git_allowed": False,
+        "real_data": False,
+        "data_date": KPI_V7_FIXTURE_DATA_DATE,
+        "window": {
+            "start_date": KPI_V7_FIXTURE_WINDOW_START,
+            "end_date": KPI_V7_FIXTURE_WINDOW_END,
+            "timezone": "Asia/Shanghai",
+            "anchor_start_time": KPI_V7_FIXTURE_ANCHOR_TIME,
+        },
+        "measurement_units": [
+            {
+                "measurement_unit_id": "pod_metric_unit",
+                "measurement_unit_type": "POD",
+                "display_name": "Pod 指标测量单元",
+                "source_patterns": ["kpi/pod_metric_unit_*_0_*.csv"],
+            },
+            {
+                "measurement_unit_id": "container_metric_unit",
+                "measurement_unit_type": "CONTAINER",
+                "display_name": "Container 指标测量单元",
+                "source_patterns": ["kpi/container_metric_unit_*_0_*.csv"],
+            },
+        ],
+        "metric_definitions": [
+            {
+                "metric_id": "cpu_max_usage",
+                "source_column": "CPU Max Usage(%)",
+                "behavior": "cpu_guard",
+                "aggregation": "daily_max",
+                "unit": "%",
+                "uses_baseline": True,
+            },
+            {
+                "metric_id": "success_rate",
+                "source_column": "Success Rate(%)",
+                "behavior": "success_rate",
+                "aggregation": "daily_min",
+                "unit": "%",
+                "uses_baseline": False,
+            },
+            {
+                "metric_id": "failure_count",
+                "source_column": "Failure Count",
+                "behavior": "failure_count",
+                "aggregation": "daily_sum",
+                "unit": "count",
+                "uses_baseline": False,
+            },
+            {
+                "metric_id": "physical_memory_usage",
+                "source_column": "Physical Memory Usage(%)",
+                "behavior": "display_only",
+                "aggregation": "trend",
+                "unit": "%",
+                "uses_baseline": False,
+            },
+            {
+                "metric_id": "session_count",
+                "source_column": "Session Count",
+                "behavior": "display_only",
+                "aggregation": "trend",
+                "unit": "count",
+                "uses_baseline": False,
+            },
+        ],
+        "unknown_metrics": [
+            {
+                "source_column": "Custom Unknown Metric",
+                "behavior": "unknown_display_only",
+                "pending_confirmation": True,
+            }
+        ],
+        "objects": [
+            *_kpi_v7_object_entries(_KPI_V7_POD_SPECS, "pod_metric_unit"),
+            *_kpi_v7_object_entries(_KPI_V7_CONTAINER_SPECS, "container_metric_unit"),
+        ],
+        "bindings": [
+            *_kpi_v7_binding_entries(_KPI_V7_POD_SPECS, "pod_metric_unit"),
+            *_kpi_v7_binding_entries(_KPI_V7_CONTAINER_SPECS, "container_metric_unit"),
+        ],
+        "baselines": [
+            {
+                "object_key": _kpi_v7_object_key(spec),
+                "metric_id": "cpu_max_usage",
+                "value": spec.baseline,
+                "unit": "%",
+                "revision": 1,
+            }
+            for spec in all_specs
+            if spec.baseline is not None
+        ],
+        "expected": {
+            "cpu_over_baseline": [
+                {
+                    "object_key": _kpi_v7_object_key(spec),
+                    "today_max": max(spec.cpu[2]),
+                    "baseline": spec.baseline,
+                }
+                for spec in all_specs
+                if "cpu_above_baseline" in spec.expected_reasons
+            ],
+            "cpu_within_baseline": [
+                {
+                    "object_key": _kpi_v7_object_key(spec),
+                    "today_max": max(spec.cpu[2]),
+                    "baseline": spec.baseline,
+                }
+                for spec in all_specs
+                if spec.baseline is not None and spec.expected_status == "normal"
+            ],
+            "success_rate_below_100": [
+                {
+                    "object_key": _kpi_v7_object_key(spec),
+                    "today_min": min(spec.success_rate[2]),
+                }
+                for spec in all_specs
+                if "success_rate_below_100" in spec.expected_reasons
+            ],
+            "failure_count_positive": [
+                {
+                    "object_key": _kpi_v7_object_key(spec),
+                    "today_sum": sum(spec.failure_count[2]),
+                }
+                for spec in all_specs
+                if "failure_count_positive" in spec.expected_reasons
+            ],
+            "memory_trend": [
+                {
+                    "object_key": _kpi_v7_object_key(spec),
+                    "daily_max": [max(day) for day in spec.memory],
+                }
+                for spec in all_specs
+                if "memory_trend_display_only" in spec.expected_reasons
+            ],
+            "no_baseline_objects": [
+                _kpi_v7_object_key(spec) for spec in all_specs if spec.expected_status == "no_baseline"
+            ],
+            "no_effective_points_objects": [
+                _kpi_v7_object_key(spec) for spec in all_specs if spec.expected_status == "unjudgeable"
+            ],
+            "display_only_objects": [
+                _kpi_v7_object_key(spec) for spec in all_specs if spec.expected_status == "display_only"
+            ],
+            "missing_file_objects": [_kpi_v7_object_key(spec) for spec in all_specs if spec.expected_status == "skip"],
+            "invalid_metric_values": [
+                {
+                    "object_key": "default/pod-display-only",
+                    "source_column": "CPU Max Usage(%)",
+                    "start_time": "2026-09-18 08:30:00",
+                }
+            ],
+        },
+        "files": [
+            {
+                "name": name,
+                "measurement_unit_id": unit_id,
+                "period_minutes": period,
+                "volume": volume,
+                "role": role,
+                "present": present,
+            }
+            for name, unit_id, period, volume, role, present in _KPI_V7_FILES
+        ],
+        "scenarios": list(KPI_V7_FIXTURE_SCENARIOS),
+        "duplicate_points": {
+            "object_key": "default/pod-cpu-normal",
+            "start_time": "2026-09-17 08:00:00",
+            "count": 2,
+        },
+        "derived_probes": {
+            "boundary-no-matching-files": (
+                "在隔离临时任务中删除或排除全部 pod/container 分卷 0 CSV 后重跑，断言返回 skip 与明确 skip_reason。"
+            ),
+            "boundary-corrupted-evidence": (
+                "在隔离临时任务中损坏单个 evidence 文件后读取，断言结果快照仍可用且下钻返回稳定不可用状态。"
+            ),
+        },
+    }
+
+
+def _kpi_v7_member_content(name: str, unit_id: str, role: str) -> bytes:
+    if name == "pod_metric_unit_15_0_202609180000.csv":
+        return _kpi_v7_csv([row for spec in _KPI_V7_POD_SPECS for row in _kpi_v7_object_rows(spec)])
+    if name == "container_metric_unit_15_0_202609180000.csv":
+        return _kpi_v7_csv([row for spec in _KPI_V7_CONTAINER_SPECS for row in _kpi_v7_object_rows(spec)])
+
+    container = "container-cpu-high" if unit_id == "container_metric_unit" else ""
+    pod = "pod-container" if container else "pod-cpu-high"
+    cpu = 10.0 if role == "period_candidate" else 99.9
+    return _kpi_v7_csv(_kpi_v7_single_point_rows(pod=pod, container=container, cpu=cpu))
+
+
+def build_kpi_v7_fixture(directory: Path) -> Path:
+    """生成固定、幂等的 KPI v7 代表性合成包，覆盖 SC-012 与关键排除边界。"""
+    directory.mkdir(parents=True, exist_ok=True)
+    output = directory / KPI_V7_FIXTURE_PACKAGE_NAME
+    members = {
+        name: _kpi_v7_member_content(name, unit_id, role)
+        for name, unit_id, _period, _volume, role, present in _KPI_V7_FILES
+        if present
+    }
+    performance = _zip_bytes(members)
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        _add_bytes(
+            archive,
+            f"{UMF_SCENE_ROOT}/Performance Measurement Results/{KPI_V7_FIXTURE_PERF_RESULT_NAME}",
+            performance,
+        )
+        _add_bytes(
+            archive,
+            KPI_V7_FIXTURE_MANIFEST_PATH,
+            json.dumps(_kpi_v7_manifest(), ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8"),
+        )
+    return output
+
+
 def _kpi_v6_workbench_source_file(network_element_type: str) -> str:
     return f"ne333_Call_Media_{network_element_type.upper()}_15_0_20261105000000.csv"
 
@@ -1703,3 +2397,5 @@ if __name__ == "__main__":
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.cwd() / "uploads"
     uploads_path = build_real_package(target)
     print(f"已生成上传样例: {uploads_path} ({uploads_path.stat().st_size} bytes)")
+    v7_path = build_kpi_v7_fixture(target)
+    print(f"已生成 KPI v7 合成样例: {v7_path} ({v7_path.stat().st_size} bytes)")
