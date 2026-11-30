@@ -2,13 +2,12 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/http";
+import { KpiResultViews } from "../components/kpi-v7/KpiResultViews";
 import {
   getKpiTaskSummaryV7,
   listKpiTaskMetricsV7,
   type KpiMetricResultPageV7,
-  type KpiMetricResultV7,
   type KpiResultStateV7,
-  type KpiResultStatusV7,
   type KpiResultViewV7,
   type KpiStateReasonV7,
   type KpiTaskSummaryV7,
@@ -68,15 +67,6 @@ const STATE_REASON_COPY: Record<KpiStateReasonV7, string> = {
   configuration_conflict: "测量单元配置存在冲突，请先完成配置核对",
 };
 
-const STATUS_LABELS: Record<KpiResultStatusV7, string> = {
-  attention: "需处理",
-  normal: "正常",
-  observe: "观察",
-  no_baseline: "暂无基线",
-  unjudgeable: "无法判定",
-  data_error: "数据异常",
-};
-
 function classifyError(error: unknown): PageError {
   if (error instanceof ApiError) {
     if (error.code === "scene_cleaned") {
@@ -94,11 +84,6 @@ function classifyError(error: unknown): PageError {
     kind: "error",
     message: error instanceof Error ? error.message : "请求失败，请稍后重试",
   };
-}
-
-function formatNumber(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 }).format(value);
 }
 
 function formatTimestamp(value: string): string {
@@ -251,58 +236,6 @@ function InlineMetricsState({
       <button type="button" className="kpi-v7-button" onClick={onRetry}>
         重试
       </button>
-    </div>
-  );
-}
-
-function ResultTable({ items }: { items: KpiMetricResultV7[] }) {
-  return (
-    <div className="kpi-v7-table-wrap">
-      <table className="kpi-v7-table">
-        <thead>
-          <tr>
-            <th scope="col">状态</th>
-            <th scope="col">指标 / 测量对象</th>
-            <th scope="col">标签</th>
-            <th scope="col">当天值</th>
-            <th scope="col">关注原因</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.metric_result_id} data-testid="kpi-v7-result-row">
-              <td>
-                <span className={`kpi-v7-status is-${item.status}`}>
-                  {STATUS_LABELS[item.status]}
-                </span>
-              </td>
-              <td>
-                <div className="kpi-v7-metric-cell">
-                  <span className="kpi-v7-metric-name">{item.metric.name_zh}</span>
-                  <span className="kpi-v7-metric-object">
-                    {item.measurement_unit_id} · {item.object.display_name}
-                  </span>
-                </div>
-              </td>
-              <td>
-                <div className="kpi-v7-tag-list">
-                  <span className="kpi-v7-tag is-behavior">{item.primary_behavior_label}</span>
-                  {item.additional_tags.map((tag) => (
-                    <span key={tag.tag_id} className="kpi-v7-tag">
-                      {tag.name}
-                    </span>
-                  ))}
-                </div>
-              </td>
-              <td className="kpi-v7-number">
-                {formatNumber(item.today.value)}
-                {item.metric.display_unit ? item.metric.display_unit : ""}
-              </td>
-              <td className="kpi-v7-reason">{item.status_reason ?? item.status_detail ?? "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }
@@ -612,7 +545,10 @@ function TaskKpiResultPageContent({ taskId }: { taskId: string }) {
             ) : metricsStatus === "loading" && !activeMetricsPage ? (
               <PageSkeleton />
             ) : hasResults && activeMetricsPage ? (
-              <ResultTable items={activeMetricsPage.items} />
+              <KpiResultViews
+                items={activeMetricsPage.items}
+                measurementUnits={activeMetricsPage.measurement_units}
+              />
             ) : (
               <div className="kpi-v7-empty" role="status" aria-label={`${viewMeta.label}为空`}>
                 <h3>{viewMeta.emptyTitle}</h3>

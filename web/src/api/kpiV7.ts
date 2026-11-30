@@ -15,6 +15,7 @@ export type KpiResultViewV7 = components["schemas"]["KpiResultViewV7Enum"];
 export type KpiResultStateV7 = components["schemas"]["KpiResultStateV7"];
 export type KpiStateReasonV7 = components["schemas"]["KpiStateReasonV7"];
 export type KpiResultStatusV7 = components["schemas"]["KpiResultStatusV7"];
+export type KpiResultMeasurementUnitV7 = components["schemas"]["KpiResultMeasurementUnitV7"];
 
 export interface KpiMetricResultQueryV7 {
   view: KpiResultViewV7;
