@@ -2601,10 +2601,9 @@ paths:
       tags:
       - KpiMeasurementScope
       summary: 分页查询测量单元绑定诊断
-      description: 正常入库自动确认绑定；本接口只用于诊断和单条异常修正，不提供批量确认。
+      description: 正常入库自动确认绑定；本接口只用于诊断和单条异常修正，不提供批量确认。v6 诊断入口已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/measurement-bindings。
       operationId: listKpiMeasurementBindingsV6
       deprecated: true
-      description: v6 诊断入口已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/measurement-bindings。
       parameters:
       - $ref: '#/components/parameters/NetworkElementTypeQuery'
       - $ref: '#/components/parameters/Page'
@@ -2969,10 +2968,9 @@ paths:
       - KpiWorkbench
       summary: 获取 KPI 工作台汇总
       description: 返回当前任务冻结范围内的全局汇总。needs_attention 与 no_action 互斥， 且二者之和等于当前任务可用的团队关注数；不可用关注项单独计数。 如果任务没有 v6 KPI 快照，固定返回
-        409 task_result_requires_rebuild。
+        409 task_result_requires_rebuild。v6 工作台汇总已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/tasks/{task_id}/summary。
       operationId: getKpiTaskSummaryV6
       deprecated: true
-      description: v6 工作台汇总已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/tasks/{task_id}/summary。
       parameters:
       - $ref: '#/components/parameters/TaskId'
       responses:
@@ -2996,10 +2994,9 @@ paths:
       - KpiWorkbench
       summary: 分页查询 KPI 结果视图
       description: view=needs_attention 只返回团队关注中需处理的可用指标； view=team_focus 返回团队关注中可用和不可用的全部项； view=all 返回任务快照中的全部指标。total 是应用筛选后的分页总数，
-        view_total 是筛选前该视图总数，用于显示“当前可见 x / 总计 y”。 排序固定为 needs_attention_group、importance_rank、measurement_unit_id、metric_resource_id。
+        view_total 是筛选前该视图总数，用于显示“当前可见 x / 总计 y”。 排序固定为 needs_attention_group、importance_rank、measurement_unit_id、metric_resource_id。v6 结果视图已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/tasks/{task_id}/metrics。
       operationId: listKpiTaskMetricsV6
       deprecated: true
-      description: v6 结果视图已冻结，仅供旧客户端兼容；新工作台与服务不得调用。替代入口为 /api/v7/kpi/tasks/{task_id}/metrics。
       parameters:
       - $ref: '#/components/parameters/TaskId'
       - name: view
