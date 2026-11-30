@@ -58,7 +58,7 @@
 - [x] T019A 在 `app/services/rule_network_assignments.py`、`app/api/rule_network_assignments_v2.py`、`docs/api/openapi.yaml`、`tests/test_rule_network_assignments_v2.py` 将四个普通规则归属 operation 迁移到 `/api/v2/rule-network-assignments`，保留四张资产表；失败测试：资产丢失、迁移 operation 计数不为 4/4、v7 DTO 污染规则归属时失败；证据：operation 级迁移清单与 API 测试通过。T019A 依赖 T001。
 - [x] T019B 在 `app/api/router.py`、`app/main.py`、`tests/test_kpi_v7_route_mount.py` 完成 T017 包壳和 T019A v2 迁移路由的运行时挂载；失败测试：旧 v7 path 未注册、v2 迁移路由不可达或路由包重复注册时失败；证据：路由快照测试通过。T019B 依赖 T017 与 T019A，不删除旧 KPI routes，也不在领域 API 未完成时断言完整运行时 OpenAPI equality。
 - [x] T019C 在 `app/api/router.py`、`app/main.py`、`tests/test_kpi_v7_route_mount.py` 聚合 imports/results/evidence/config/audits/baselines/tags 全部领域路由，并使用 T003B 深度门禁验证运行时 operation 集合和静态 OpenAPI 完全一致；失败测试：任一领域路由未挂载、重复挂载、operation 缺失或 schema 深度不一致时失败；证据：运行时 OpenAPI 深度 equality 与 operation manifest 通过。T019C 依赖 T006B、T022、T028、T033、T033A、T039、T045、T019B、T003B。
-- [ ] T020 [P] 更新 `docs/architecture.md`、`docs/data-model.md`、`docs/design/mechanisms.md`、`docs/design/DESIGN.md` 的 v7 数据流、文件快照和旧结构退役说明；失败测试：文档仍描述任务级 KPI 入库、7 日趋势、v6 快照、旧 v6 主入口或非 Pod/Container 范围时失败；证据：链接检查与关键口径扫描通过。T020 依赖 T001，之后可与其他实现任务并行但必须最终复核。
+- [x] T020 [P] 更新 `docs/architecture.md`、`docs/data-model.md`、`docs/design/mechanisms.md`、`docs/design/DESIGN.md` 的 v7 数据流、文件快照和旧结构退役说明；失败测试：文档仍描述任务级 KPI 入库、7 日趋势、v6 快照、旧 v6 主入口或非 Pod/Container 范围时失败；证据：链接检查与关键口径扫描通过。T020 依赖 T001，之后可与其他实现任务并行但必须最终复核。
 
 **检查点 2**：基础层完成；用户故事只能消费冻结的配置、selector、snapshot、API 和前端客户端边界。
 

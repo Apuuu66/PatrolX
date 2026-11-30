@@ -105,8 +105,8 @@ python build.py lint
   `scripts/create_default_admin.py` 初始化默认管理员，目标管理员已存在时可重置密码。
 - 一次上传一个包，创建一个任务。
 - 任务之间串行消费；任务内按 `EXTRACT → PREPARE → INSPECT → 收尾` 固定屏障执行，`PREPARE` / `INSPECT` 阶段内最多 4 个进程并行（固定并行度，无配置入口）。
-- SQLite 是界面汇总查询的权威来源：任务快照（元数据、运行字段、准备摘要）、规则结果、KPI 最终结果、日聚合、generation 与文件清单索引、设备台账和 KPI 配置均保存在 DB；KPI 原始逐点数据只写入 Parquet generation，不进入 SQLite。
-- `uploads/`、`output/` 保存原始包、解压数据、规则 JSON 副本、KPI Parquet/manifest、执行日志和报告，按留存策略只保留最近 50 个任务的现场。
+- SQLite 是界面核心查询的权威来源：任务快照（元数据、运行字段、准备摘要）、规则结果、v7 KPI 配置实体、发布元数据、设备台账和规则归属均保存在 DB。KPI 任务结果只写入 `output/<task_id>/kpi/`，不进入 SQLite。
+- `uploads/`、`output/` 保存原始包、解压数据、规则 JSON 副本、KPI 结果现场（`current.json`、generation、summary/result shard、evidence）、执行日志和报告，按留存策略只保留最近 50 个任务的现场。
 - 前端通过 `/api/v2` 访问后端，API 客户端由 OpenAPI 生成。
 
 启动：
@@ -175,12 +175,16 @@ python build.py run
 
 8. **终态发布与留存治理**
    - 任务进入终态时，父进程先用快速事务发布任务行（含 `last_run_at`、`duration_ms`、`preparation`）与全部规则结果（含 `pkg.extract.main`、`pkg.extract.classification`），随后写 `task.json`。
-   - KPI 规则将逐点数据写入任务现场的 Parquet generation；manifest 与文件清单记录 SHA-256、行数、分区和时间范围，Parquet 是逐点数据的唯一权威来源。
-   - v6 终态发布在 SQLite 中整批写入 KPI 范围快照、最终指标结果、日聚合、active generation 与文件清单索引；核心汇总、筛选、关注与趋势查询只读 SQLite，证据按需读取 Parquet，技术分析读取 SQLite 历史与 active generation 元数据，明细不可用时保持 `200` 降级。KPI 发布失败只记录 `task_kpi_v6_publish_failed`，不回滚已经可见的任务终态。
+   - KPI 规则把结果写入任务私有文件现场 `output/<task_id>/kpi/`：`config-snapshot.json` 冻结配置，
+     `current.json` 是唯一活动 generation 指针，`summary.json` 与有界 `result.json` 根索引/shard 承载汇总与列表，
+     按需 evidence 文件承载三天窗口。SQLite 不保存任务级指标结果、日聚合或原始点。
+   - 终态发布顺序固定为 staging 校验 → generation rename/fsync → `publish-intent.json` → `current.json`
+     原子替换/fsync → `publish-commit.json`。只有 `publish-commit.json` 持久化后任务才进入 `completed`；
+     发布失败且已有旧 current 时继续读旧 generation，首次失败返回 `409 kpi_result_not_ready`，不回滚已可见终态。
    - 启动回填可从终态 `system.json` 与规则结果恢复缺失 `task.json` 的任务，但不回填、不读取 KPI 逐点 JSONL，也不从现场重建缺失的历史点。
    - 终态发布完成并写出现场文件后触发留存清理。
-   - 留存清理通过 purge job 只删除磁盘现场，不删除数据库业务行，仅把 active generation 和文件索引标记为文件已清理；保留集合 = 按 `COALESCE(last_run_at, created_at)` 倒序的前 50 个任务 ∪ 全部 `pending` / `running` 任务。
-   - 重跑、全量/增量重建与单规则重跑整批替换任务规则结果、KPI 最终结果与日聚合，并发布新的 active generation；旧 generation 只按清理协议回收，不在查询路径中形成混合版本。
+   - 留存清理通过 purge job 只删除 `output/<task_id>/kpi/`，保留父目录、上传包、`.kpi-result.lock`、报告、任务元数据和 v7 配置资产；completed fence 持久化在 `task_data_purge_jobs`。保留集合 = 按 `COALESCE(last_run_at, created_at)` 倒序的前 50 个任务 ∪ 全部 `pending` / `running` 任务。
+   - 重跑、全量/增量重建与单规则重跑整批替换任务规则结果，并创建新的 KPI generation；旧 generation 只按清理协议回收，不在查询路径中形成混合版本。
    - 执行日志与报告不入库，随现场清理一同消失；现场缺失时报告/日志接口返回 410 `scene_cleaned`，重跑与重建返回 410 并提示重新上传同名数据包、确认覆盖后全量重建。
    - 界面重传同名包先弹覆盖确认，确认后清空旧任务并用当前数据包全量重建（033 FR-024、034 FR-013）。创建接口的同名 checksum 恢复矩阵仅作探测未命中兜底：现场缺失且 checksum 一致时写回 `uploads/<task_id>/` 现场（不自动重跑），不一致返回 409 `package_checksum_conflict`。
 
@@ -248,13 +252,13 @@ output/
 
 生命周期：
 
-- 数据库保存任务行、规则结果、KPI 最终结果、日聚合及 generation/文件清单索引，作为界面核心查询的权威来源；任务派生数据可按留存或显式删除策略清理，四类局点设备台账是永久资产。
+- 数据库保存任务行、规则结果、v7 KPI 配置实体与发布元数据，作为界面核心查询的权威来源；KPI 任务结果保存在 `output/<task_id>/kpi/` 文件现场，可按留存或显式删除策略清理，四类局点设备台账是永久资产。
 - `.classification.staging/` 只存在于分类执行期间；发布成功后删除，失败则回滚并清理。
 - manifest v5 是分类目录、entries、ignored、conflicts、failures 和 catalog 的一致性凭据；目录扫描结果不构成事实。
 - 保留集合 = 按 `COALESCE(last_run_at, created_at)` 倒序的前 50 个任务 ∪ 全部 `pending` / `running` 任务（执行中的任务豁免清理）。
 - 清理范围：`uploads/<task_id>/`、`output/<task_id>/` 中不在保留集合内的任务目录，以及 `uploads/` 根目录中可派生已知 task_id 的散包；无法归属到已知任务的目录与散包不删除。
 - 清理触发点：每次任务终态发布完成后（完成/失败/重跑/重建/单规则重跑，含本地 CLI）；创建接口的兜底恢复写回现场不触发清理，界面覆盖重建按删除 + 重建的正常终态触发。
-- retention 只通过 purge job 清理磁盘现场，不删除任务行和四类台账；现场被清理后任务列表、详情、规则结果、发现、KPI 日趋势与台账仍从 DB 可查，KPI 证据因 Parquet 文件已清理返回 `424 kpi_evidence_unavailable`，技术分析保留 `200` 降级。删除失败的目录记录结构化日志，由下一次任务结束时的清理重试。
+- retention 只通过 purge job 清理 `output/<task_id>/kpi/`，不删除任务行、规则结果、四类台账和 v7 配置资产；清理后任务列表、详情、规则结果、发现与台账仍从 DB 可查，KPI summary/metrics/evidence 返回 `410 scene_cleaned`。删除失败的目录记录结构化日志，由下一次任务结束时的清理重试。
 - `.main/` 是任务现场的一部分，随现场清理一同删除。
 - 显式删除任务先以事务写入 purge fence 并删除全部任务派生 DB 行，再通过可重试 purge job 删除 `uploads/<task_id>/` 与 `output/<task_id>/`；物理删除失败不回滚逻辑删除，也不影响四类局点设备台账资产。
 - retention 与显式删除都必须使用显式路径、lease/fence 和 purge job，禁止直接 `rmtree`；执行中任务、重跑中任务和未过期证据读取 lease 不得被误删。
@@ -468,7 +472,7 @@ docs/api/openapi.yaml
 
 原则：
 
-- 任务、系统、规则等既有接口使用 `/api/v2`；基础指标配置资源使用 `/api/v3`。
+- 任务、系统、规则等既有接口使用 `/api/v2`；KPI v7 配置与结果接口使用 `/api/v7/kpi`；规则网元归属迁移到 `/api/v2/rule-network-assignments`。
 - 资源接口直接返回资源 JSON，不套壳。
 - 创建/重跑类操作返回 `202 + Location`。
 - 错误响应统一为 `{code, message, detail}`。
@@ -493,7 +497,11 @@ python build.py gen-web-api
 | `/tasks/:taskId/report` | 报告预览 |
 | `/tasks/:taskId/logs` | 执行日志 |
 | `/inspectors` | 规则管理 |
-| `/kpi-resources` | 基础指标配置 |
+| `/tasks/:taskId/kpi` | KPI 结果工作台（任务详情唯一 KPI 入口） |
+| `/measurement-units` | 测量单元 |
+| `/metrics-labels` | 指标与标签 |
+| `/baselines` | 基线管理 |
+| `/tag-dictionary` | 标签字典 |
 | `/dicts` | 数据字典 |
 
 前端原则：
@@ -527,7 +535,7 @@ InspectionTask
 
 - 任务、系统、规则、发现使用契约 Schema 定义。
 - 本地 CLI 和在线 API 返回同一套结构，且都写入同一个 SQLite 快照，双模式结果一致。
-- 界面核心查询（任务列表/详情、规则结果、发现、KPI 指标与日趋势）唯一来源是 SQLite：规则结果按 `task_id + rule_code` 最新一次执行整批替换，不做版本历史；KPI 单指标证据不属于核心查询，按需读取 Parquet。
+- 界面核心查询（任务列表/详情、规则结果、发现）唯一来源是 SQLite：规则结果按 `task_id + rule_code` 最新一次执行整批替换，不做版本历史。KPI 任务结果不在 SQLite 中：summary/metrics 只读任务现场的 `current.json + summary.json/result.json`，单指标 evidence 按需读取目标 evidence 文件。
 - 规则结果 JSON 同时留在 `output/<task_id>/rules/` 作为执行期现场副本，供报告渲染与单规则重跑复用；现场缺失不影响界面查询。
 - `metric.key` 是跨任务稳定标识，不可随意变更。
 
@@ -535,9 +543,9 @@ InspectionTask
 
 默认存储：
 
-- SQLite：任务快照（元数据、运行字段 `last_run_at` / `duration_ms`、准备摘要、包 checksum）、任务规则/KPI 范围快照、v6 KPI 最终结果、日聚合、generation/文件清单索引、团队关注、规则网元归属与审计、局点设备台账资产，以及按网元类型隔离的 v6 测量单元、绑定、派生和维护口径。
-- KPI 基础资源：`deploy/data/kpi/base/` 只保存基础指标和预留单位；Git 是基础资源权威来源，SQLite 是动态口径权威来源。
-- 文件：原始包、解压数据、规则结果副本、报告、执行日志、KPI Parquet generation/manifest 和任务台账证据 `inventory.json`；文件是执行期现场，其中 KPI Parquet 是该任务逐点证据的唯一来源。
+- SQLite：任务快照（元数据、运行字段 `last_run_at` / `duration_ms`、准备摘要、包 checksum）、任务规则结果、KPI v7 配置实体（测量单元、对象、指标定义、绑定、标签、基线、revision、审计、幂等记录）、任务发布元数据、清理 fence、规则网元归属与审计、局点设备台账资产。SQLite 不保存任务级 KPI 指标结果、日聚合或原始点。
+- KPI 基础资源：Git 中的 v7 配置种子与合成 fixture 是可重复基线；SQLite 是运行期动态配置权威来源。
+- 文件：原始包、解压数据、规则结果副本、报告、执行日志、KPI 任务结果现场（`current.json`、generation、summary/result shard、evidence）和任务台账证据 `inventory.json`；文件是执行期现场，KPI 文件是该任务结果的唯一权威来源。
 - 结果文档按任务 → 规则平铺组织。
 - 磁盘现场留存：`uploads/<task_id>/` 与 `output/<task_id>/` 只保留最近 50 个任务（按 `COALESCE(last_run_at, created_at)` 倒序），执行中任务豁免；无配置入口，删除失败下次任务结束时重试。
 - 现场缺失语义：报告与执行日志接口返回 410 `scene_cleaned`；重跑/重建返回 410 并提示重新上传同名数据包、确认覆盖后全量重建；界面重传同名包先覆盖确认再全量重建，创建接口保留 checksum 兜底矩阵（一致写回现场、不一致 409 `package_checksum_conflict`）。
@@ -598,38 +606,60 @@ python build.py gen-web-api
 
 ### 7.8 KPI 测量单元巡检与结果工作台
 
-KPI CSV 允许表头前存在 `key：value` 元数据行；中英文表头互斥，中文按
-`测量开始时间`、`测量结束时间`、`周期(分钟)` 定位，英文按
-`StarTime`/`StartTime`、`EndTime`、`Period(Minute)` 定位；周期列之后的列均为指标值。
-成功率列为空时，仅当可唯一关联到业务主体相同的请求数列且请求数为 `0`，才记为不适用
-（`not_applicable_count`）并豁免空值异常；请求数大于 `0`、缺失或无法唯一关联时仍按异常处理。
-`Media Resource Creation Success Rate(%)`、`Media Resource Creation Requests Success Rate(%)`、
-`DC Resource Update Success Rate(%)`、`Data Channel Resource Update Requests Success Rate(%)`
-是四个独立指标，不因名称相近而自动合并。
+KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=7.0.0`）承载。巡检范围固定为
+Pod 与 Container 两类测量单元；selector 只接受 `{measurement_unit_id}_{period}_0_{12位}.csv`、分卷为 0
+且周期在冻结白名单内的 CSV，其他 CSV 记录 `out_of_scope_csv` 并跳过。selector 只做路径级粗筛，
+不 `open`、`stat`、hash 或读取 CSV 内容；parser 对每个最终选中 CSV 完整解析一次。
 
-现行 KPI 能力由单一业务规则 `kpi.measurement_units`（P1）承载，匹配 `^kpi/.*\.csv$` 与
-`^traffic/.*\.csv$`。v6 将巡检范围、查看关注和结果证据拆开：
+CSV 允许表头前存在 `key：value` 元数据行；中英文表头互斥，中文按 `测量开始时间`、`测量结束时间`、
+`周期(分钟)` 定位，英文按 `StarTime`/`StartTime`、`EndTime`、`Period(Minute)` 定位。全部选中 CSV
+解析完成后，只以范围内、分卷 0、冻结周期内且 `Reliability == "Reliable"`、`Cause.strip() == ""`
+的最新有效 `StarTime` 确定 `Asia/Shanghai` 自然日窗口，并取该日与前两日作为三天窗口；不得为求窗口
+重新打开 CSV。
 
-- **测量单元是唯一日常启停粒度**：测量单元启用后纳入其全部已确认基础指标和已定义派生指标。
-  指标资源、绑定、派生和维护配置不得再以 `enabled` 抑制巡检；配置不完整仍进入范围并显示
-  `needs_config` / `unjudgeable`，不得被裁掉或伪装成通过。
-- **自动入库**：CSV 指标列优先复用既有指标，跨测量单元无法唯一归属时记录冲突；
-  目录未覆盖的列自动创建。正常绑定自动进入 `confirmed`，人工只处理单条异常修正，不再提供批量确认。
-- **团队关注只影响查看**：关注身份为
-  `network_element_type + measurement_unit_id + metric_resource_id`，同一网元类型共享，初始为空，
-  不从旧指标 `enabled=true` 迁移。关注变更不改写任务结果、报告或历史，也不等于巡检范围。
-- **任务范围冻结**：任务真正开始时冻结普通业务规则集合、规则版本、归属 revision、注册表指纹、
-  KPI 配置指纹和指标集合。执行中修改测量单元、团队关注、规则归属或维护口径，只影响后续任务或显式重建。
-- **结果工作台**：默认“需处理”，另有“团队关注”和“全部指标”；汇总、视图计数与过滤均由 v6 服务端
-  统一计算。证据按指标按需读取，单个证据失败不阻断汇总或其他行。页面不提供健康分、风险排序、
-  旧 KPI 总览或独立单任务趋势入口。
-- **结果形态**：任务 KPI 范围和最终结果发布到 `task_kpi_scope_snapshots`、`task_kpi_scope_items`、
-  `task_kpi_metric_results_v6` 与 `task_kpi_metric_daily_aggregates_v6`；逐点数据发布到
-  `output/<task_id>/kpi/points/<generation_id>/` 下的 Parquet + manifest，SQLite 只保留
-  `task_kpi_point_generations` / `task_kpi_point_files` 索引。`metadata.measurement_units[]` 和
-  `metadata.daily_health` 仍作为规则结果现场副本。
-- **历史**：7 日趋势、跨任务历史和版本对比读取 SQLite 日聚合与最终结果；单指标证据只在现有证据抽屉中
-  按需读取对应 generation 的目标 Parquet 文件，不参与首屏汇总、需处理分组或排序。
+#### 配置与冻结
+
+长期配置只保存在 SQLite 的 v7 表族：测量单元、测量对象、指标定义、测量绑定、标签定义与分配、
+版本基线及 revision。指标的主行为固定为 `display_only`、`success_rate`、`failure_count`、`cpu_guard`、
+`memory_guard`；团队关注不是独立关系表，而是由 `team_focus` 标签推导的只读视图。绑定候选需人工确认后
+才进入执行；未知指标先创建 `pending` 指标定义，再创建 `candidate` 绑定；`display_only` 指标不创建基线。
+
+任务计算开始前生成一次 `config-snapshot.json`，冻结测量单元、对象、指标、绑定、标签与基线值及 revision；
+其 SHA-256 同时写入 `manifest.json`、`current.json`、`summary.json` 和 `result.json`。任务执行、重试与
+发布期间不得用数据库中的可变配置替换冻结快照。清空基线原子进入 `no_baseline` 并递增 revision；并发写
+同一 `expected_revision` 只有一个事务成功，另一个返回 `409 kpi_baseline_revision_conflict`。
+
+#### 结果发布
+
+任务结果只写入任务私有文件现场 `output/<task_id>/kpi/`，不向 SQLite 写入任务级指标结果、日聚合或原始点：
+
+1. 在 `kpi/.staging/<generation_id>/` 写入 `config-snapshot.json`、`manifest.json`、`summary.json`、
+   有界 `result.json` 根索引、全部 result row/index shard 与按需 evidence 文件。
+2. 校验 Schema、SHA-256、字节数、行数、分片上限与配置摘要后，原子 rename 为
+   `kpi/generations/<generation_id>/` 并 fsync。
+3. 写 `publish-intent.json`，原子替换 `current.json` 并 fsync `kpi/` 目录，最后写 `publish-commit.json`。
+4. 只有 `publish-commit.json` 持久化后任务才进入 `completed`；首次发布失败且没有可用 `current.json` 时
+   返回 `409 kpi_result_not_ready`，已有旧 current 时继续读旧 generation，绝不暴露新旧混合结果。
+
+generation 发布后不可变；重跑、重建或重新计算都创建新 generation。读取方只服务 active `current.json`，
+请求的 `generation_id` 不一致返回 `409 kpi_result_generation_stale`。summary 只读
+`current.json + summary.json`；metrics 每页只读 `current.json + result.json` 根索引与至多 8 个 shard；
+evidence 最多读 `current.json + result.json` 根索引、1 个 lookup shard、1 个 result row shard、
+`manifest.json` 和单个目标 evidence。summary/metrics 不得读取 manifest、config-snapshot、evidence、
+CSV 或原始点。逻辑结果行不超过 10000，任一 shard 不超过 4 MiB，shard 总数不超过 64、总大小不超过
+64 MiB，任一 row shard 不超过 200 行；任一上限先到即 fail-closed，禁止分页全扫或无界 shard 枚举。
+
+#### 结果工作台
+
+任务详情只保留一个 KPI 入口 `/tasks/:taskId/kpi`。页面固定提供“需处理 / 团队关注 / 全部指标”三个视图，
+默认“需处理”；需处理只包含 `attention`、`unjudgeable`、`data_error`，团队关注由冻结标签中
+`code="team_focus"` 推导，`no_baseline` 与 `observe` 不进入需处理。汇总、视图计数与筛选均由服务端计算，
+前端不复制第二套判定。组内固定排序为 `当前判定 → 昨日趋势 → 重要级别 → 稳定标识`。
+
+证据按指标按需打开，展示最近三天趋势、今日/昨日值、变化、原因、阈值、有效点、对象/周期和来源文件；
+证据窗口内没有点返回 `200 + points=[] + empty_state="no_points"`，文件缺失、损坏、Schema 非法或读取失败
+返回 `424 kpi_evidence_unavailable`。单个证据失败不阻断汇总或其他结果行。旧任务没有 v7 snapshot 时
+只显示重建提示，不提供 v5/v6 回退、降级展示或旧结果兼容面板。
 
 #### 规则网元归属
 
@@ -647,47 +677,25 @@ KPI CSV 允许表头前存在 `key：value` 元数据行；中英文表头互斥
   原任务快照中的规则，规则不在快照返回 `rule_not_in_task_scope`，注册表版本变化返回
   `rule_snapshot_version_mismatch`。
 
-#### KPI 日健康判定
-
-日健康只覆盖“测量单元启用 + 已确认绑定 + 已定义派生”的指标。停用测量单元和未确认绑定计入范围外原因，
-不进入 `unmatched_files` 业务异常。指标、绑定、派生或维护配置自身的旧 `enabled=false` 不再是执行门禁；
-迁移只记录恢复审计，不改写既有结果。当前判定和趋势是两套独立结论：
-
-| 维度 | 取值 | 规则 |
-| --- | --- | --- |
-| 当前判定 | `normal` / `warn` / `fail` / `pending_config` / `unable_to_judge` / `not_applicable` | 无方向、阈值、聚合方式、零值语义或派生公式时为待配置；无有效数据、读取失败或依赖缺失时为无法判定；无数据不得算正常 |
-| 较昨日 | `improved` / `stable` / `worsened` / `observe` / `no_baseline` | 仅在相同测量单元、指标、对象和周期之间比较；百分比默认容差 `0.2pp`，非百分比默认相对容差 `5%`，维护配置可覆盖 |
-
-基础指标按冻结的维护配置选择 `latest` / `mean` / `sum` / `max` / `min` 日聚合。只有 PatrolX 明确定义的
-派生成功率才按 `当日分子总和 / 当日分母总和 × 100` 计算；分母为零时为“不适用”，并保留分子、分母、公式、
-原始成功率一致性、对象、周期、首末测量时间和来源文件作为证据。源包直接提供的成功率（包括媒体资源创建、
-修改、删除及数据通道资源更新成功率）保持 `base` 指标，源值即最终值，不展示公式或分子分母，也不根据请求数、
-成功响应数或失败响应数重算、回填；源值为空时保持缺失。全零值只有在维护人员明确具名“预期为零”或
-“业务未触发”后才能给出业务结论，否则保持“待配置”。
-
 #### 在线入口与版本边界
 
 在线维护入口以 SQLite 为权威，字段与错误码以 `docs/api/openapi.yaml` 为准：
 
 | 能力 | 现行入口 |
 | --- | --- |
-| 结果工作台 | `/api/v6/kpi/tasks/{task_id}/summary`、`.../metrics`、`.../evidence`、`.../technical-analysis` |
-| 团队关注 | `GET/PATCH /api/v6/kpi/team-focus/{network_element_type}` |
-| 测量单元范围 | `GET /api/v6/kpi/measurement-units`、`PATCH /api/v6/kpi/measurement-units/{network_element_type}/{measurement_unit_id}` |
-| 绑定诊断与修正 | `GET /api/v6/kpi/measurement-bindings`、`PATCH /api/v6/kpi/measurement-bindings/{network_element_type}/{binding_id}` |
-| 历史停用恢复与待归属 | `/api/v6/kpi/legacy-recovery-audits`、`/api/v6/kpi/pending-attributions` |
-| 规则网元归属 | `/api/v6/kpi/rule-network-assignments`、`.../batch`、`.../{rule_code}`、`.../audits` |
+| 结果工作台 | `/api/v7/kpi/tasks/{task_id}/summary`、`.../metrics`、`.../metrics/{metric_result_id}/evidence` |
+| 测量单元与对象 | `/api/v7/kpi/measurement-units`、`.../{measurement_unit_id}`、`.../{measurement_unit_id}/objects` |
+| 指标定义 | `/api/v7/kpi/metrics`、`.../{metric_definition_id}` |
+| 绑定诊断与确认 | `/api/v7/kpi/measurement-bindings`、`.../{binding_id}` |
+| 标签字典 | `/api/v7/kpi/tags`、`.../{tag_id}` |
+| 版本基线 | `/api/v7/kpi/baselines`、`.../versions`、`.../{baseline_id}` |
+| 导入与审计 | `/api/v7/kpi/imports`、`/api/v7/kpi/audits` |
+| 规则网元归属 | `/api/v2/rule-network-assignments`、`.../batch`、`.../{rule_code}`、`.../audits` |
 
-`/api/v5/kpi/*` 保留为冻结兼容面，不得原地改变既有字段含义，不作为 v6 工作台的读取、写入或回退来源。
-其中合并绑定批量确认 `/api/v5/kpi/measurement-bindings/batch-confirm` 仅标记 `deprecated`，新 UI、新服务和
-执行器均不得调用；物理下线必须另行进行破坏性版本规划。`/api/v2/inspector-states*` 同样只作为 deprecated
-兼容影子，规则执行范围不得读取其 `enabled` 值。
-
-旧任务若不具有 v6 规则/KPI 快照，v6 工作台读取固定返回 `409 task_result_requires_rebuild`；不得即时从 v5
-推导、降级展示、迁移旧结果或在错误路径提供回退面板。唯一升级方式是任务列表行内“重建”：使用
-`POST /api/v2/tasks/{task_id}/rebuild`、`mode=full` 并二次确认，保持同一 `task_id`，按当前规则归属与 KPI
-配置重新生成快照。原始上传包只读；现场清理返回 `410 scene_cleaned`，原包缺失返回 `409 package_missing`，
-两者都必须引导重新上传同名包后再重建。
+旧 `/api/v6/kpi/*` 与 `/api/v5/kpi/*` 不再是工作台的读取、写入或回退来源；v6 路由、旧前端调用与旧 KPI
+表按 `legacy-cleanup-allowlist.json` 精确退役，v7 读取路径不得引用旧表。旧任务没有 v7 快照时返回
+`409 kpi_result_not_ready` 并引导重建；任务清理后返回 `410 scene_cleaned`；原始包缺失返回
+`409 package_missing`。原始上传包只读，重建保持同一 `task_id`。
 
 ### 7.9 扫描规则生成辅助
 
