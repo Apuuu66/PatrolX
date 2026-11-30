@@ -7,13 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from app.inspectors.base import Inspector
+from app.core.checksum import sha256_file
+from app.inspectors.base import Inspector, PrepareSpec
 from app.inspectors.registry import RuleRegistry
 from app.models.kpi_v7 import KpiUnitBundleRef
 from app.models.schemas import Priority, RuleCategory, RuleStatus, Severity
 from app.services.executor import Executor, RuleContext
 from app.services.scanning.catalog import CatalogEntry, TaskFileCatalog
-from app.services.unit_runtime import make_result
+from app.services.unit_runtime import PREPARE_REBUILT, make_result
 
 TASK_ID = "task_20260918_001"
 
@@ -230,3 +231,89 @@ def test_bundle_ref_is_rejected_when_outside_owner_directory(tmp_path: Path) -> 
 
     assert result.status == RuleStatus.ERROR
     assert "owner" in str(result.metadata.get("error"))
+
+
+def _make_kpi_prepare_rule(registry: RuleRegistry, calls: list[str]) -> Inspector:
+    def prepare(ctx: RuleContext) -> None:
+        calls.append("prepare")
+        target = ctx.prepared_dir / "kpi.measurement_units"
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "rows.jsonl").write_text('{"row":0}\n', encoding="utf-8")
+
+    def inspect(ctx: RuleContext) -> object:
+        calls.append("inspect")
+        assert (ctx.prepared_dir / "kpi.measurement_units" / "rows.jsonl").is_file()
+        return make_result(registry.get("kpi.measurement_units"), status=RuleStatus.PASS, summary="ok")
+
+    rule = Inspector(
+        code="kpi.measurement_units",
+        name="KPI",
+        category=RuleCategory.KPI,
+        severity=Severity.MEDIUM,
+        priority=Priority.P1,
+        rule_version="7.0.0",
+        description="测试 KPI prepare 缓存边界",
+        recommendation="无",
+        source_patterns=[r"kpi/.*\.csv"],
+        run=inspect,
+        prepare=PrepareSpec(code="prepare.kpi.measurement_units", owner_code="kpi.measurement_units", run=prepare),
+    )
+    return rule
+
+
+def test_kpi_prepare_bypasses_owner_sha_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """KPI prepare 必须每次重建，不得探测 marker 或按 owner Python SHA 命中缓存。"""
+    registry = RuleRegistry()
+    calls: list[str] = []
+    rule = _make_kpi_prepare_rule(registry, calls)
+    registry.register(rule)
+    owner_file = tmp_path / "owner_rule.py"
+    owner_file.write_text("version = 1\n", encoding="utf-8")
+    assert rule.prepare is not None
+    monkeypatch.setitem(rule.prepare.run.__globals__, "__file__", str(owner_file))
+
+    root = tmp_path / "output" / TASK_ID
+    catalog = _catalog(root, {"kpi/pod_metric_unit_15_0_202609180000.csv": b"pod-15"})
+    prepared = root / "prepared" / "kpi.measurement_units"
+    prepared.mkdir(parents=True)
+    (prepared / "rows.jsonl").write_text('{"row":0}\n', encoding="utf-8")
+    marker = prepared / ".prepare.sha256"
+    marker.write_text(sha256_file(owner_file), encoding="utf-8")
+    ctx = RuleContext(task_id=TASK_ID, data_dir=root, log=lambda *_: None)
+    ctx.catalog = catalog
+
+    executor = Executor(registry)
+    executor.run_all(ctx)
+    executor.run_all(ctx)
+
+    assert calls == ["prepare", "inspect", "prepare", "inspect"]
+    assert not marker.exists()
+
+
+def test_kpi_verify_one_path_forces_prepare_rebuild(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """verify-one 与在线单规则共用 run_rule_with_deps，且 KPI prepare 不走通用缓存。"""
+    registry = RuleRegistry()
+    calls: list[str] = []
+    rule = _make_kpi_prepare_rule(registry, calls)
+    registry.register(rule)
+    owner_file = tmp_path / "owner_rule.py"
+    owner_file.write_text("version = 1\n", encoding="utf-8")
+    assert rule.prepare is not None
+    monkeypatch.setitem(rule.prepare.run.__globals__, "__file__", str(owner_file))
+
+    root = tmp_path / "output" / TASK_ID
+    catalog = _catalog(root, {"kpi/pod_metric_unit_15_0_202609180000.csv": b"pod-15"})
+    prepared = root / "prepared" / "kpi.measurement_units"
+    prepared.mkdir(parents=True)
+    (prepared / "rows.jsonl").write_text('{"row":0}\n', encoding="utf-8")
+    marker = prepared / ".prepare.sha256"
+    marker.write_text(sha256_file(owner_file), encoding="utf-8")
+    ctx = RuleContext(task_id=TASK_ID, data_dir=root, log=lambda *_: None)
+    ctx.catalog = catalog
+
+    result = Executor(registry).run_rule_with_deps("kpi.measurement_units", ctx)
+
+    assert result.status == RuleStatus.PASS
+    assert calls == ["prepare", "inspect"]
+    assert ctx.prepare_states["kpi.measurement_units"] == PREPARE_REBUILT
+    assert not marker.exists()

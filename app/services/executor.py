@@ -41,6 +41,8 @@ from app.services.unit_runtime import (
     validate_bundle_refs,
 )
 
+KPI_RULE_CODE = "kpi.measurement_units"
+
 __all__ = [
     "Executor",
     "RuleContext",
@@ -179,7 +181,7 @@ class Executor:
 
     def _kpi_selected_files(self, code: str, ctx: RuleContext) -> list[Path] | None:
         """KPI 规则接入冻结 selector；未冻结配置时保持既有匹配行为。"""
-        if code != "kpi.measurement_units":
+        if code != KPI_RULE_CODE:
             return None
         snapshot_path = ctx.prepared_dir / code / "config-snapshot.json"
         if not snapshot_path.is_file():
@@ -203,6 +205,7 @@ class Executor:
     ) -> UnitPlan:
         """规划一个私有 prepare：匹配文件、缓存命中判定与载荷组装。"""
         plan = UnitPlan(unit_kind=UnitKind.PREPARE, code=prepare.code, owner_code=owner.code)
+        force_rebuild = force_rebuild or owner.code == KPI_RULE_CODE
         try:
             matched = self._matched_files(owner, ctx, sink=plan.logs)
         except ValueError:
@@ -267,7 +270,8 @@ class Executor:
         """prepare 结束后由父进程写缓存 marker 与状态：worker 不写任何结果产物。"""
         if outcome.prepare_state == PREPARE_REBUILT:
             owner = self.registry.get(plan.owner_code)
-            marker_path(ctx, plan.owner_code).write_text(rule_file_sha256(owner), encoding="utf-8")
+            if plan.owner_code != KPI_RULE_CODE:
+                marker_path(ctx, plan.owner_code).write_text(rule_file_sha256(owner), encoding="utf-8")
             ctx.prepare_states[plan.owner_code] = PREPARE_REBUILT
             ctx.log(
                 "info",
