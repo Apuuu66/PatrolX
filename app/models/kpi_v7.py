@@ -1118,7 +1118,6 @@ __all__ = [
     "KpiMeasurementUnitPatchV7",
     "KpiMeasurementUnitRefV7",
     "KpiMeasurementUnitRunStatusV7",
-    "KpiMeasurementUnitTypeV7",
     "KpiMeasurementUnitV7",
     "KpiMetricDefinitionAuditSnapshotV7",
     "KpiMetricDefinitionPageV7",
