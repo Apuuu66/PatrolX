@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.orm import Session
 
 from app.models.db import (
@@ -626,16 +627,38 @@ def update_baseline(
     request_id: str,
     request_fingerprint: str,
 ) -> KpiBaselineV7:
+    # 先用条件更新占用 revision，再读取当前行：并发写同一 expected_revision 时
+    # 只有一个事务能命中，另一个稳定返回 409，避免读后写造成的丢失更新。
+    guarded = session.execute(
+        sa_update(KpiV7Baseline)
+        .where(
+            KpiV7Baseline.baseline_id == baseline_id,
+            KpiV7Baseline.revision == patch.expected_revision,
+        )
+        .values(revision=patch.expected_revision + 1)
+        .execution_options(synchronize_session=False)
+    )
+    if guarded.rowcount != 1:
+        row = repository.get_baseline_row(session, baseline_id)
+        _check_revision("baseline", row, patch.expected_revision)
+        raise KpiConfigError(
+            409,
+            "kpi_baseline_revision_conflict",
+            "资源已被其他请求更新",
+            {"expected_revision": int(patch.expected_revision), "current_revision": int(row.revision)},
+        )
     row = repository.get_baseline_row(session, baseline_id)
-    _check_revision("baseline", row, patch.expected_revision)
+    if row is None:  # pragma: no cover - 条件更新命中后行必然存在
+        raise KpiConfigError(404, "kpi_baseline_not_found", "资源不存在")
     metric = session.get(KpiV7MetricDefinition, row.metric_definition_id)
     if metric is None or metric.primary_behavior != KpiPrimaryBehaviorV7.CPU_GUARD.value:
         raise KpiConfigError(409, "kpi_baseline_unsupported_metric", "只有 CPU 指标可以建立基线")
     before = _baseline_snapshot(row)
+    before["revision"] = int(patch.expected_revision)
     old_value = row.baseline_value
     row.baseline_value = patch.baseline_value
     row.state = "no_baseline" if patch.baseline_value is None else "active"
-    row.revision = int(row.revision) + 1
+    row.revision = int(patch.expected_revision) + 1
     row.value_updated_by = actor
     row.value_updated_at = _now()
     row.updated_at = row.value_updated_at
