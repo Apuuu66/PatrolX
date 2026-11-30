@@ -530,3 +530,32 @@ def test_second_publish_tracks_previous_and_gc(tmp_path: Path, isolated_db: Path
     assert current["previous_manifest"] is not None
     assert (task_root / "kpi" / "generations" / GENERATION_1).exists()
     assert (task_root / "kpi" / "generations" / GENERATION_2).exists()
+
+
+@pytest.mark.parametrize(
+    ("status", "reason", "detail"),
+    [
+        ("normal", "display_only", "仅展示指标不参与需处理判定。"),
+        ("observe", "memory_trend_display_only", "内存仅展示最近 3 天趋势，不进入需处理。"),
+    ],
+)
+def test_publish_accepts_display_status_reasons(
+    tmp_path: Path,
+    isolated_db: Path,
+    status: str,
+    reason: str,
+    detail: str,
+) -> None:
+    """T009 evaluator 产出的仅展示类 status_reason 必须能通过发布校验。"""
+    task_root = tmp_path / "output" / TASK_ID
+    draft = _draft(GENERATION_1)
+    draft.rows[0]["status"] = status
+    draft.rows[0]["status_reason"] = reason
+    draft.rows[0]["status_detail"] = detail
+    draft.summary["counts"]["needs_attention_total"] = 0
+    draft.summary["units"][0]["needs_attention_total"] = 0
+
+    result = snapshot.publish_snapshot(task_root, draft)
+
+    assert result.publish_epoch == 1
+    snapshot.validate_generation(task_root / "kpi" / "generations" / GENERATION_1, task_id=TASK_ID)

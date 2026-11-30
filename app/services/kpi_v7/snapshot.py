@@ -108,6 +108,8 @@ STATUS_REASONS = frozenset(
         "file_parse_error",
         "invalid_metric_value",
         "configuration_conflict",
+        "display_only",
+        "memory_trend_display_only",
     }
 )
 SUMMARY_COUNT_KEYS = (

@@ -805,7 +805,7 @@ row shard 约束：
 - `additional_tags` 为 required、非 null 数组，每个元素只能包含以下四个 required 字段：`tag_id` 为 required/non-null string，`code` 为 required/non-null string，`name` 为 required/non-null string，`color` 为 required/nullable string 且仅允许显式 `null` 或 `#RRGGBB`。四个字段均原样投影到 `KpiTagRefV7`，不得回查当前标签；`is_team_focus` 必须与冻结标签中是否存在 `code="team_focus"` 一致。
 - `evidence.evidence_id` 是发布时 intended ID，required、非空字符串、不得为 `null`；即使 evidence 文件缺失、损坏或不可读，也只能令 `available=false` 并填写 `unavailable_reason`，不得清空、替换或从 API 补齐该 ID。
 - `today` 和 `trend` 只包含日级聚合；`aggregation` 固定为 `max | min | sum | latest`。CPU、成功率、失败数和内存分别使用 `max`、`min`、`sum`、`latest`。
-- CPU 基线使用 `status=configured` 并给出 `value_percent`；无基线为 `missing`；非 CPU 为 `not_applicable`。`status_reason` 固定枚举为 `cpu_above_baseline | success_rate_below_100 | failure_count_positive | no_baseline | no_effective_points | no_valid_start_time | file_parse_error | invalid_metric_value | configuration_conflict | null`。
+- CPU 基线使用 `status=configured` 并给出 `value_percent`；无基线为 `missing`；非 CPU 为 `not_applicable`。`status_reason` 固定枚举为 `cpu_above_baseline | success_rate_below_100 | failure_count_positive | no_baseline | no_effective_points | no_valid_start_time | file_parse_error | invalid_metric_value | configuration_conflict | display_only | memory_trend_display_only | null`。
 - row 不得嵌入 `frozen_config`、manifest、文件 hash 表、CSV 行、原始点、图表、HTML 或截图。配置依据只通过 root 的 `config_snapshot` 引用和 row 的冻结摘要表达。
 - 数据异常必须使用 `data_error`，不得伪装成 `normal`；异常点不参与业务判定。
 
