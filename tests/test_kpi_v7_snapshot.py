@@ -112,6 +112,14 @@ def _window() -> dict[str, Any]:
     }
 
 
+def _evidence_window() -> dict[str, Any]:
+    return {
+        "start_at": "2026-09-15T16:00:00.000Z",
+        "end_at": "2026-09-18T16:00:00.000Z",
+        "timezone": "Asia/Shanghai",
+    }
+
+
 def _selection() -> dict[str, Any]:
     return {
         "volume": 0,
@@ -213,7 +221,7 @@ def _evidence(result_id: str, evidence_id: str) -> dict[str, Any]:
             "source_column": "SUCCESS_RATE",
             "additional_tags": [{"tag_id": "tag_team", "code": "team_focus", "name": "团队", "color": "#00FF00"}],
         },
-        "window": _window(),
+        "window": _evidence_window(),
         "selection": _selection(),
         "baseline": {"status": "not_applicable", "value_percent": None, "frozen_at": None},
         "summary": {

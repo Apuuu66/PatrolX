@@ -223,6 +223,7 @@ _UNIT_SUMMARY_KEYS = frozenset(
     }
 )
 _WINDOW_KEYS = frozenset({"anchor_date", "start_at", "end_at", "timezone"})
+_EVIDENCE_WINDOW_KEYS = frozenset({"start_at", "end_at", "timezone"})
 _SELECTION_KEYS = frozenset({"volume", "period_minutes", "source_files"})
 _SOURCE_FILE_KEYS = frozenset({"source_file_id", "relative_path", "size_bytes", "sha256"})
 _MANIFEST_KEYS = frozenset(
@@ -624,6 +625,14 @@ def _validate_window(window: dict[str, Any], field_name: str) -> None:
         raise KpiSnapshotError("kpi_snapshot_invalid", f"{field_name}.timezone 必须是 Asia/Shanghai")
 
 
+def _validate_evidence_window(window: dict[str, Any], field_name: str) -> None:
+    _require_keys(window, _EVIDENCE_WINDOW_KEYS, field_name)
+    _validate_utc_millis(window["start_at"], f"{field_name}.start_at")
+    _validate_utc_millis(window["end_at"], f"{field_name}.end_at")
+    if window["timezone"] != "Asia/Shanghai":
+        raise KpiSnapshotError("kpi_snapshot_invalid", f"{field_name}.timezone 必须是 Asia/Shanghai")
+
+
 def _validate_source_file(item: dict[str, Any], field_name: str) -> None:
     _require_keys(item, _SOURCE_FILE_KEYS, field_name)
     _require_text(item["source_file_id"], f"{field_name}.source_file_id")
@@ -865,7 +874,7 @@ def _validate_evidence(
     if _validate_tag_list(metric["additional_tags"], "evidence.metric.additional_tags") != row["additional_tags"]:
         raise KpiSnapshotError("kpi_snapshot_invalid", "evidence.metric.additional_tags 与 result 行不一致")
 
-    _validate_window(_require_dict(evidence["window"], "evidence.window"), "evidence.window")
+    _validate_evidence_window(_require_dict(evidence["window"], "evidence.window"), "evidence.window")
     _validate_selection(_require_dict(evidence["selection"], "evidence.selection"), "evidence.selection")
 
     baseline = _require_dict(evidence["baseline"], "evidence.baseline")
