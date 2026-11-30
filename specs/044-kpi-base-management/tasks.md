@@ -114,7 +114,7 @@
 - [x] T032 [P] [US3] 在 `tests/contract/test_kpi_v7_config_api.py` 为测量单元、对象、指标定义、绑定、确认/忽略/冲突修复和 discovery DTO 编写契约测试；失败测试：`display_name` 缺失、confirmed 身份非三元组、未知测量单元可写或标签颜色非法时失败；证据：配置 API contract 测试通过。T032 依赖 T017；完成后方可进入 T033。
 - [x] T033 [US3] 在 `app/api/kpi_v7/config.py` 实现测量单元、对象、指标和绑定端点，复用 `config.py`/`repository.py` 的事务与审计接口；失败测试：viewer 可写、已确认绑定被覆盖、部分写入或 revision 未递增时失败；证据：API 集成、权限和事务测试通过。T033 依赖 T032、T017。
 - [x] T033A [US3] 在 `app/api/kpi_v7/audits.py`、`tests/test_kpi_v7_api_audits.py` 实现 `GET /api/v7/kpi/audits`，只返回追加审计并复用 T006 的查询与权限边界；失败测试：audit 路由 owner 缺失、viewer 可写、敏感快照泄露或分页/筛选与 OpenAPI 不一致时失败；证据：audit API 契约、权限和只读测试通过。T033A 依赖 T006、T017。
-- [ ] T034 [US3] 在 `web/src/pages/MeasurementUnitsPage.tsx`、`web/src/pages/MeasurementUnitsPage.test.tsx` 实现固定测量单元、对象列表、启停和 discovery 候选/冲突视图；失败测试：创建第三类测量单元、viewer 可编辑、对象状态派生错误时失败；证据：页面 Vitest 通过。T034 依赖 T033、T018A1。
+- [x] T034 [US3] 在 `web/src/pages/MeasurementUnitsPage.tsx`、`web/src/pages/MeasurementUnitsPage.test.tsx` 实现固定测量单元、对象列表、启停和 discovery 候选/冲突视图；失败测试：创建第三类测量单元、viewer 可编辑、对象状态派生错误时失败；证据：页面 Vitest 通过。T034 依赖 T033、T018A1。
 - [ ] T035 [US3] 在 `web/src/pages/MetricsLabelsPage.tsx`、`web/src/pages/MetricsLabelsPage.test.tsx` 及私有编辑抽屉实现指标主行为单选、附加标签多选、标签颜色展示和绑定确认；失败测试：修改主行为定义、猜测未知指标标签、编辑后当前任务重算时失败；证据：页面与交互测试通过。T035 依赖 T033、T018A1。
 - [ ] T036 [P] [US3] 在 `tests/test_kpi_v7_discovery_config.py` 补充 discovery 正常、冲突、未知指标、未知测量单元和已确认绑定保护场景；失败测试：候选覆盖 confirmed、未知指标未先建定义、范围外 CSV 被发现时失败；证据：服务测试和 fixture 场景映射通过。T036 依赖 T008B、T005B、T006。
 - [ ] T037 [P] [US3] 在 `web/e2e/kpi-v7-config.spec.ts` 只覆盖 US3 测量单元、指标标签、viewer/admin 权限、指标标签编辑和候选确认页面路径；失败测试：入口不可达、只读用户可保存、当前任务被重算或误覆盖其他用户故事时失败；证据：Playwright trace 与断言截图。T037 依赖 T034、T035、T018B 和 T004A1；完整八入口由 T050 覆盖。

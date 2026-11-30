@@ -76,3 +76,129 @@ export async function getKpiMetricEvidenceV7(
   );
   return requireData(data, "未读取到指标证据");
 }
+
+export type KpiMeasurementUnitV7 = components["schemas"]["KpiMeasurementUnitV7"];
+export type KpiMeasurementUnitPageV7 = components["schemas"]["KpiMeasurementUnitPageV7"];
+export type KpiMeasurementUnitPatchV7 = components["schemas"]["KpiMeasurementUnitPatchV7"];
+export type MeasurementUnitTypeV7 = components["schemas"]["MeasurementUnitTypeV7"];
+export type KpiMeasurementObjectV7 = components["schemas"]["KpiMeasurementObjectV7"];
+export type KpiMeasurementObjectPageV7 = components["schemas"]["KpiMeasurementObjectPageV7"];
+export type KpiLifecycleStateV7 = components["schemas"]["KpiLifecycleStateV7"];
+export type KpiBindingStateV7 = components["schemas"]["KpiBindingStateV7"];
+export type KpiMeasurementBindingV7 = components["schemas"]["KpiMeasurementBindingV7"];
+export type KpiMeasurementBindingPageV7 = components["schemas"]["KpiMeasurementBindingPageV7"];
+
+export interface KpiMeasurementUnitListQueryV7 {
+  search?: string;
+  measurement_unit_type?: MeasurementUnitTypeV7;
+  inspection_enabled?: boolean;
+  page?: number;
+  page_size?: number;
+}
+
+/** 查询固定测量单元列表。 */
+export async function listKpiMeasurementUnitsV7(
+  query: KpiMeasurementUnitListQueryV7 = {},
+): Promise<KpiMeasurementUnitPageV7> {
+  const { data } = await v7Client.GET("/api/v7/kpi/measurement-units", {
+    params: {
+      query: {
+        ...(query.search ? { search: query.search } : {}),
+        ...(query.measurement_unit_type
+          ? { measurement_unit_type: query.measurement_unit_type }
+          : {}),
+        ...(query.inspection_enabled === undefined ? {} : { inspection_enabled: query.inspection_enabled }),
+        page: query.page ?? 1,
+        page_size: query.page_size ?? 50,
+      },
+    },
+  });
+  return requireData(data, "未读取到测量单元");
+}
+
+/** 查询单个测量单元详情。 */
+export async function getKpiMeasurementUnitV7(
+  measurementUnitId: string,
+): Promise<KpiMeasurementUnitV7> {
+  const { data } = await v7Client.GET("/api/v7/kpi/measurement-units/{measurement_unit_id}", {
+    params: { path: { measurement_unit_id: measurementUnitId } },
+  });
+  return requireData(data, "未读取到测量单元详情");
+}
+
+/** 更新测量单元名称或巡检开关。 */
+export async function updateKpiMeasurementUnitV7(
+  measurementUnitId: string,
+  patch: KpiMeasurementUnitPatchV7,
+): Promise<KpiMeasurementUnitV7> {
+  const { data } = await v7Client.PATCH("/api/v7/kpi/measurement-units/{measurement_unit_id}", {
+    params: { path: { measurement_unit_id: measurementUnitId } },
+    body: patch,
+  });
+  return requireData(data, "未读取到更新后的测量单元");
+}
+
+export interface KpiMeasurementObjectListQueryV7 {
+  search?: string;
+  lifecycle_state?: KpiLifecycleStateV7;
+  tag_id?: string;
+  page?: number;
+  page_size?: number;
+}
+
+/** 查询测量单元对象。 */
+export async function listKpiMeasurementObjectsV7(
+  measurementUnitId: string,
+  query: KpiMeasurementObjectListQueryV7 = {},
+): Promise<KpiMeasurementObjectPageV7> {
+  const { data } = await v7Client.GET(
+    "/api/v7/kpi/measurement-units/{measurement_unit_id}/objects",
+    {
+      params: {
+        path: { measurement_unit_id: measurementUnitId },
+        query: {
+          ...(query.search ? { search: query.search } : {}),
+          ...(query.lifecycle_state ? { lifecycle_state: query.lifecycle_state } : {}),
+          ...(query.tag_id ? { tag_id: query.tag_id } : {}),
+          page: query.page ?? 1,
+          page_size: query.page_size ?? 50,
+        },
+      },
+    },
+  );
+  return requireData(data, "未读取到测量单元对象");
+}
+
+export interface KpiMeasurementBindingListQueryV7 {
+  measurement_unit_id?: string;
+  object_key?: string;
+  metric_definition_id?: string;
+  state?: KpiBindingStateV7;
+  search?: string;
+  page?: number;
+  page_size?: number;
+}
+
+/** 查询测量绑定；候选与冲突视图复用同一只读端点。 */
+export async function listKpiMeasurementBindingsV7(
+  query: KpiMeasurementBindingListQueryV7 = {},
+): Promise<KpiMeasurementBindingPageV7> {
+  const { data } = await v7Client.GET("/api/v7/kpi/measurement-bindings", {
+    params: {
+      query: {
+        ...(query.measurement_unit_id
+          ? { measurement_unit_id: query.measurement_unit_id }
+          : {}),
+        ...(query.object_key ? { object_key: query.object_key } : {}),
+        ...(query.metric_definition_id
+          ? { metric_definition_id: query.metric_definition_id }
+          : {}),
+        ...(query.state ? { state: query.state } : {}),
+        ...(query.search ? { search: query.search } : {}),
+        page: query.page ?? 1,
+        page_size: query.page_size ?? 50,
+      },
+    },
+  });
+  return requireData(data, "未读取到测量绑定");
+}

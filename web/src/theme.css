@@ -6350,3 +6350,153 @@ button.kpi-summary-group:hover,
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* KPI v7 测量单元配置页 */
+.kpi-v7-unit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.kpi-v7-unit-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border-color-split);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.kpi-v7-unit-card.is-selected {
+  border-color: var(--primary-color, #1677ff);
+  box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.08);
+}
+
+.kpi-v7-unit-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.kpi-v7-unit-card-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.kpi-v7-unit-card-heading h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-title);
+  font-weight: 600;
+  line-height: var(--line-height-title);
+}
+
+.kpi-v7-unit-card-heading p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.kpi-v7-unit-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+
+.kpi-v7-unit-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kpi-v7-unit-metric span {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-body);
+}
+
+.kpi-v7-unit-metric strong {
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.kpi-v7-unit-card-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-color-split);
+}
+
+.kpi-v7-unit-status {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.kpi-v7-unit-status.is-enabled {
+  color: var(--status-text-pass);
+}
+
+.kpi-v7-unit-notice {
+  flex-basis: 100%;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-body);
+}
+
+.kpi-v7-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border-color-split);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.kpi-v7-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.kpi-v7-panel-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-title);
+  font-weight: 600;
+  line-height: var(--line-height-title);
+}
+
+.kpi-v7-panel-desc {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.kpi-v7-panel-count {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-body);
+}
+
+.kpi-v7-panel-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.kpi-v7-object-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}

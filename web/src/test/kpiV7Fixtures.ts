@@ -290,3 +290,77 @@ export function makeKpiEvidenceV7(
     ...overrides,
   };
 }
+
+export type KpiMeasurementUnitV7 = components["schemas"]["KpiMeasurementUnitV7"];
+export type KpiMeasurementObjectV7 = components["schemas"]["KpiMeasurementObjectV7"];
+export type KpiMeasurementBindingV7 = components["schemas"]["KpiMeasurementBindingV7"];
+
+export function makeMeasurementUnitV7(
+  overrides: Partial<KpiMeasurementUnitV7> = {},
+): KpiMeasurementUnitV7 {
+  return {
+    measurement_unit_id: "pod_metric_unit",
+    measurement_unit_type: "pod_metric_unit",
+    name_zh: "Pod 指标单元",
+    name_en: "Pod Metric Unit",
+    inspection_enabled: true,
+    metric_binding_count: 4,
+    pending_binding_count: 1,
+    conflict_binding_count: 0,
+    revision: 3,
+    created_at: "2026-11-01T00:00:00.000Z",
+    updated_at: "2026-11-05T03:08:00.000Z",
+    ...overrides,
+  };
+}
+
+export function makeMeasurementObjectV7(
+  overrides: Partial<KpiMeasurementObjectV7> = {},
+): KpiMeasurementObjectV7 {
+  return {
+    measurement_unit_id: "pod_metric_unit",
+    object_key: "cacheservice-pod-cspmshu",
+    display_name: "缓存服务 Pod",
+    binding_count: 3,
+    metric_count: 3,
+    additional_tags: [
+      { tag_id: "tag-team", code: "team_focus", name: "团队关注", color: null },
+      { tag_id: "tag-core", code: "core_metric", name: "核心指标", color: null },
+    ],
+    lifecycle_state: "confirmed",
+    latest_seen_at: "2026-11-30T09:45:00.000Z",
+    origin_task_id: "task-1",
+    origin_file: "kpi/pod.csv",
+    ...overrides,
+  };
+}
+
+export function makeMeasurementBindingV7(
+  overrides: Partial<KpiMeasurementBindingV7> = {},
+): KpiMeasurementBindingV7 {
+  return {
+    binding_id: "binding-1",
+    measurement_unit_id: "pod_metric_unit",
+    measurement_unit_name: "Pod 指标单元",
+    measurement_unit_type: "pod_metric_unit",
+    object_key: "cacheservice-pod-cspmshu",
+    metric_definition_id: "md-cpu",
+    metric_id: "cpu_max_usage",
+    metric_name_zh: "CPU Max Usage(%)",
+    source_column: "CPU Max Usage(%)",
+    source_column_key: "cpu_max_usage",
+    source_path_patterns: ["kpi/pod.csv"],
+    unit_code: "percent",
+    display_unit: "%",
+    state: "candidate",
+    source: "discovered",
+    origin_task_id: "task-1",
+    origin_file: "kpi/pod.csv",
+    latest_seen_at: "2026-11-30T09:45:00.000Z",
+    diagnostic: "首次发现，待确认",
+    revision: 1,
+    created_at: "2026-11-30T09:45:00.000Z",
+    updated_at: "2026-11-30T09:45:00.000Z",
+    ...overrides,
+  };
+}
