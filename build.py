@@ -17,10 +17,13 @@ import sys
 import tempfile
 import tomllib
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
+
+from app.core import run_lock
 
 ROOT = Path(__file__).resolve().parent
 IS_WINDOWS = os.name == "nt"
@@ -54,6 +57,15 @@ COMMANDS = OrderedDict[str, str](
         ("e2e", "运行端到端测试"),
     ]
 )
+QUALITY_COMMANDS: OrderedDict[str, str] = OrderedDict(
+    [
+        ("run-lock", "检查仓库外运行锁"),
+        ("perf-backend", "运行后端性能门禁（需 PATROLX_RUN_PERF=1）"),
+        ("perf-web", "运行前端性能门禁（需 PATROLX_RUN_PERF=1）"),
+    ]
+)
+ALL_COMMANDS: OrderedDict[str, str] = OrderedDict([*COMMANDS.items(), *QUALITY_COMMANDS.items()])
+PERF_FLAG_ENV = "PATROLX_RUN_PERF"
 
 
 class BuildError(RuntimeError):
@@ -61,8 +73,16 @@ class BuildError(RuntimeError):
 
 
 def default_runner(command: list[str], cwd: Path | None = None) -> int:
-    """以参数列表执行子进程，不经过 shell。"""
-    return subprocess.run(command, cwd=cwd, check=False).returncode
+    """以参数列表执行子进程，不经过 shell，并透传运行锁 FD。"""
+    kwargs: dict[str, object] = {}
+    fd_value = os.environ.get(run_lock.RUN_LOCK_FD_ENV, "")
+    if fd_value.isdigit():
+        fd = int(fd_value)
+        if IS_WINDOWS:
+            kwargs["close_fds"] = False
+        else:
+            kwargs["pass_fds"] = (fd,)
+    return subprocess.run(command, cwd=cwd, check=False, **kwargs).returncode
 
 
 @dataclass
@@ -198,6 +218,16 @@ def require_existing_venv(context: BuildContext, *, lock_match: bool = True) -> 
 
 def ensure_backend(context: BuildContext) -> Path:
     return require_existing_venv(context)
+
+
+@contextmanager
+def _held_run_lock(context: BuildContext) -> Iterator[run_lock.RunLockHandle]:
+    """获取或继承仓库外运行锁，并把令牌/FD 暴露给子进程。"""
+    try:
+        with run_lock.run_lock(context.root) as handle:
+            yield handle
+    except run_lock.RunLockError as exc:
+        raise BuildError(f"运行锁失败: {exc}") from exc
 
 
 def _pip_command(python: Path, *arguments: str) -> list[str]:
@@ -437,12 +467,14 @@ def cmd_lock(context: BuildContext, *, check: bool = False) -> int:
 
 def cmd_verify(context: BuildContext) -> int:
     python = ensure_backend(context)
-    return context.run([str(python), "-m", "app.cli", "run", "--product", "UMF"], context.root)
+    with _held_run_lock(context):
+        return context.run([str(python), "-m", "app.cli", "run", "--product", "UMF"], context.root)
 
 
 def cmd_verify_one(context: BuildContext, *, rule: str) -> int:
     python = ensure_backend(context)
-    return context.run([str(python), "-m", "app.cli", "run-one", "--rule", rule], context.root)
+    with _held_run_lock(context):
+        return context.run([str(python), "-m", "app.cli", "run-one", "--rule", rule], context.root)
 
 
 def cmd_run(context: BuildContext, *, forward: list[str] | None = None) -> int:
@@ -473,13 +505,24 @@ def cmd_contract(context: BuildContext) -> int:
     return context.run([str(python), "-m", "app.contract.export"], context.root)
 
 
-def cmd_test(context: BuildContext) -> int:
+def _is_performance_target(target: str) -> bool:
+    """判断显式目标是否落入性能测试目录。"""
+    normalized = target.replace("\\", "/")
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    return normalized == "tests/performance" or normalized.startswith("tests/performance/")
+
+
+def cmd_test(context: BuildContext, *, targets: list[str] | None = None) -> int:
     python = ensure_backend(context)
     import time as _time
 
+    if targets and any(_is_performance_target(target) for target in targets):
+        raise BuildError("性能测试必须通过 PATROLX_RUN_PERF=1 build.py perf-backend/perf-web 运行")
+    pytest_args = ["--ignore=tests/performance", *(targets or [])]
     limit = int(os.environ.get("TEST_DURATION_LIMIT_SECONDS", "120"))
     start = _time.monotonic()
-    code = context.run([str(python), "-m", "pytest"], context.root)
+    code = context.run([str(python), "-m", "pytest", *pytest_args], context.root)
     elapsed = _time.monotonic() - start
     print(f"\n测试总耗时: {elapsed:.1f}s (上限 {limit}s)")
     if elapsed > limit:
@@ -547,7 +590,45 @@ def cmd_e2e_install(context: BuildContext) -> int:
 
 def cmd_e2e(context: BuildContext) -> int:
     npm = ensure_node_tool("npm")
-    return context.run([npm, "run", "e2e"], context.root / "web")
+    with _held_run_lock(context):
+        return context.run([npm, "run", "e2e"], context.root / "web")
+
+
+def _require_perf_flag() -> None:
+    if os.environ.get(PERF_FLAG_ENV) != "1":
+        raise BuildError("性能门禁必须显式设置 PATROLX_RUN_PERF=1")
+
+
+def cmd_perf_backend(context: BuildContext) -> int:
+    _require_perf_flag()
+    python = ensure_backend(context)
+    with _held_run_lock(context):
+        return context.run(
+            [str(python), "-m", "pytest", "tests/performance/test_kpi_v7_backend_perf.py"],
+            context.root,
+        )
+
+
+def cmd_perf_web(context: BuildContext) -> int:
+    _require_perf_flag()
+    npx = ensure_node_tool("npx")
+    with _held_run_lock(context):
+        return context.run(
+            [npx, "playwright", "test", "--config", "playwright.perf.config.ts"],
+            context.root / "web",
+        )
+
+
+def cmd_run_lock(context: BuildContext, *, check: bool = True) -> int:
+    try:
+        if not check:
+            print(f"运行锁路径: {run_lock.run_lock_path(context.root)}")
+            return 0
+        with run_lock.run_lock(context.root) as handle:
+            print(f"运行锁校验通过: {handle.path}")
+    except run_lock.RunLockError as exc:
+        raise BuildError(f"运行锁校验失败: {exc}") from exc
+    return 0
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -556,7 +637,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="PatrolX 统一 Python 构建入口（不依赖 GNU Make 和 uv）",
     )
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="command")
-    for name, description in COMMANDS.items():
+    for name, description in ALL_COMMANDS.items():
         subparser = subparsers.add_parser(name, help=description, description=description)
         if name == "verify-one":
             subparser.add_argument("--rule", required=True, help="目标巡检规则代码")
@@ -564,6 +645,10 @@ def _build_parser() -> argparse.ArgumentParser:
             subparser.add_argument("--check", action="store_true", help="只校验精确锁格式")
         if name == "run":
             subparser.add_argument("forward", nargs=argparse.REMAINDER, help="透传给 run_online.py 的参数")
+        if name == "test":
+            subparser.add_argument("forward", nargs=argparse.REMAINDER, help="透传给 pytest 的参数")
+        if name == "run-lock":
+            subparser.add_argument("--check", action="store_true", help="校验仓库外运行锁")
     return parser
 
 
@@ -571,11 +656,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     arguments = list(sys.argv[1:] if argv is None else argv)
     launcher_args: list[str] | None = None
+    test_args: list[str] | None = None
     if arguments[:1] == ["run"]:
         launcher_args = arguments[1:]
         if launcher_args[:1] == ["--"]:
             launcher_args = launcher_args[1:]
         arguments = ["run"]
+    elif arguments[:1] == ["test"]:
+        test_args = arguments[1:]
+        if test_args[:1] == ["--"]:
+            test_args = test_args[1:]
+        arguments = ["test"]
     try:
         args = parser.parse_args(arguments)
         if args.command == "help":
@@ -600,7 +691,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "gen-web-api":
             return cmd_gen_web_api(context)
         if args.command == "test":
-            return cmd_test(context)
+            return cmd_test(context, targets=test_args if test_args else None)
         if args.command == "lint":
             return cmd_lint(context)
         if args.command == "web-install":
@@ -613,6 +704,12 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_e2e_install(context)
         if args.command == "e2e":
             return cmd_e2e(context)
+        if args.command == "run-lock":
+            return cmd_run_lock(context, check=args.check)
+        if args.command == "perf-backend":
+            return cmd_perf_backend(context)
+        if args.command == "perf-web":
+            return cmd_perf_web(context)
         parser.error(f"未知命令: {args.command}")
         return 2
     except SystemExit as exc:
