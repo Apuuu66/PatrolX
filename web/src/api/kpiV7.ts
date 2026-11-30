@@ -202,3 +202,80 @@ export async function listKpiMeasurementBindingsV7(
   });
   return requireData(data, "未读取到测量绑定");
 }
+
+export type KpiPrimaryBehaviorV7 = components["schemas"]["KpiPrimaryBehaviorV7"];
+export type KpiSourceV7 = components["schemas"]["KpiSourceV7"];
+export type KpiMetricMeasurementUnitUsageV7 = components["schemas"]["KpiMetricMeasurementUnitUsageV7"];
+export type KpiMetricDefinitionV7 = components["schemas"]["KpiMetricDefinitionV7"];
+export type KpiMetricDefinitionPageV7 = components["schemas"]["KpiMetricDefinitionPageV7"];
+export type KpiMetricDefinitionPatchV7 = components["schemas"]["KpiMetricDefinitionPatchV7"];
+export type KpiTagRefV7 = components["schemas"]["KpiTagRefV7"];
+export type KpiTagStateV7 = components["schemas"]["KpiTagStateV7"];
+export type KpiTagV7 = components["schemas"]["KpiTagV7"];
+export type KpiTagPageV7 = components["schemas"]["KpiTagPageV7"];
+
+export interface KpiMetricDefinitionListQueryV7 {
+  search?: string;
+  measurement_unit_id?: string;
+  primary_behavior?: KpiPrimaryBehaviorV7;
+  tag_ids?: string[];
+  lifecycle_state?: KpiLifecycleStateV7;
+  page?: number;
+  page_size?: number;
+}
+
+/** 分页查询指标定义；未识别指标由服务端安全标记为仅展示。 */
+export async function listKpiMetricDefinitionsV7(
+  query: KpiMetricDefinitionListQueryV7 = {},
+): Promise<KpiMetricDefinitionPageV7> {
+  const { data } = await v7Client.GET("/api/v7/kpi/metrics", {
+    params: {
+      query: {
+        ...(query.search ? { search: query.search } : {}),
+        ...(query.measurement_unit_id
+          ? { measurement_unit_id: query.measurement_unit_id }
+          : {}),
+        ...(query.primary_behavior ? { primary_behavior: query.primary_behavior } : {}),
+        ...(query.tag_ids && query.tag_ids.length > 0 ? { tag_ids: query.tag_ids } : {}),
+        ...(query.lifecycle_state ? { lifecycle_state: query.lifecycle_state } : {}),
+        page: query.page ?? 1,
+        page_size: query.page_size ?? 50,
+      },
+    },
+  });
+  return requireData(data, "未读取到指标定义");
+}
+
+/** 更新单个指标的主行为、附加标签或确认状态。 */
+export async function updateKpiMetricDefinitionV7(
+  metricDefinitionId: string,
+  patch: KpiMetricDefinitionPatchV7,
+): Promise<KpiMetricDefinitionV7> {
+  const { data } = await v7Client.PATCH("/api/v7/kpi/metrics/{metric_definition_id}", {
+    params: { path: { metric_definition_id: metricDefinitionId } },
+    body: patch,
+  });
+  return requireData(data, "未读取到更新后的指标定义");
+}
+
+export interface KpiTagListQueryV7 {
+  state?: KpiTagStateV7;
+  search?: string;
+  page?: number;
+  page_size?: number;
+}
+
+/** 查询附加标签字典；指标标签编辑抽屉复用该端点展示颜色。 */
+export async function listKpiTagsV7(query: KpiTagListQueryV7 = {}): Promise<KpiTagPageV7> {
+  const { data } = await v7Client.GET("/api/v7/kpi/tags", {
+    params: {
+      query: {
+        ...(query.state ? { state: query.state } : {}),
+        ...(query.search ? { search: query.search } : {}),
+        page: query.page ?? 1,
+        page_size: query.page_size ?? 200,
+      },
+    },
+  });
+  return requireData(data, "未读取到标签字典");
+}

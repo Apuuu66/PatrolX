@@ -364,3 +364,71 @@ export function makeMeasurementBindingV7(
     ...overrides,
   };
 }
+
+export type KpiTagRefV7 = components["schemas"]["KpiTagRefV7"];
+export type KpiTagV7 = components["schemas"]["KpiTagV7"];
+export type KpiMetricDefinitionV7 = components["schemas"]["KpiMetricDefinitionV7"];
+export type KpiMetricMeasurementUnitUsageV7 = components["schemas"]["KpiMetricMeasurementUnitUsageV7"];
+
+export function makeTagRefV7(overrides: Partial<KpiTagRefV7> = {}): KpiTagRefV7 {
+  return {
+    tag_id: "tag-team",
+    code: "team_focus",
+    name: "团队关注",
+    color: "#1677ff",
+    ...overrides,
+  };
+}
+
+export function makeTagV7(overrides: Partial<KpiTagV7> = {}): KpiTagV7 {
+  return {
+    tag_id: "tag-team",
+    code: "team_focus",
+    name: "团队关注",
+    description: "核心团队共同关注的指标",
+    color: "#1677ff",
+    state: "active",
+    sort_order: 10,
+    usage_count: 3,
+    revision: 1,
+    created_at: "2026-11-01T08:00:00.000Z",
+    updated_at: "2026-11-30T09:00:00.000Z",
+    ...overrides,
+  };
+}
+
+export function makeMetricDefinitionV7(
+  overrides: Partial<KpiMetricDefinitionV7> = {},
+): KpiMetricDefinitionV7 {
+  return {
+    metric_definition_id: "md-cpu",
+    metric_id: "cpu_max_usage",
+    name_zh: "CPU Max Usage(%)",
+    name_en: "CPU Max Usage",
+    unit_code: "percent",
+    display_unit: "%",
+    primary_behavior: "cpu_guard",
+    primary_behavior_label: "CPU 看护",
+    additional_tags: [
+      makeTagRefV7({ tag_id: "tag-team", code: "team_focus", name: "团队关注", color: "#1677ff" }),
+    ],
+    lifecycle_state: "confirmed",
+    source: "preset",
+    binding_count: 2,
+    measurement_units: [
+      {
+        measurement_unit_id: "pod_metric_unit",
+        name_zh: "Pod 指标单元",
+        name_en: "Pod Metric Unit",
+        measurement_unit_type: "pod_metric_unit",
+        binding_count: 2,
+      },
+    ],
+    origin_task_id: null,
+    origin_file: null,
+    revision: 1,
+    created_at: "2026-11-01T08:00:00.000Z",
+    updated_at: "2026-11-30T09:00:00.000Z",
+    ...overrides,
+  };
+}

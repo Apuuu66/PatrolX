@@ -6500,3 +6500,64 @@ button.kpi-summary-group:hover,
   gap: 2px;
   min-width: 0;
 }
+
+/* KPI v7 指标标签编辑抽屉 */
+.kpi-v7-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.kpi-v7-editor-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.kpi-v7-editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.kpi-v7-editor-section h4 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-title);
+  font-weight: 600;
+}
+
+.kpi-v7-editor-hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.kpi-v7-editor-selected-tags {
+  margin-top: var(--space-2);
+}
+
+.kpi-v7-editor-notice {
+  font-size: var(--font-size-body);
+}
+
+.kpi-v7-tag-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kpi-v7-tag-option-desc {
+  margin-left: var(--space-2);
+  font-size: var(--font-size-body);
+}
+
+.kpi-v7-color-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--border-color-split);
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
