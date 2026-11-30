@@ -1,31 +1,35 @@
-"""磁盘现场留存治理：只保留最近 N 个任务现场，数据库长期保留。
+"""KPI v7 磁盘现场留存治理：只保留最近 N 个任务现场。
 
-保留集合 = 按 ``COALESCE(last_run_at, created_at)`` 倒序前 50 个任务 ∪ 所有
-``pending``/``running`` 任务。清理通过统一 purge job 删除任务现场，不改动任务行和四类
-台账；只把 active generation / 文件索引标记为文件已清理。单次删除失败保留可重试 job，
-由下一次任务结束时的清理重试。
+留存集合按 ``COALESCE(last_run_at, created_at)`` 倒序取前 50 个任务，并叠加所有
+``pending``/``running`` 任务。KPI retention purge 的唯一删除根是
+``output/<task_id>/kpi/``；锁文件、任务元数据、报告、上传包与长期配置资产必须保留。
+清理通过 ``task_data_purge_jobs`` 的精确 completed fence 固化，可安全重试。
 """
 
 from __future__ import annotations
 
+import hashlib
+import os
+import shutil
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.models.db import (
-    TaskKpiPointFile,
-    TaskKpiPointGeneration,
-    TaskKpiPointReadLease,
-    session_factory,
-)
-from app.services import kpi_point_publish, task_db
+from app.models.db import TaskDataPurgeJob, session_factory
+from app.services import task_db
+from app.services.kpi_v7 import snapshot
+from app.services.kpi_v7.result_lock import KpiResultBusyError, task_result_lock
 
 logger = get_logger("patrolx.retention")
 
 MAX_RETAINED_SCENES = 50
 _EXEMPT_STATUSES = {"pending", "running"}
+KPI_ROOT_RELPATH = "kpi/"
+DEFAULT_LOCK_TIMEOUT_SECONDS = 0.5
 
 
 def _sort_key(record: task_db.TaskRecordView) -> tuple[datetime, str]:
@@ -47,91 +51,252 @@ def retained_task_ids(records: list[task_db.TaskRecordView] | None = None) -> se
 
 @dataclass(slots=True)
 class CleanupResult:
-    """一次留存清理的结果，供调用方记录日志。"""
+    """一次 v7 retention 清理的结果，供调用方记录日志。"""
 
     retained: set[str] = field(default_factory=set)
-    removed_directories: list[str] = field(default_factory=list)
-    removed_packages: list[str] = field(default_factory=list)
-    failed_paths: list[str] = field(default_factory=list)
+    purged_tasks: list[str] = field(default_factory=list)
+    already_cleaned: list[str] = field(default_factory=list)
+    failed_tasks: list[str] = field(default_factory=list)
     skipped_unknown: list[str] = field(default_factory=list)
     blocked_tasks: list[str] = field(default_factory=list)
     job_ids: list[str] = field(default_factory=list)
 
 
-def _has_active_task_lease(task_id: str, *, now: datetime) -> bool:
-    """任务下任一未过期读租约都会阻止 retention 物理清理。"""
-    with session_factory() as session:
-        leases = session.query(TaskKpiPointReadLease).filter(TaskKpiPointReadLease.task_id == task_id).all()
-        return any(not kpi_point_publish.lease_expired({"expires_at": lease.expires_at}, now=now) for lease in leases)
+def _package_fingerprint(path: Path) -> dict[str, Any]:
+    """核对原始上传包在清理前后不能发生任何变化。"""
+    if not path.is_file() or path.is_symlink():
+        raise RuntimeError("original_package_missing")
+    stat = path.stat()
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "sha256": digest.hexdigest()}
 
 
-def _mark_task_files_purged(task_id: str, *, now: datetime) -> None:
-    """保留 active generation/manifest 行，只标记其文件已随任务现场清理。"""
+def _resolved_task_root(output_dir: Path, task_id: str) -> Path:
+    root = output_dir / task_id
+    if root.is_symlink() or not root.is_dir():
+        raise RuntimeError("task_root_invalid")
+    return root
+
+
+def _validate_kpi_root(task_root: Path) -> Path:
+    """严格解析唯一删除根 ``output/<task_id>/kpi/``，拒绝 symlink 与路径逃逸。"""
+    resolved_root = task_root.resolve(strict=True)
+    candidate = task_root / KPI_ROOT_RELPATH
+    if candidate.is_symlink():
+        raise RuntimeError("kpi_root_symlink")
+    resolved = candidate.resolve(strict=False)
+    if resolved != resolved_root / KPI_ROOT_RELPATH or not resolved.is_relative_to(resolved_root):
+        raise RuntimeError("kpi_root_unsafe")
+    return candidate
+
+
+def _remove_kpi_root(kpi_root: Path) -> None:
+    """删除 KPI 目录本体；不清理其父目录，不跟随或删除 symlink。"""
+    if not kpi_root.exists():
+        return
+    if kpi_root.is_symlink():
+        raise RuntimeError("kpi_root_symlink")
+    shutil.rmtree(kpi_root)
+    parent_fd = os.open(kpi_root.parent, os.O_RDONLY)
+    try:
+        os.fsync(parent_fd)
+    finally:
+        os.close(parent_fd)
+
+
+def _clear_completed_fences(task_id: str) -> None:
+    """同一任务进入新 purge 前显式清除旧 kpi_v7 completed fence。"""
     with session_factory() as session:
-        session.query(TaskKpiPointGeneration).filter(
-            TaskKpiPointGeneration.task_id == task_id,
-            TaskKpiPointGeneration.status == "active",
-            TaskKpiPointGeneration.files_purged_at.is_(None),
-        ).update({TaskKpiPointGeneration.files_purged_at: now}, synchronize_session=False)
-        session.query(TaskKpiPointFile).filter(
-            TaskKpiPointFile.task_id == task_id,
-            TaskKpiPointFile.purged_at.is_(None),
-        ).update({TaskKpiPointFile.purged_at: now}, synchronize_session=False)
+        session.query(TaskDataPurgeJob).filter(
+            TaskDataPurgeJob.task_id == task_id,
+            TaskDataPurgeJob.job_kind == "kpi_v7",
+        ).delete(synchronize_session=False)
         session.commit()
+
+
+def _latest_fence_epoch(task_id: str) -> int:
+    """读取旧 fence 的最大 epoch，为下一次清理分配更大的 run epoch。"""
+    with session_factory() as session:
+        values = (
+            session.query(TaskDataPurgeJob.run_epoch)
+            .filter(TaskDataPurgeJob.task_id == task_id, TaskDataPurgeJob.job_kind == "kpi_v7")
+            .all()
+        )
+        return max((int(value[0] or 0) for value in values), default=0)
+
+
+def _create_fence_record(
+    task_id: str,
+    *,
+    request_fingerprint: str,
+    status: str,
+    run_epoch: int,
+    error_code: str | None,
+    now: datetime,
+) -> tuple[str, str]:
+    """创建或更新同一任务当前 purge run 的唯一 job 记录。"""
+    run_id = f"kpi_retention_{uuid.uuid4().hex}"
+    job_id = f"job_{uuid.uuid4().hex}"
+    with session_factory() as session:
+        row = TaskDataPurgeJob(
+            job_id=job_id,
+            task_id=task_id,
+            scope_key="kpi_v7",
+            job_kind="kpi_v7",
+            status=status,
+            attempt_count=1,
+            requested_at=now,
+            started_at=now,
+            completed_at=now if status == "completed" else None,
+            next_retry_at=now if status == "failed" else None,
+            error_code=error_code,
+            request_fingerprint=request_fingerprint,
+            paths=[KPI_ROOT_RELPATH],
+            run_id=run_id,
+            run_epoch=run_epoch,
+        )
+        session.add(row)
+        session.commit()
+    return job_id, run_id
+
+
+def _complete_fence_record(job_id: str, *, now: datetime, error_code: str | None = None) -> None:
+    """把已 claim 的 purge run 收敛为 completed 或 failed。"""
+    with session_factory() as session:
+        row = session.get(TaskDataPurgeJob, job_id)
+        if row is None:
+            raise RuntimeError("purge_job_missing")
+        if error_code is None:
+            row.status = "completed"
+            row.completed_at = now
+            row.next_retry_at = None
+            row.error_code = None
+        else:
+            row.status = "failed"
+            row.completed_at = None
+            row.next_retry_at = now
+            row.error_code = error_code
+        session.commit()
+
+
+def _has_completed_fence(task_id: str) -> bool:
+    """是否存在任意当前精确 kpi_v7 completed fence。"""
+    with session_factory() as session:
+        row = (
+            session.query(TaskDataPurgeJob)
+            .filter(
+                TaskDataPurgeJob.task_id == task_id,
+                TaskDataPurgeJob.job_kind == "kpi_v7",
+                TaskDataPurgeJob.status == "completed",
+                TaskDataPurgeJob.completed_at.is_not(None),
+                TaskDataPurgeJob.run_id.is_not(None),
+                TaskDataPurgeJob.run_id != "",
+                TaskDataPurgeJob.run_epoch.is_not(None),
+                TaskDataPurgeJob.run_epoch >= 0,
+            )
+            .first()
+        )
+        return row is not None
+
+
+def _mark_already_cleaned(task_id: str, request_fingerprint: str, result: CleanupResult, now: datetime) -> None:
+    """KPI 根已不存在时补齐 completed fence；已有 fence 则直接幂等返回。"""
+    if _has_completed_fence(task_id):
+        result.already_cleaned.append(task_id)
+        return
+    run_epoch = _latest_fence_epoch(task_id) + 1
+    job_id, _run_id = _create_fence_record(
+        task_id,
+        request_fingerprint=request_fingerprint,
+        status="completed",
+        run_epoch=run_epoch,
+        error_code=None,
+        now=now,
+    )
+    result.job_ids.append(job_id)
+    result.already_cleaned.append(task_id)
 
 
 def _cleanup_task(
     task_id: str,
     *,
+    record: task_db.TaskRecordView,
     output_dir: Path,
     uploads_dir: Path,
     result: CleanupResult,
     now: datetime,
+    lock_timeout: float,
 ) -> None:
-    """通过 retention purge job 清理单个非保留任务。"""
-    output_path = output_dir / task_id
-    uploads_path = uploads_dir / task_id
-    existing_paths = [path for path in (output_path, uploads_path) if path.exists() or path.is_symlink()]
-    if not existing_paths:
+    """在任务独占锁内执行恢复闸门和 KPI-only purge。"""
+    try:
+        task_root = _resolved_task_root(output_dir, task_id)
+    except RuntimeError:
+        result.failed_tasks.append(task_id)
+        logger.warning("scene_cleanup_failed", task_id=task_id, error_code="task_root_invalid")
         return
-    if _has_active_task_lease(task_id, now=now):
+
+    package_path = uploads_dir / task_id / record.name
+    package_candidates = (package_path, uploads_dir / task_id / f"{task_id}.zip")
+    try:
+        fingerprint = _package_fingerprint(next(path for path in package_candidates if path.is_file()))
+    except (StopIteration, RuntimeError):
+        result.failed_tasks.append(task_id)
+        logger.warning("scene_cleanup_failed", task_id=task_id, error_code="original_package_missing")
+        return
+
+    try:
+        with task_result_lock(task_root, exclusive=True, timeout=lock_timeout):
+            try:
+                snapshot.recover_publication(task_root, task_id=task_id)
+            except snapshot.KpiSnapshotError as exc:
+                result.failed_tasks.append(task_id)
+                logger.warning(
+                    "scene_cleanup_failed",
+                    task_id=task_id,
+                    error_code="publication_recovery_failed",
+                    detail=exc.code,
+                )
+                return
+
+            kpi_root = _validate_kpi_root(task_root)
+            request_fingerprint = f"sha256:{fingerprint['sha256']}"
+            if not kpi_root.exists():
+                _mark_already_cleaned(task_id, request_fingerprint, result, now)
+                return
+
+            _clear_completed_fences(task_id)
+            run_epoch = _latest_fence_epoch(task_id) + 1
+            job_id, _run_id = _create_fence_record(
+                task_id,
+                request_fingerprint=request_fingerprint,
+                status="running",
+                run_epoch=run_epoch,
+                error_code=None,
+                now=now,
+            )
+            result.job_ids.append(job_id)
+            try:
+                _remove_kpi_root(kpi_root)
+                after_fingerprint = _package_fingerprint(next(path for path in package_candidates if path.is_file()))
+                if after_fingerprint != fingerprint:
+                    raise RuntimeError("original_package_changed")
+                _complete_fence_record(job_id, now=now)
+                result.purged_tasks.append(task_id)
+            except (OSError, RuntimeError, snapshot.KpiSnapshotError) as exc:
+                code = getattr(exc, "code", None) or str(exc)
+                _complete_fence_record(job_id, now=now, error_code=str(code))
+                result.failed_tasks.append(task_id)
+                logger.warning("scene_cleanup_failed", task_id=task_id, job_id=job_id, error_code=str(code))
+                return
+    except KpiResultBusyError:
         result.blocked_tasks.append(task_id)
-        logger.info("scene_cleanup_blocked", task_id=task_id, reason="lease_active")
-        return
-
-    job = kpi_point_publish.enqueue_purge_job(
-        task_id,
-        job_kind="retention",
-        paths=(f"output:{task_id}", f"uploads:{task_id}"),
-        now=now,
-    )
-    result.job_ids.append(job.job_id)
-    claimed = kpi_point_publish.claim_purge_job(job.job_id, now=now)
-    if claimed is None:
-        result.blocked_tasks.append(task_id)
-        logger.info("scene_cleanup_blocked", task_id=task_id, reason="purge_job_busy", job_id=job.job_id)
-        return
-
-    purge_result = kpi_point_publish.run_purge_job(
-        job.job_id,
-        root=output_dir,
-        uploads_root=uploads_dir,
-        now=now,
-    )
-    if purge_result.status != "completed":
-        result.failed_paths.extend(str(path) for path in existing_paths)
-        logger.warning(
-            "scene_cleanup_failed",
-            task_id=task_id,
-            job_id=job.job_id,
-            error_code=purge_result.error_code,
-            next_retry_at=purge_result.next_retry_at,
-            status="failed",
-        )
-        return
-
-    _mark_task_files_purged(task_id, now=now)
-    result.removed_directories.extend(str(path) for path in existing_paths)
+        logger.info("scene_cleanup_blocked", task_id=task_id, reason="kpi_result_busy")
+    except (OSError, RuntimeError, snapshot.KpiSnapshotError) as exc:
+        result.failed_tasks.append(task_id)
+        logger.warning("scene_cleanup_failed", task_id=task_id, error_code=getattr(exc, "code", None) or str(exc))
 
 
 def cleanup(
@@ -139,25 +304,24 @@ def cleanup(
     output: Path | None = None,
     uploads: Path | None = None,
     records: list[task_db.TaskRecordView] | None = None,
+    lock_timeout: float = DEFAULT_LOCK_TIMEOUT_SECONDS,
 ) -> CleanupResult:
-    """清理不在保留集合内的任务现场；通过 purge job，不删除任务资产行。"""
+    """清理不在保留集合内任务的 KPI 磁盘现场，并固化精确 completed fence。"""
     output_dir = output or settings.output
     uploads_dir = uploads or settings.uploads
     rows = task_db.list_task_records() if records is None else records
-    known_ids = {record.task_id for record in rows}
+    known = {record.task_id: record for record in rows}
     retained = retained_task_ids(rows)
     result = CleanupResult(retained=retained)
     now = datetime.now(UTC)
 
     disk_task_ids: set[str] = set()
-    for base in (uploads_dir, output_dir):
-        if not base.is_dir():
-            continue
-        for child in sorted(base.iterdir()):
+    if output_dir.is_dir():
+        for child in sorted(output_dir.iterdir()):
             if not child.is_dir():
                 continue
             task_id = child.name
-            if task_id not in known_ids:
+            if task_id not in known:
                 result.skipped_unknown.append(str(child))
                 continue
             disk_task_ids.add(task_id)
@@ -165,18 +329,20 @@ def cleanup(
     for task_id in sorted(disk_task_ids - retained):
         _cleanup_task(
             task_id,
+            record=known[task_id],
             output_dir=output_dir,
             uploads_dir=uploads_dir,
             result=result,
             now=now,
+            lock_timeout=lock_timeout,
         )
 
     logger.info(
         "scene_cleanup_done",
         retained_count=len(retained),
-        removed_directory_count=len(result.removed_directories),
-        removed_package_count=len(result.removed_packages),
-        failed_count=len(result.failed_paths),
+        purged_count=len(result.purged_tasks),
+        already_cleaned_count=len(result.already_cleaned),
+        failed_count=len(result.failed_tasks),
         blocked_count=len(result.blocked_tasks),
         purge_job_count=len(result.job_ids),
     )
