@@ -6561,3 +6561,12 @@ button.kpi-summary-group:hover,
   border-radius: 2px;
   flex: 0 0 auto;
 }
+
+.kpi-v7-color-preview {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border-color-split);
+  border-radius: 4px;
+  flex: 0 0 auto;
+}

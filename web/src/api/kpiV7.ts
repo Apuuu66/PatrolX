@@ -348,3 +348,48 @@ export async function updateKpiBaselineV7(
   });
   return requireData(data, "未读取到更新后的基线");
 }
+
+export type KpiTagCreateV7 = components["schemas"]["KpiTagCreateV7"];
+export type KpiTagPatchV7 = components["schemas"]["KpiTagPatchV7"];
+
+function newIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `tag-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+/** 创建附加标签；主行为定义不可通过该端点创建。 */
+export async function createKpiTagV7(payload: KpiTagCreateV7): Promise<KpiTagV7> {
+  const { data } = await v7Client.POST("/api/v7/kpi/tags", {
+    headers: { "Idempotency-Key": newIdempotencyKey() },
+    body: payload,
+  });
+  return requireData(data, "未读取到新建标签");
+}
+
+/** 更新附加标签名称、说明、颜色、状态或排序。 */
+export async function updateKpiTagV7(
+  tagId: string,
+  patch: KpiTagPatchV7,
+): Promise<KpiTagV7> {
+  const { data } = await v7Client.PATCH("/api/v7/kpi/tags/{tag_id}", {
+    params: { path: { tag_id: tagId } },
+    body: patch,
+  });
+  return requireData(data, "未读取到更新后的标签");
+}
+
+/** 删除未被使用的附加标签；使用中删除由服务端返回冲突。 */
+export async function deleteKpiTagV7(tagId: string): Promise<void> {
+  const { error } = await v7Client.DELETE("/api/v7/kpi/tags/{tag_id}", {
+    params: { path: { tag_id: tagId } },
+  });
+  if (error) {
+    const message =
+      typeof error === "object" && error !== null && "message" in error
+        ? String((error as { message?: unknown }).message)
+        : "标签删除失败";
+    throw new Error(message);
+  }
+}
