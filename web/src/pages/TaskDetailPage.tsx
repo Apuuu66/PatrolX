@@ -5,10 +5,15 @@ import {
   api,
   ApiError,
   type DataPreparation,
-  type KpiTaskSummaryV6,
   type PreparationItem,
   type RuleStatus,
 } from "../api/http";
+import {
+  getKpiTaskSummaryV7,
+  type KpiResultStateV7,
+  type KpiStateReasonV7,
+  type KpiTaskSummaryV7,
+} from "../api/kpiV7";
 import { EmptyState, LoadErrorState, PageSkeleton } from "../components/PageState";
 import { DensitySegmented } from "../components/DensitySegmented";
 import { useTableDensity } from "../hooks/useTableDensity";
@@ -55,6 +60,28 @@ const PREPARATION_STATUS_COLORS: Record<PreparationItem["status"], string> = {
   skip: "blue",
 };
 
+const KPI_RESULT_STATE_LABELS: Record<KpiResultStateV7, string> = {
+  ready: "结果完整",
+  partial: "部分结果",
+  empty: "无结果",
+  unjudgeable: "无法判定",
+};
+
+const KPI_RESULT_STATE_COLORS: Record<KpiResultStateV7, string> = {
+  ready: "success",
+  partial: "warning",
+  empty: "default",
+  unjudgeable: "warning",
+};
+
+const KPI_STATE_REASON_COPY: Record<KpiStateReasonV7, string> = {
+  no_matching_files: "任务范围内没有匹配的 KPI 文件",
+  no_effective_points: "任务范围内没有有效 KPI 数据点",
+  no_valid_start_time: "没有可用的有效开始时间",
+  partial_source_errors: "部分数据源解析失败，已发布结果不包含失败文件",
+  configuration_conflict: "测量单元配置存在冲突，请先完成配置核对",
+};
+
 function PreparationUnits({ preparation }: { preparation: DataPreparation }) {
   const display = getPreparationDisplay(preparation);
   return (
@@ -94,7 +121,7 @@ export function TaskDetailPage() {
   const { message, modal } = App.useApp();
   const { filters, updateFilters } = useTaskDetailFilters();
   const [attentionExpanded, setAttentionExpanded] = useState(false);
-  const [kpiSummary, setKpiSummary] = useState<KpiTaskSummaryV6 | null>(null);
+  const [kpiSummary, setKpiSummary] = useState<KpiTaskSummaryV7 | null>(null);
   const [kpiLoading, setKpiLoading] = useState(false);
   const [kpiError, setKpiError] = useState<{ code?: string; message: string } | null>(null);
   const { density, tableSize, setDensity } = useTableDensity();
@@ -122,7 +149,7 @@ export function TaskDetailPage() {
     setKpiLoading(true);
     setKpiError(null);
     try {
-      setKpiSummary(await api.getKpiTaskSummaryV6(taskId));
+      setKpiSummary(await getKpiTaskSummaryV7(taskId));
     } catch (error) {
       setKpiSummary(null);
       setKpiError({
@@ -243,10 +270,8 @@ export function TaskDetailPage() {
     : attentionRules.slice(0, ATTENTION_PREVIEW_LIMIT);
   const attentionHiddenCount = attentionRules.length - visibleAttentionRules.length;
   const kpiScopeNotice =
-    kpiSummary && !kpiSummary.rule_scope.has_executable_rules
-      ? kpiSummary.network_element_type === null
-        ? "未选择规则适用网元类型"
-        : kpiSummary.rule_scope.notice || "当前网元类型未配置可执行业务规则"
+    kpiSummary && kpiSummary.result_state === "empty" && (system?.rules?.length ?? 0) === 0
+      ? "未选择规则适用网元类型"
       : null;
 
   return (
@@ -276,7 +301,7 @@ export function TaskDetailPage() {
         }
       />
 
-      {kpiError?.code === "task_result_requires_rebuild" ? (
+      {kpiError?.code === "kpi_result_not_ready" ? (
         <Alert
           type="warning"
           showIcon
@@ -285,12 +310,35 @@ export function TaskDetailPage() {
           message="任务结果需要重建"
           description={
             <span>
-              task_result_requires_rebuild：{kpiError.message}。旧任务不迁移结果，需按当前规则和 KPI 配置全量重建。
+              kpi_result_not_ready：{kpiError.message}。旧任务不迁移结果，需按当前配置全量重建。
             </span>
           }
           action={
             <Button danger onClick={confirmKpiRebuild}>
               重建任务
+            </Button>
+          }
+        />
+      ) : kpiError?.code === "scene_cleaned" ? (
+        <Alert
+          type="warning"
+          showIcon
+          className="task-detail-alert"
+          data-testid="task-kpi-cleaned"
+          message="任务数据已清理"
+          description="该任务的 KPI 结果文件已按保留策略清理，历史快照不可再查看。"
+        />
+      ) : kpiError?.code === "kpi_result_busy" ? (
+        <Alert
+          type="warning"
+          showIcon
+          className="task-detail-alert"
+          data-testid="task-kpi-busy"
+          message="KPI 结果正在发布"
+          description="结果正在发布或被其他请求占用，请稍后重试。"
+          action={
+            <Button size="small" loading={kpiLoading} onClick={() => void loadKpiSummary()}>
+              重试
             </Button>
           }
         />
@@ -320,20 +368,20 @@ export function TaskDetailPage() {
           }
         >
           <Flex align="center" gap={20} wrap>
-            <Tag color={kpiSummary.network_element_type ? "blue" : "default"}>
-              {kpiSummary.network_element_type ?? "未选择规则适用网元类型"}
+            <Tag color={KPI_RESULT_STATE_COLORS[kpiSummary.result_state]}>
+              {KPI_RESULT_STATE_LABELS[kpiSummary.result_state]}
             </Tag>
             <Typography.Text type="secondary">
-              数据日期 {kpiSummary.data_date ?? "暂无"}
+              数据日期 {kpiSummary.units[0]?.window.anchor_date ?? "暂无"}
             </Typography.Text>
-            <Typography.Text>启用测量单元 {kpiSummary.counts.enabled_measurement_unit_count}</Typography.Text>
-            <Typography.Text>全部指标 {kpiSummary.counts.all_metric_count}</Typography.Text>
-            <Typography.Text>团队关注 {kpiSummary.counts.team_focus_count}</Typography.Text>
-            <Typography.Text strong>需要处理 {kpiSummary.counts.needs_attention_count}</Typography.Text>
+            <Typography.Text>测量单元 {kpiSummary.counts.measurement_units_total}</Typography.Text>
+            <Typography.Text>全部指标 {kpiSummary.counts.all_metrics_total}</Typography.Text>
+            <Typography.Text>团队关注 {kpiSummary.counts.team_focus_total}</Typography.Text>
+            <Typography.Text strong>需要处理 {kpiSummary.counts.needs_attention_total}</Typography.Text>
           </Flex>
-          {kpiScopeNotice ? (
+          {kpiSummary.state_reason ? (
             <Typography.Paragraph type="secondary" className="task-kpi-scope-notice">
-              {kpiScopeNotice}。未执行普通业务规则，不生成通过或跳过结论。
+              {KPI_STATE_REASON_COPY[kpiSummary.state_reason]}
             </Typography.Paragraph>
           ) : null}
         </Card>

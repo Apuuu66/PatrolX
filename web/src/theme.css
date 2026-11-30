@@ -243,6 +243,53 @@
   outline-offset: -2px;
 }
 
+/* 基础指标父菜单：折叠头部 + 四个缩进子入口。 */
+.app-nav-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-nav-group-toggle {
+  width: calc(100% - 16px);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-nav-group-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.app-nav-group-chevron {
+  margin-inline-start: auto;
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.7;
+  transition: transform 120ms ease;
+}
+
+.app-nav-group-toggle[aria-expanded="true"] .app-nav-group-chevron {
+  transform: rotate(180deg);
+}
+
+.app-nav-group-items {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-nav-sublink {
+  height: 36px;
+  padding-inline-start: 40px;
+  font-size: 13px;
+}
+
+.app-nav-sublink.is-selected::before {
+  top: 4px;
+  bottom: 4px;
+}
+
 .login-modal-loading {
   position: fixed;
   inset: 0;

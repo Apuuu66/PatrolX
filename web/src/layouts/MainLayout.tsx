@@ -12,13 +12,21 @@ const ROLE_LABELS: Record<string, string> = {
   viewer: "浏览者",
 };
 
+/** “基础指标”父菜单固定四个配置入口，不保留旧的单项 KPI 入口。 */
+const KPI_BASE_ITEMS = [
+  { key: "/measurement-units", label: "测量单元" },
+  { key: "/metrics-labels", label: "指标与标签" },
+  { key: "/baselines", label: "基线管理" },
+  { key: "/tag-dictionary", label: "标签字典" },
+] as const;
+
 /**
  * 路由 → 顶栏标题映射（FR-020、R14）。
  * 顺序敏感：先匹配更具体的子路由，再匹配一级页面。
  */
 const PAGE_TITLE_RULES: readonly { pattern: RegExp; title: string }[] = [
   { pattern: /^\/tasks\/[^/]+\/rules\/[^/]+$/, title: "规则详情" },
-  { pattern: /^\/tasks\/[^/]+\/kpi$/, title: "KPI 巡检结果" },
+  { pattern: /^\/tasks\/[^/]+\/kpi$/, title: "KPI 结果工作台" },
   { pattern: /^\/tasks\/[^/]+\/report$/, title: "巡检报告" },
   { pattern: /^\/tasks\/[^/]+\/logs$/, title: "执行日志" },
   { pattern: /^\/tasks\/[^/]+$/, title: "任务详情" },
@@ -26,6 +34,9 @@ const PAGE_TITLE_RULES: readonly { pattern: RegExp; title: string }[] = [
   { pattern: /^\/inventory\/devices\/[^/]+$/, title: "设备详情" },
   { pattern: /^\/inventory$/, title: "设备台账" },
   { pattern: /^\/measurement-units$/, title: "基础指标" },
+  { pattern: /^\/metrics-labels$/, title: "指标与标签" },
+  { pattern: /^\/baselines$/, title: "基线管理" },
+  { pattern: /^\/tag-dictionary$/, title: "标签字典" },
   { pattern: /^\/inspectors$/, title: "规则管理" },
   { pattern: /^\/dicts$/, title: "数据字典" },
   { pattern: /^\/users$/, title: "用户管理" },
@@ -110,33 +121,48 @@ function ShellIcon({ name }: { name: ShellIconName }) {
   );
 }
 
+function SidenavLink({
+  to,
+  icon,
+  label,
+  active,
+}: {
+  to: string;
+  icon: ShellIconName;
+  label: string;
+  active: boolean;
+}) {
+  return (
+    <Link
+      to={to}
+      className={`app-nav-link${active ? " is-selected" : ""}`}
+      aria-current={active ? "page" : undefined}
+    >
+      <ShellIcon name={icon} />
+      <span>{label}</span>
+    </Link>
+  );
+}
+
 export function MainLayout() {
   const location = useLocation();
   const { user, logout } = useAuth();
   const [loginOpen, setLoginOpen] = useState(false);
-  const selected =
+  const [kpiBaseOpen, setKpiBaseOpen] = useState(true);
+  const isKpiBaseActive = KPI_BASE_ITEMS.some(
+    (item) =>
+      location.pathname === item.key || location.pathname.startsWith(`${item.key}/`),
+  );
+  const selectedKey =
     location.pathname === "/" || location.pathname.startsWith("/tasks")
       ? "/tasks"
       : location.pathname.startsWith("/inventory")
         ? "/inventory"
-        : location.pathname.startsWith("/measurement-units")
-          ? "/measurement-units"
-          : location.pathname.startsWith("/inspectors")
-            ? "/inspectors"
-            : location.pathname.startsWith("/users")
-              ? "/users"
-              : "/dicts";
-
-  const menuItems = [
-    { key: "/tasks", icon: "tasks" as const, label: "巡检任务" },
-    { key: "/inventory", icon: "inventory" as const, label: "设备台账" },
-    { key: "/measurement-units", icon: "measurement" as const, label: "基础指标" },
-    { key: "/inspectors", icon: "inspectors" as const, label: "规则管理" },
-    { key: "/dicts", icon: "dicts" as const, label: "数据字典" },
-    ...(user?.role === "admin"
-      ? [{ key: "/users", icon: "users" as const, label: "用户管理" }]
-      : []),
-  ];
+        : location.pathname.startsWith("/inspectors")
+          ? "/inspectors"
+          : location.pathname.startsWith("/users")
+            ? "/users"
+            : "/dicts";
 
   return (
     <div className="app-layout">
@@ -146,17 +172,70 @@ export function MainLayout() {
           PatrolX
         </div>
         <nav className="app-nav" aria-label="主导航">
-          {menuItems.map((item) => (
-            <Link
-              key={item.key}
-              to={item.key}
-              className={`app-nav-link${selected === item.key ? " is-selected" : ""}`}
-              aria-current={selected === item.key ? "page" : undefined}
+          <SidenavLink
+            to="/tasks"
+            icon="tasks"
+            label="巡检任务"
+            active={selectedKey === "/tasks"}
+          />
+          <SidenavLink
+            to="/inventory"
+            icon="inventory"
+            label="设备台账"
+            active={selectedKey === "/inventory"}
+          />
+          <div className="app-nav-group">
+            <button
+              type="button"
+              className={`app-nav-link app-nav-group-toggle${isKpiBaseActive ? " is-selected" : ""}`}
+              aria-expanded={kpiBaseOpen}
+              onClick={() => setKpiBaseOpen((open) => !open)}
             >
-              <ShellIcon name={item.icon} />
-              <span>{item.label}</span>
-            </Link>
-          ))}
+              <ShellIcon name="measurement" />
+              <span>基础指标</span>
+              <span className="app-nav-group-chevron" aria-hidden="true">
+                ⌄
+              </span>
+            </button>
+            {kpiBaseOpen ? (
+              <div className="app-nav-group-items">
+                {KPI_BASE_ITEMS.map((item) => {
+                  const active =
+                    location.pathname === item.key || location.pathname.startsWith(`${item.key}/`);
+                  return (
+                    <Link
+                      key={item.key}
+                      to={item.key}
+                      className={`app-nav-link app-nav-sublink${active ? " is-selected" : ""}`}
+                      aria-current={active ? "page" : undefined}
+                    >
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+          <SidenavLink
+            to="/inspectors"
+            icon="inspectors"
+            label="规则管理"
+            active={selectedKey === "/inspectors"}
+          />
+          <SidenavLink
+            to="/dicts"
+            icon="dicts"
+            label="数据字典"
+            active={selectedKey === "/dicts"}
+          />
+          {user?.role === "admin" ? (
+            <SidenavLink
+              to="/users"
+              icon="users"
+              label="用户管理"
+              active={selectedKey === "/users"}
+            />
+          ) : null}
         </nav>
       </aside>
       <div className="app-main">
