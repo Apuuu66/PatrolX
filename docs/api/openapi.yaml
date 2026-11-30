@@ -2983,6 +2983,1528 @@ paths:
           $ref: '#/components/responses/SceneCleaned'
         '422':
           $ref: '#/components/responses/ValidationError'
+  /api/v7/kpi/imports:
+    post:
+      summary: 导入预置指标定义
+      operationId: createKpiImportV7
+      tags:
+      - kpi-v7
+      responses:
+        '201':
+          description: 整批导入成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiImportResultV7'
+        '400':
+          description: 请求无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 业务冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: 请求过大
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          pattern: ^[!-~]{1,255}$
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/measurement-units:
+    get:
+      summary: 查询测量单元
+      operationId: listKpiMeasurementUnitsV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementUnitPageV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: measurement_unit_type
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+      - name: inspection_enabled
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/measurement-units/{measurement_unit_id}:
+    get:
+      summary: 查询测量单元详情
+      operationId: getKpiMeasurementUnitV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementUnitV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: measurement_unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    patch:
+      summary: 更新测量单元
+      operationId: updateKpiMeasurementUnitV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementUnitV7'
+        '400':
+          description: 请求无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 业务冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: measurement_unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiMeasurementUnitPatchV7'
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/measurement-units/{measurement_unit_id}/objects:
+    get:
+      summary: 查询测量单元对象
+      operationId: listKpiMeasurementObjectsV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementObjectPageV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: measurement_unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: lifecycle_state
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiLifecycleStateV7'
+      - name: tag_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/metrics:
+    get:
+      summary: 查询指标定义
+      operationId: listKpiMetricDefinitionsV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMetricDefinitionPageV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 按名称或业务码模糊搜索
+      - name: measurement_unit_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: primary_behavior
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiPrimaryBehaviorV7'
+      - name: tag_ids
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+        description: 可重复
+      - name: lifecycle_state
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiLifecycleStateV7'
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/metrics/{metric_definition_id}:
+    get:
+      summary: 查询指标定义详情
+      operationId: getKpiMetricDefinitionV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMetricDefinitionV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: metric_definition_id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    patch:
+      summary: 更新指标定义
+      operationId: updateKpiMetricDefinitionV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMetricDefinitionV7'
+        '400':
+          description: 请求无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 业务冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: metric_definition_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiMetricDefinitionPatchV7'
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/measurement-bindings:
+    get:
+      summary: 查询测量绑定
+      operationId: listKpiMeasurementBindingsV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementBindingPageV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: measurement_unit_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: object_key
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: metric_definition_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiBindingStateV7'
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 按名称或业务码模糊搜索
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/measurement-bindings/{binding_id}:
+    get:
+      summary: 查询测量绑定详情
+      operationId: getKpiMeasurementBindingV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementBindingV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: binding_id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    patch:
+      summary: 确认或忽略测量绑定
+      operationId: resolveKpiMeasurementBindingV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementBindingV7'
+        '400':
+          description: 请求无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 业务冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: binding_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiMeasurementBindingPatchV7'
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/tags:
+    get:
+      summary: 查询标签字典
+      operationId: listKpiTagsV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiTagPageV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: state
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiTagStateV7'
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 按名称或业务码模糊搜索
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      security:
+      - bearerAuth: []
+    post:
+      summary: 创建附加标签
+      operationId: createKpiTagV7
+      tags:
+      - kpi-v7
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiTagV7'
+        '400':
+          description: 请求无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 业务冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          pattern: ^[!-~]{1,255}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiTagCreateV7'
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/tags/{tag_id}:
+    patch:
+      summary: 更新附加标签
+      operationId: updateKpiTagV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiTagV7'
+        '400':
+          description: 请求无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 业务冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: tag_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiTagPatchV7'
+      security:
+      - bearerAuth: []
+    delete:
+      summary: 删除附加标签
+      operationId: deleteKpiTagV7
+      tags:
+      - kpi-v7
+      responses:
+        '204':
+          description: 已删除
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 业务冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: tag_id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/baselines:
+    get:
+      summary: 查询基线
+      operationId: listKpiBaselinesV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiBaselinePageV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: version
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: measurement_unit_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: metric_definition_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiBaselineStateV7'
+      - name: task_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: compare_version
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 按名称或业务码模糊搜索
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/baselines/versions:
+    get:
+      summary: 查询基线版本
+      operationId: listKpiBaselineVersionsV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiBaselineVersionPageV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/baselines/{baseline_id}:
+    get:
+      summary: 查询基线详情
+      operationId: getKpiBaselineV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiBaselineV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: baseline_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: task_id
+        in: query
+        required: false
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    patch:
+      summary: 更新基线值
+      operationId: updateKpiBaselineV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiBaselineV7'
+        '400':
+          description: 请求无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 业务冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: baseline_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiBaselinePatchV7'
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/audits:
+    get:
+      summary: 查询配置审计
+      operationId: listKpiAuditsV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiAuditPageV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: entity_type
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiAuditEntityTypeV7'
+      - name: entity_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: action
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiAuditActionV7'
+      - name: actor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: from_at
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to_at
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/tasks/{task_id}/summary:
+    get:
+      summary: 查询任务 KPI 摘要
+      operationId: getKpiTaskSummaryV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiTaskSummaryV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: kpi_result_not_ready / kpi_result_generation_stale / kpi_result_busy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: scene_cleaned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '424':
+          description: kpi_evidence_unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: kpi_publish_state_uncertain / kpi_result_manifest_mismatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: generation_id
+        in: query
+        required: false
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/tasks/{task_id}/metrics:
+    get:
+      summary: 查询任务 KPI 指标结果
+      operationId: listKpiTaskMetricsV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMetricResultPageV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: kpi_result_not_ready / kpi_result_generation_stale / kpi_result_busy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: scene_cleaned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '424':
+          description: kpi_evidence_unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: kpi_publish_state_uncertain / kpi_result_manifest_mismatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: generation_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: view
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiResultViewV7Enum'
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 按名称或业务码模糊搜索
+      - name: measurement_unit_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: primary_behavior
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiPrimaryBehaviorV7'
+      - name: tag_ids
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - name: attention_group
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiAttentionGroupV7'
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/KpiResultStatusV7'
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      security:
+      - bearerAuth: []
+  /api/v7/kpi/tasks/{task_id}/metrics/{metric_result_id}/evidence:
+    get:
+      summary: 查询单条指标证据
+      operationId: getKpiMetricEvidenceV7
+      tags:
+      - kpi-v7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMetricEvidenceV7'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 无权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: kpi_result_not_ready / kpi_result_generation_stale / kpi_result_busy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: scene_cleaned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '424':
+          description: kpi_evidence_unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 参数校验失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: kpi_publish_state_uncertain / kpi_result_manifest_mismatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: metric_result_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: generation_id
+        in: query
+        required: false
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
 components:
   schemas:
     Body_createTaskV3:
@@ -8429,6 +9951,3187 @@ components:
       examples:
       - UMF
       - CSP
+    KpiAggregationV7:
+      enum:
+      - max
+      - min
+      - sum
+      - latest
+      title: KpiAggregationV7
+      type: string
+    KpiAttentionGroupV7:
+      enum:
+      - cpu_baseline
+      - success_rate
+      - failure_count
+      - data_error
+      - unjudgeable
+      - config_required
+      title: KpiAttentionGroupV7
+      type: string
+    KpiAuditActionV7:
+      enum:
+      - create
+      - update
+      - delete
+      - import
+      - confirm
+      - ignore
+      - resolve_conflict
+      - value_change
+      title: KpiAuditActionV7
+      type: string
+    KpiAuditEntityTypeV7:
+      enum:
+      - measurement_unit
+      - object
+      - metric_definition
+      - binding
+      - tag
+      - metric_tag
+      - baseline
+      - import
+      title: KpiAuditEntityTypeV7
+      type: string
+    KpiAuditEventV7:
+      additionalProperties: false
+      properties:
+        audit_id:
+          minLength: 1
+          title: Audit Id
+          type: string
+        entity_type:
+          $ref: '#/components/schemas/KpiAuditEntityTypeV7'
+        entity_id:
+          minLength: 1
+          title: Entity Id
+          type: string
+        action:
+          $ref: '#/components/schemas/KpiAuditActionV7'
+        actor:
+          minLength: 1
+          title: Actor
+          type: string
+        source:
+          $ref: '#/components/schemas/KpiAuditSourceV7'
+        request_id:
+          minLength: 1
+          title: Request Id
+          type: string
+        before:
+          anyOf:
+          - $ref: '#/components/schemas/KpiMeasurementUnitAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiObjectAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiMetricDefinitionAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiMeasurementBindingAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiTagAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiMetricTagAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiBaselineAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiImportAuditSnapshotV7'
+          - type: 'null'
+          default: null
+          title: Before
+        after:
+          anyOf:
+          - $ref: '#/components/schemas/KpiMeasurementUnitAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiObjectAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiMetricDefinitionAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiMeasurementBindingAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiTagAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiMetricTagAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiBaselineAuditSnapshotV7'
+          - $ref: '#/components/schemas/KpiImportAuditSnapshotV7'
+          - type: 'null'
+          default: null
+          title: After
+        idempotency_operation:
+          minLength: 1
+          title: Idempotency Operation
+          type: string
+        idempotency_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Idempotency Key
+        request_fingerprint:
+          pattern: ^[0-9a-f]{64}$
+          title: Request Fingerprint
+          type: string
+        response_status:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          default: null
+          title: Response Status
+        response_snapshot:
+          anyOf:
+          - $ref: '#/components/schemas/KpiMeasurementUnitV7'
+          - $ref: '#/components/schemas/KpiMetricDefinitionV7'
+          - $ref: '#/components/schemas/KpiMeasurementBindingV7'
+          - $ref: '#/components/schemas/KpiTagV7'
+          - $ref: '#/components/schemas/KpiBaselineV7'
+          - $ref: '#/components/schemas/KpiImportResultV7'
+          - type: 'null'
+          default: null
+          title: Response Snapshot
+        change_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Change Reason
+        created_at:
+          minLength: 1
+          title: Created At
+          type: string
+      required:
+      - audit_id
+      - entity_type
+      - entity_id
+      - action
+      - actor
+      - source
+      - request_id
+      - idempotency_operation
+      - request_fingerprint
+      - created_at
+      title: KpiAuditEventV7
+      type: object
+    KpiAuditPageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiAuditEventV7'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiAuditPageV7
+      type: object
+    KpiAuditSourceV7:
+      enum:
+      - api
+      - import
+      - system
+      title: KpiAuditSourceV7
+      type: string
+    KpiBaselineAuditSnapshotV7:
+      additionalProperties: false
+      properties:
+        baseline_id:
+          minLength: 1
+          title: Baseline Id
+          type: string
+        version:
+          minLength: 1
+          title: Version
+          type: string
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        baseline_value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Baseline Value
+        unit_code:
+          const: percent
+          default: percent
+          title: Unit Code
+          type: string
+        display_unit:
+          default: '%'
+          minLength: 1
+          title: Display Unit
+          type: string
+        state:
+          $ref: '#/components/schemas/KpiBaselineStateV7'
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+      required:
+      - baseline_id
+      - version
+      - measurement_unit_id
+      - object_key
+      - metric_definition_id
+      - state
+      - revision
+      title: KpiBaselineAuditSnapshotV7
+      type: object
+    KpiBaselineComparisonV7:
+      additionalProperties: false
+      properties:
+        compare_version:
+          minLength: 1
+          title: Compare Version
+          type: string
+        compare_baseline_value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Compare Baseline Value
+        delta:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Delta
+        compare_state:
+          minLength: 1
+          title: Compare State
+          type: string
+      required:
+      - compare_version
+      - compare_state
+      title: KpiBaselineComparisonV7
+      type: object
+    KpiBaselinePageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiBaselineV7'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiBaselinePageV7
+      type: object
+    KpiBaselinePatchV7:
+      additionalProperties: false
+      properties:
+        expected_revision:
+          minimum: 0
+          title: Expected Revision
+          type: integer
+        baseline_value:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Baseline Value
+        change_reason:
+          minLength: 1
+          title: Change Reason
+          type: string
+      required:
+      - expected_revision
+      - change_reason
+      title: KpiBaselinePatchV7
+      type: object
+    KpiBaselineStateV7:
+      enum:
+      - no_baseline
+      - active
+      title: KpiBaselineStateV7
+      type: string
+    KpiBaselineStatusV7:
+      enum:
+      - configured
+      - missing
+      - not_applicable
+      title: KpiBaselineStatusV7
+      type: string
+    KpiBaselineTaskContextV7:
+      additionalProperties: false
+      properties:
+        task_id:
+          minLength: 1
+          title: Task Id
+          type: string
+        task_max_value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Task Max Value
+        assessment:
+          $ref: '#/components/schemas/KpiResultStatusV7'
+        frozen_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Frozen At
+      required:
+      - task_id
+      - assessment
+      title: KpiBaselineTaskContextV7
+      type: object
+    KpiBaselineV7:
+      additionalProperties: false
+      properties:
+        baseline_id:
+          minLength: 1
+          title: Baseline Id
+          type: string
+        version:
+          minLength: 1
+          title: Version
+          type: string
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        measurement_unit_name:
+          minLength: 1
+          title: Measurement Unit Name
+          type: string
+        measurement_unit_type:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        metric_id:
+          minLength: 1
+          title: Metric Id
+          type: string
+        metric_name_zh:
+          minLength: 1
+          title: Metric Name Zh
+          type: string
+        primary_behavior:
+          const: cpu_guard
+          default: cpu_guard
+          title: Primary Behavior
+          type: string
+        baseline_value:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Baseline Value
+        unit_code:
+          const: percent
+          default: percent
+          title: Unit Code
+          type: string
+        display_unit:
+          default: '%'
+          minLength: 1
+          title: Display Unit
+          type: string
+        state:
+          $ref: '#/components/schemas/KpiBaselineStateV7'
+        source:
+          $ref: '#/components/schemas/KpiSourceV7'
+        first_seen_task_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: First Seen Task Id
+        first_seen_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: First Seen At
+        last_edited_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Last Edited By
+        last_edited_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Last Edited At
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+        task_context:
+          anyOf:
+          - $ref: '#/components/schemas/KpiBaselineTaskContextV7'
+          - type: 'null'
+          default: null
+        comparison:
+          anyOf:
+          - $ref: '#/components/schemas/KpiBaselineComparisonV7'
+          - type: 'null'
+          default: null
+        created_at:
+          minLength: 1
+          title: Created At
+          type: string
+        updated_at:
+          minLength: 1
+          title: Updated At
+          type: string
+      required:
+      - baseline_id
+      - version
+      - measurement_unit_id
+      - measurement_unit_name
+      - measurement_unit_type
+      - object_key
+      - metric_definition_id
+      - metric_id
+      - metric_name_zh
+      - state
+      - source
+      - revision
+      - created_at
+      - updated_at
+      title: KpiBaselineV7
+      type: object
+    KpiBaselineVersionPageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiBaselineVersionV7'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiBaselineVersionPageV7
+      type: object
+    KpiBaselineVersionV7:
+      additionalProperties: false
+      properties:
+        version:
+          minLength: 1
+          title: Version
+          type: string
+        baseline_count:
+          minimum: 0
+          title: Baseline Count
+          type: integer
+        no_baseline_count:
+          minimum: 0
+          title: No Baseline Count
+          type: integer
+        latest_updated_at:
+          minLength: 1
+          title: Latest Updated At
+          type: string
+      required:
+      - version
+      - baseline_count
+      - no_baseline_count
+      - latest_updated_at
+      title: KpiBaselineVersionV7
+      type: object
+    KpiBindingStateV7:
+      enum:
+      - candidate
+      - confirmed
+      - conflict
+      - ignored
+      title: KpiBindingStateV7
+      type: string
+    KpiEvidenceBaselineV7:
+      additionalProperties: false
+      properties:
+        status:
+          $ref: '#/components/schemas/KpiBaselineStatusV7'
+        value_percent:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Value Percent
+        frozen_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Frozen At
+      required:
+      - status
+      title: KpiEvidenceBaselineV7
+      type: object
+    KpiEvidenceDataErrorV7:
+      additionalProperties: false
+      properties:
+        source_file_id:
+          minLength: 1
+          title: Source File Id
+          type: string
+        source_line:
+          minimum: 1
+          title: Source Line
+          type: integer
+        code:
+          minLength: 1
+          title: Code
+          type: string
+        message:
+          minLength: 1
+          title: Message
+          type: string
+      required:
+      - source_file_id
+      - source_line
+      - code
+      - message
+      title: KpiEvidenceDataErrorV7
+      type: object
+    KpiEvidenceDayV7:
+      additionalProperties: false
+      properties:
+        date:
+          minLength: 1
+          title: Date
+          type: string
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Value
+        aggregation:
+          $ref: '#/components/schemas/KpiAggregationV7'
+        point_count:
+          minimum: 0
+          title: Point Count
+          type: integer
+      required:
+      - date
+      - aggregation
+      - point_count
+      title: KpiEvidenceDayV7
+      type: object
+    KpiEvidenceEmptyStateV7:
+      enum:
+      - no_points
+      title: KpiEvidenceEmptyStateV7
+      type: string
+    KpiEvidenceMeasurementUnitV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        measurement_unit_type:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+      required:
+      - measurement_unit_id
+      - name_zh
+      - measurement_unit_type
+      title: KpiEvidenceMeasurementUnitV7
+      type: object
+    KpiEvidenceMetricV7:
+      additionalProperties: false
+      properties:
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        metric_id:
+          minLength: 1
+          title: Metric Id
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        unit_code:
+          $ref: '#/components/schemas/KpiUnitCodeV7'
+        display_unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Display Unit
+        primary_behavior:
+          $ref: '#/components/schemas/KpiPrimaryBehaviorV7'
+        source_column:
+          minLength: 1
+          title: Source Column
+          type: string
+        additional_tags:
+          items:
+            $ref: '#/components/schemas/KpiTagRefV7'
+          title: Additional Tags
+          type: array
+      required:
+      - metric_definition_id
+      - metric_id
+      - name_zh
+      - name_en
+      - unit_code
+      - primary_behavior
+      - source_column
+      - additional_tags
+      title: KpiEvidenceMetricV7
+      type: object
+    KpiEvidenceObjectV7:
+      additionalProperties: false
+      properties:
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        display_name:
+          minLength: 1
+          title: Display Name
+          type: string
+      required:
+      - object_key
+      - display_name
+      title: KpiEvidenceObjectV7
+      type: object
+    KpiEvidencePointV7:
+      additionalProperties: false
+      properties:
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        measured_at:
+          minLength: 1
+          title: Measured At
+          type: string
+        star_at:
+          minLength: 1
+          title: Star At
+          type: string
+        end_at:
+          minLength: 1
+          title: End At
+          type: string
+        value:
+          title: Value
+          type: number
+        reliability:
+          minLength: 1
+          title: Reliability
+          type: string
+        cause:
+          default: ''
+          title: Cause
+          type: string
+        included_in_calculation:
+          title: Included In Calculation
+          type: boolean
+        exclusion_reason:
+          anyOf:
+          - enum:
+            - not_reliable
+            - nonempty_cause
+            type: string
+          - type: 'null'
+          default: null
+          title: Exclusion Reason
+        source_file_id:
+          minLength: 1
+          title: Source File Id
+          type: string
+        source_line:
+          minimum: 1
+          title: Source Line
+          type: integer
+      required:
+      - object_key
+      - measured_at
+      - star_at
+      - end_at
+      - value
+      - reliability
+      - included_in_calculation
+      - source_file_id
+      - source_line
+      title: KpiEvidencePointV7
+      type: object
+    KpiEvidenceSelectionV7:
+      additionalProperties: false
+      properties:
+        volume:
+          const: 0
+          default: 0
+          title: Volume
+          type: integer
+        period_minutes:
+          anyOf:
+          - enum:
+            - 5
+            - 15
+            - 30
+            - 60
+            type: integer
+          - type: 'null'
+          default: null
+          title: Period Minutes
+        source_files:
+          items:
+            $ref: '#/components/schemas/KpiEvidenceSourceFileV7'
+          title: Source Files
+          type: array
+      required:
+      - source_files
+      title: KpiEvidenceSelectionV7
+      type: object
+    KpiEvidenceSourceFileV7:
+      additionalProperties: false
+      properties:
+        source_file_id:
+          minLength: 1
+          title: Source File Id
+          type: string
+        relative_path:
+          minLength: 1
+          title: Relative Path
+          type: string
+        size_bytes:
+          minimum: 0
+          title: Size Bytes
+          type: integer
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+      required:
+      - source_file_id
+      - relative_path
+      - size_bytes
+      - sha256
+      title: KpiEvidenceSourceFileV7
+      type: object
+    KpiEvidenceSourceV7:
+      additionalProperties: false
+      properties:
+        source_file_id:
+          minLength: 1
+          title: Source File Id
+          type: string
+        relative_path:
+          minLength: 1
+          title: Relative Path
+          type: string
+        period_minutes:
+          enum:
+          - 5
+          - 15
+          - 30
+          - 60
+          title: Period Minutes
+          type: integer
+        volume:
+          const: 0
+          default: 0
+          title: Volume
+          type: integer
+        row_count:
+          minimum: 0
+          title: Row Count
+          type: integer
+      required:
+      - source_file_id
+      - relative_path
+      - period_minutes
+      - row_count
+      title: KpiEvidenceSourceV7
+      type: object
+    KpiEvidenceSummaryV7:
+      additionalProperties: false
+      properties:
+        input_point_count:
+          minimum: 0
+          title: Input Point Count
+          type: integer
+        point_count:
+          minimum: 0
+          title: Point Count
+          type: integer
+        effective_point_count:
+          minimum: 0
+          title: Effective Point Count
+          type: integer
+        invalid_time_count:
+          minimum: 0
+          title: Invalid Time Count
+          type: integer
+        not_reliable_count:
+          minimum: 0
+          title: Not Reliable Count
+          type: integer
+        nonempty_cause_count:
+          minimum: 0
+          title: Nonempty Cause Count
+          type: integer
+        invalid_value_count:
+          minimum: 0
+          title: Invalid Value Count
+          type: integer
+      required:
+      - input_point_count
+      - point_count
+      - effective_point_count
+      - invalid_time_count
+      - not_reliable_count
+      - nonempty_cause_count
+      - invalid_value_count
+      title: KpiEvidenceSummaryV7
+      type: object
+    KpiEvidenceUnavailableReasonV7:
+      enum:
+      - file_missing
+      - file_corrupt
+      - schema_invalid
+      - read_failed
+      title: KpiEvidenceUnavailableReasonV7
+      type: string
+    KpiEvidenceWindowV7:
+      additionalProperties: false
+      properties:
+        start_at:
+          minLength: 1
+          title: Start At
+          type: string
+        end_at:
+          minLength: 1
+          title: End At
+          type: string
+        timezone:
+          const: Asia/Shanghai
+          default: Asia/Shanghai
+          title: Timezone
+          type: string
+      required:
+      - start_at
+      - end_at
+      title: KpiEvidenceWindowV7
+      type: object
+    KpiImportAuditSnapshotV7:
+      additionalProperties: false
+      properties:
+        import_id:
+          minLength: 1
+          title: Import Id
+          type: string
+        filename:
+          minLength: 1
+          title: Filename
+          type: string
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+        schema_version:
+          minLength: 1
+          title: Schema Version
+          type: string
+        status:
+          const: succeeded
+          default: succeeded
+          title: Status
+          type: string
+        counts:
+          $ref: '#/components/schemas/KpiImportCountsV7'
+        completed_at:
+          minLength: 1
+          title: Completed At
+          type: string
+      required:
+      - import_id
+      - filename
+      - sha256
+      - schema_version
+      - counts
+      - completed_at
+      title: KpiImportAuditSnapshotV7
+      type: object
+    KpiImportCountsV7:
+      additionalProperties: false
+      properties:
+        total_rows:
+          minimum: 0
+          title: Total Rows
+          type: integer
+        created_definitions:
+          minimum: 0
+          title: Created Definitions
+          type: integer
+        unchanged_definitions:
+          minimum: 0
+          title: Unchanged Definitions
+          type: integer
+        created_tag_assignments:
+          minimum: 0
+          title: Created Tag Assignments
+          type: integer
+        conflicts:
+          minimum: 0
+          title: Conflicts
+          type: integer
+        ignored:
+          minimum: 0
+          title: Ignored
+          type: integer
+      required:
+      - total_rows
+      - created_definitions
+      - unchanged_definitions
+      - created_tag_assignments
+      - conflicts
+      - ignored
+      title: KpiImportCountsV7
+      type: object
+    KpiImportErrorCodeV7:
+      enum:
+      - invalid_utf8
+      - invalid_csv
+      - invalid_header
+      - schema_invalid
+      - row_invalid
+      - unknown_primary_behavior
+      - unknown_tag
+      - resource_conflict
+      - resource_budget_exceeded
+      title: KpiImportErrorCodeV7
+      type: string
+    KpiImportErrorV7:
+      additionalProperties: false
+      properties:
+        row_number:
+          anyOf:
+          - minimum: 1
+            type: integer
+          - type: 'null'
+          default: null
+          title: Row Number
+        column:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Column
+        code:
+          $ref: '#/components/schemas/KpiImportErrorCodeV7'
+        message:
+          minLength: 1
+          title: Message
+          type: string
+      required:
+      - code
+      - message
+      title: KpiImportErrorV7
+      type: object
+    KpiImportFailureDetailV7:
+      additionalProperties: false
+      properties:
+        failure_kind:
+          $ref: '#/components/schemas/KpiImportFailureKindV7'
+        filename:
+          minLength: 1
+          title: Filename
+          type: string
+        error_limit:
+          maximum: 1000
+          minimum: 1
+          title: Error Limit
+          type: integer
+        truncated:
+          title: Truncated
+          type: boolean
+        errors:
+          items:
+            $ref: '#/components/schemas/KpiImportErrorV7'
+          title: Errors
+          type: array
+      required:
+      - failure_kind
+      - filename
+      - error_limit
+      - truncated
+      title: KpiImportFailureDetailV7
+      type: object
+    KpiImportFailureKindV7:
+      enum:
+      - invalid
+      - conflict
+      - too_large
+      title: KpiImportFailureKindV7
+      type: string
+    KpiImportResultV7:
+      additionalProperties: false
+      properties:
+        import_id:
+          minLength: 1
+          title: Import Id
+          type: string
+        filename:
+          minLength: 1
+          title: Filename
+          type: string
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+        schema_version:
+          minLength: 1
+          title: Schema Version
+          type: string
+        status:
+          const: succeeded
+          default: succeeded
+          title: Status
+          type: string
+        counts:
+          $ref: '#/components/schemas/KpiImportCountsV7'
+        errors:
+          items:
+            $ref: '#/components/schemas/KpiImportErrorV7'
+          title: Errors
+          type: array
+        created_at:
+          minLength: 1
+          title: Created At
+          type: string
+        completed_at:
+          minLength: 1
+          title: Completed At
+          type: string
+      required:
+      - import_id
+      - filename
+      - sha256
+      - schema_version
+      - counts
+      - created_at
+      - completed_at
+      title: KpiImportResultV7
+      type: object
+    KpiLifecycleStateV7:
+      enum:
+      - pending
+      - confirmed
+      - conflict
+      - ignored
+      title: KpiLifecycleStateV7
+      type: string
+    KpiMeasurementBindingAuditSnapshotV7:
+      additionalProperties: false
+      properties:
+        binding_id:
+          minLength: 1
+          title: Binding Id
+          type: string
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        metric_id:
+          minLength: 1
+          title: Metric Id
+          type: string
+        metric_name_zh:
+          minLength: 1
+          title: Metric Name Zh
+          type: string
+        state:
+          $ref: '#/components/schemas/KpiBindingStateV7'
+        source:
+          $ref: '#/components/schemas/KpiSourceV7'
+        unit_code:
+          $ref: '#/components/schemas/KpiUnitCodeV7'
+        display_unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Display Unit
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+      required:
+      - binding_id
+      - measurement_unit_id
+      - object_key
+      - metric_definition_id
+      - metric_id
+      - metric_name_zh
+      - state
+      - source
+      - unit_code
+      - revision
+      title: KpiMeasurementBindingAuditSnapshotV7
+      type: object
+    KpiMeasurementBindingCreateV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        source_column:
+          minLength: 1
+          title: Source Column
+          type: string
+        source_column_key:
+          minLength: 1
+          title: Source Column Key
+          type: string
+        source_path_patterns:
+          items:
+            type: string
+          title: Source Path Patterns
+          type: array
+        source:
+          $ref: '#/components/schemas/KpiSourceV7'
+        origin_task_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin Task Id
+        origin_file:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin File
+        latest_seen_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Latest Seen At
+      required:
+      - measurement_unit_id
+      - object_key
+      - metric_definition_id
+      - source_column
+      - source_column_key
+      - source_path_patterns
+      - source
+      title: KpiMeasurementBindingCreateV7
+      type: object
+    KpiMeasurementBindingPageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiMeasurementBindingV7'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiMeasurementBindingPageV7
+      type: object
+    KpiMeasurementBindingPatchV7:
+      additionalProperties: false
+      properties:
+        expected_revision:
+          minimum: 0
+          title: Expected Revision
+          type: integer
+        state:
+          enum:
+          - confirmed
+          - ignored
+          title: State
+          type: string
+        change_reason:
+          minLength: 1
+          title: Change Reason
+          type: string
+      required:
+      - expected_revision
+      - state
+      - change_reason
+      title: KpiMeasurementBindingPatchV7
+      type: object
+    KpiMeasurementBindingV7:
+      additionalProperties: false
+      properties:
+        binding_id:
+          minLength: 1
+          title: Binding Id
+          type: string
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        measurement_unit_name:
+          minLength: 1
+          title: Measurement Unit Name
+          type: string
+        measurement_unit_type:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        metric_id:
+          minLength: 1
+          title: Metric Id
+          type: string
+        metric_name_zh:
+          minLength: 1
+          title: Metric Name Zh
+          type: string
+        source_column:
+          minLength: 1
+          title: Source Column
+          type: string
+        source_column_key:
+          minLength: 1
+          title: Source Column Key
+          type: string
+        source_path_patterns:
+          items:
+            type: string
+          title: Source Path Patterns
+          type: array
+        unit_code:
+          $ref: '#/components/schemas/KpiUnitCodeV7'
+        display_unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Display Unit
+        state:
+          $ref: '#/components/schemas/KpiBindingStateV7'
+        source:
+          $ref: '#/components/schemas/KpiSourceV7'
+        origin_task_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin Task Id
+        origin_file:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin File
+        latest_seen_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Latest Seen At
+        diagnostic:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Diagnostic
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+        created_at:
+          minLength: 1
+          title: Created At
+          type: string
+        updated_at:
+          minLength: 1
+          title: Updated At
+          type: string
+      required:
+      - binding_id
+      - measurement_unit_id
+      - measurement_unit_name
+      - measurement_unit_type
+      - object_key
+      - metric_definition_id
+      - metric_id
+      - metric_name_zh
+      - source_column
+      - source_column_key
+      - source_path_patterns
+      - unit_code
+      - state
+      - source
+      - revision
+      - created_at
+      - updated_at
+      title: KpiMeasurementBindingV7
+      type: object
+    KpiMeasurementObjectPageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiMeasurementObjectV7'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiMeasurementObjectPageV7
+      type: object
+    KpiMeasurementObjectV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        display_name:
+          minLength: 1
+          title: Display Name
+          type: string
+        binding_count:
+          minimum: 0
+          title: Binding Count
+          type: integer
+        metric_count:
+          minimum: 0
+          title: Metric Count
+          type: integer
+        additional_tags:
+          items:
+            $ref: '#/components/schemas/KpiTagRefV7'
+          title: Additional Tags
+          type: array
+        lifecycle_state:
+          $ref: '#/components/schemas/KpiLifecycleStateV7'
+        latest_seen_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Latest Seen At
+        origin_task_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin Task Id
+        origin_file:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin File
+      required:
+      - measurement_unit_id
+      - object_key
+      - display_name
+      - binding_count
+      - metric_count
+      - additional_tags
+      - lifecycle_state
+      title: KpiMeasurementObjectV7
+      type: object
+    KpiMeasurementUnitAuditSnapshotV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        measurement_unit_type:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        inspection_enabled:
+          title: Inspection Enabled
+          type: boolean
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+      required:
+      - measurement_unit_id
+      - measurement_unit_type
+      - name_zh
+      - name_en
+      - inspection_enabled
+      - revision
+      title: KpiMeasurementUnitAuditSnapshotV7
+      type: object
+    KpiMeasurementUnitPageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiMeasurementUnitV7'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiMeasurementUnitPageV7
+      type: object
+    KpiMeasurementUnitPatchV7:
+      additionalProperties: false
+      properties:
+        expected_revision:
+          minimum: 0
+          title: Expected Revision
+          type: integer
+        name_zh:
+          anyOf:
+          - minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Name Zh
+        name_en:
+          anyOf:
+          - minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Name En
+        inspection_enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          default: null
+          title: Inspection Enabled
+        change_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Change Reason
+      required:
+      - expected_revision
+      title: KpiMeasurementUnitPatchV7
+      type: object
+    KpiMeasurementUnitRefV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        measurement_unit_type:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+      required:
+      - measurement_unit_id
+      - name_zh
+      - name_en
+      - measurement_unit_type
+      title: KpiMeasurementUnitRefV7
+      type: object
+    KpiMeasurementUnitRunStatusV7:
+      enum:
+      - ready
+      - empty
+      - skipped
+      - unjudgeable
+      - configuration_conflict
+      - data_error
+      title: KpiMeasurementUnitRunStatusV7
+      type: string
+    KpiMeasurementUnitV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        measurement_unit_type:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        inspection_enabled:
+          title: Inspection Enabled
+          type: boolean
+        metric_binding_count:
+          minimum: 0
+          title: Metric Binding Count
+          type: integer
+        pending_binding_count:
+          minimum: 0
+          title: Pending Binding Count
+          type: integer
+        conflict_binding_count:
+          minimum: 0
+          title: Conflict Binding Count
+          type: integer
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+        created_at:
+          minLength: 1
+          title: Created At
+          type: string
+        updated_at:
+          minLength: 1
+          title: Updated At
+          type: string
+      required:
+      - measurement_unit_id
+      - measurement_unit_type
+      - name_zh
+      - name_en
+      - inspection_enabled
+      - metric_binding_count
+      - pending_binding_count
+      - conflict_binding_count
+      - revision
+      - created_at
+      - updated_at
+      title: KpiMeasurementUnitV7
+      type: object
+    KpiMetricDefinitionAuditSnapshotV7:
+      additionalProperties: false
+      properties:
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        metric_id:
+          minLength: 1
+          title: Metric Id
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        unit_code:
+          $ref: '#/components/schemas/KpiUnitCodeV7'
+        display_unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Display Unit
+        primary_behavior:
+          $ref: '#/components/schemas/KpiPrimaryBehaviorV7'
+        lifecycle_state:
+          $ref: '#/components/schemas/KpiLifecycleStateV7'
+        source:
+          $ref: '#/components/schemas/KpiSourceV7'
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+      required:
+      - metric_definition_id
+      - metric_id
+      - name_zh
+      - name_en
+      - unit_code
+      - primary_behavior
+      - lifecycle_state
+      - source
+      - revision
+      title: KpiMetricDefinitionAuditSnapshotV7
+      type: object
+    KpiMetricDefinitionPageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiMetricDefinitionV7'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiMetricDefinitionPageV7
+      type: object
+    KpiMetricDefinitionPatchV7:
+      additionalProperties: false
+      properties:
+        expected_revision:
+          minimum: 0
+          title: Expected Revision
+          type: integer
+        name_zh:
+          anyOf:
+          - minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Name Zh
+        name_en:
+          anyOf:
+          - minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Name En
+        unit_code:
+          anyOf:
+          - $ref: '#/components/schemas/KpiUnitCodeV7'
+          - type: 'null'
+          default: null
+        display_unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Display Unit
+        primary_behavior:
+          anyOf:
+          - $ref: '#/components/schemas/KpiPrimaryBehaviorV7'
+          - type: 'null'
+          default: null
+        tag_ids:
+          anyOf:
+          - items:
+              minLength: 1
+              type: string
+            type: array
+          - type: 'null'
+          default: null
+          title: Tag Ids
+        lifecycle_state:
+          anyOf:
+          - enum:
+            - confirmed
+            - ignored
+            type: string
+          - type: 'null'
+          default: null
+          title: Lifecycle State
+        change_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Change Reason
+      required:
+      - expected_revision
+      title: KpiMetricDefinitionPatchV7
+      type: object
+    KpiMetricDefinitionV7:
+      additionalProperties: false
+      properties:
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        metric_id:
+          minLength: 1
+          title: Metric Id
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        unit_code:
+          $ref: '#/components/schemas/KpiUnitCodeV7'
+        display_unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Display Unit
+        primary_behavior:
+          $ref: '#/components/schemas/KpiPrimaryBehaviorV7'
+        primary_behavior_label:
+          minLength: 1
+          title: Primary Behavior Label
+          type: string
+        additional_tags:
+          items:
+            $ref: '#/components/schemas/KpiTagRefV7'
+          title: Additional Tags
+          type: array
+        lifecycle_state:
+          $ref: '#/components/schemas/KpiLifecycleStateV7'
+        source:
+          $ref: '#/components/schemas/KpiSourceV7'
+        binding_count:
+          minimum: 0
+          title: Binding Count
+          type: integer
+        measurement_units:
+          items:
+            $ref: '#/components/schemas/KpiMetricMeasurementUnitUsageV7'
+          title: Measurement Units
+          type: array
+        origin_task_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin Task Id
+        origin_file:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin File
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+        created_at:
+          minLength: 1
+          title: Created At
+          type: string
+        updated_at:
+          minLength: 1
+          title: Updated At
+          type: string
+      required:
+      - metric_definition_id
+      - metric_id
+      - name_zh
+      - name_en
+      - unit_code
+      - primary_behavior
+      - primary_behavior_label
+      - additional_tags
+      - lifecycle_state
+      - source
+      - binding_count
+      - measurement_units
+      - revision
+      - created_at
+      - updated_at
+      title: KpiMetricDefinitionV7
+      type: object
+    KpiMetricEvidenceV7:
+      additionalProperties: false
+      properties:
+        schema_version:
+          minLength: 1
+          title: Schema Version
+          type: string
+        task_id:
+          minLength: 1
+          title: Task Id
+          type: string
+        generation_id:
+          minLength: 1
+          title: Generation Id
+          type: string
+        evidence_id:
+          minLength: 1
+          title: Evidence Id
+          type: string
+        result_id:
+          minLength: 1
+          title: Result Id
+          type: string
+        measurement_unit:
+          $ref: '#/components/schemas/KpiEvidenceMeasurementUnitV7'
+        object:
+          $ref: '#/components/schemas/KpiEvidenceObjectV7'
+        metric:
+          $ref: '#/components/schemas/KpiEvidenceMetricV7'
+        window:
+          $ref: '#/components/schemas/KpiEvidenceWindowV7'
+        selection:
+          $ref: '#/components/schemas/KpiEvidenceSelectionV7'
+        baseline:
+          $ref: '#/components/schemas/KpiEvidenceBaselineV7'
+        summary:
+          $ref: '#/components/schemas/KpiEvidenceSummaryV7'
+        daily_summary:
+          items:
+            $ref: '#/components/schemas/KpiEvidenceDayV7'
+          title: Daily Summary
+          type: array
+        points:
+          items:
+            $ref: '#/components/schemas/KpiEvidencePointV7'
+          title: Points
+          type: array
+        empty_state:
+          anyOf:
+          - $ref: '#/components/schemas/KpiEvidenceEmptyStateV7'
+          - type: 'null'
+          default: null
+        sources:
+          items:
+            $ref: '#/components/schemas/KpiEvidenceSourceV7'
+          title: Sources
+          type: array
+        data_errors:
+          items:
+            $ref: '#/components/schemas/KpiEvidenceDataErrorV7'
+          title: Data Errors
+          type: array
+      required:
+      - schema_version
+      - task_id
+      - generation_id
+      - evidence_id
+      - result_id
+      - measurement_unit
+      - object
+      - metric
+      - window
+      - selection
+      - baseline
+      - summary
+      - daily_summary
+      - points
+      - sources
+      - data_errors
+      title: KpiMetricEvidenceV7
+      type: object
+    KpiMetricMeasurementUnitUsageV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        measurement_unit_type:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+        binding_count:
+          minimum: 0
+          title: Binding Count
+          type: integer
+      required:
+      - measurement_unit_id
+      - name_zh
+      - name_en
+      - measurement_unit_type
+      - binding_count
+      title: KpiMetricMeasurementUnitUsageV7
+      type: object
+    KpiMetricResultBaselineV7:
+      additionalProperties: false
+      properties:
+        status:
+          $ref: '#/components/schemas/KpiBaselineStatusV7'
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Value
+        frozen_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Frozen At
+      required:
+      - status
+      title: KpiMetricResultBaselineV7
+      type: object
+    KpiMetricResultDataQualityV7:
+      additionalProperties: false
+      properties:
+        input_point_count:
+          minimum: 0
+          title: Input Point Count
+          type: integer
+        effective_point_count:
+          minimum: 0
+          title: Effective Point Count
+          type: integer
+        invalid_time_count:
+          minimum: 0
+          title: Invalid Time Count
+          type: integer
+        not_reliable_count:
+          minimum: 0
+          title: Not Reliable Count
+          type: integer
+        nonempty_cause_count:
+          minimum: 0
+          title: Nonempty Cause Count
+          type: integer
+        invalid_value_count:
+          minimum: 0
+          title: Invalid Value Count
+          type: integer
+      required:
+      - input_point_count
+      - effective_point_count
+      - invalid_time_count
+      - not_reliable_count
+      - nonempty_cause_count
+      - invalid_value_count
+      title: KpiMetricResultDataQualityV7
+      type: object
+    KpiMetricResultEvidenceV7:
+      additionalProperties: false
+      properties:
+        available:
+          title: Available
+          type: boolean
+        evidence_id:
+          minLength: 1
+          title: Evidence Id
+          type: string
+        unavailable_reason:
+          anyOf:
+          - $ref: '#/components/schemas/KpiEvidenceUnavailableReasonV7'
+          - type: 'null'
+          default: null
+      required:
+      - available
+      - evidence_id
+      title: KpiMetricResultEvidenceV7
+      type: object
+    KpiMetricResultMetricV7:
+      additionalProperties: false
+      properties:
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        metric_id:
+          minLength: 1
+          title: Metric Id
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        unit_code:
+          $ref: '#/components/schemas/KpiUnitCodeV7'
+        display_unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Display Unit
+        source_column:
+          minLength: 1
+          title: Source Column
+          type: string
+      required:
+      - metric_definition_id
+      - metric_id
+      - name_zh
+      - name_en
+      - unit_code
+      - source_column
+      title: KpiMetricResultMetricV7
+      type: object
+    KpiMetricResultObjectV7:
+      additionalProperties: false
+      properties:
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        display_name:
+          minLength: 1
+          title: Display Name
+          type: string
+      required:
+      - object_key
+      - display_name
+      title: KpiMetricResultObjectV7
+      type: object
+    KpiMetricResultPageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiMetricResultV7'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+        generation_id:
+          minLength: 1
+          title: Generation Id
+          type: string
+        result_state:
+          $ref: '#/components/schemas/KpiResultStateV7'
+        state_reason:
+          anyOf:
+          - $ref: '#/components/schemas/KpiStateReasonV7'
+          - type: 'null'
+          default: null
+        counts:
+          $ref: '#/components/schemas/KpiSummaryCountsV7'
+        primary_behavior_counts:
+          $ref: '#/components/schemas/KpiPrimaryBehaviorCountsV7'
+        views:
+          additionalProperties:
+            $ref: '#/components/schemas/KpiResultViewV7'
+          title: Views
+          type: object
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      - generation_id
+      - result_state
+      - counts
+      - primary_behavior_counts
+      - views
+      title: KpiMetricResultPageV7
+      type: object
+    KpiMetricResultTodayV7:
+      additionalProperties: false
+      properties:
+        date:
+          anyOf:
+          - minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Date
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Value
+        aggregation:
+          $ref: '#/components/schemas/KpiAggregationV7'
+        daily_unit_code:
+          $ref: '#/components/schemas/KpiUnitCodeV7'
+        point_count:
+          minimum: 0
+          title: Point Count
+          type: integer
+      required:
+      - aggregation
+      - daily_unit_code
+      - point_count
+      title: KpiMetricResultTodayV7
+      type: object
+    KpiMetricResultTrendPointV7:
+      additionalProperties: false
+      properties:
+        date:
+          minLength: 1
+          title: Date
+          type: string
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Value
+        aggregation:
+          $ref: '#/components/schemas/KpiAggregationV7'
+        point_count:
+          minimum: 0
+          title: Point Count
+          type: integer
+      required:
+      - date
+      - aggregation
+      - point_count
+      title: KpiMetricResultTrendPointV7
+      type: object
+    KpiMetricResultV7:
+      additionalProperties: false
+      properties:
+        metric_result_id:
+          minLength: 1
+          title: Metric Result Id
+          type: string
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        object:
+          $ref: '#/components/schemas/KpiMetricResultObjectV7'
+        metric:
+          $ref: '#/components/schemas/KpiMetricResultMetricV7'
+        primary_behavior:
+          $ref: '#/components/schemas/KpiPrimaryBehaviorV7'
+        primary_behavior_label:
+          minLength: 1
+          title: Primary Behavior Label
+          type: string
+        additional_tags:
+          items:
+            $ref: '#/components/schemas/KpiTagRefV7'
+          title: Additional Tags
+          type: array
+        is_team_focus:
+          title: Is Team Focus
+          type: boolean
+        status:
+          $ref: '#/components/schemas/KpiResultStatusV7'
+        status_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Status Reason
+        status_detail:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Status Detail
+        today:
+          $ref: '#/components/schemas/KpiMetricResultTodayV7'
+        trend:
+          items:
+            $ref: '#/components/schemas/KpiMetricResultTrendPointV7'
+          title: Trend
+          type: array
+        baseline:
+          $ref: '#/components/schemas/KpiMetricResultBaselineV7'
+        data_quality:
+          $ref: '#/components/schemas/KpiMetricResultDataQualityV7'
+        evidence:
+          $ref: '#/components/schemas/KpiMetricResultEvidenceV7'
+      required:
+      - metric_result_id
+      - measurement_unit_id
+      - object
+      - metric
+      - primary_behavior
+      - primary_behavior_label
+      - additional_tags
+      - is_team_focus
+      - status
+      - today
+      - trend
+      - baseline
+      - data_quality
+      - evidence
+      title: KpiMetricResultV7
+      type: object
+    KpiMetricTagAuditSnapshotV7:
+      additionalProperties: false
+      properties:
+        metric_definition_id:
+          minLength: 1
+          title: Metric Definition Id
+          type: string
+        tag_id:
+          minLength: 1
+          title: Tag Id
+          type: string
+        source:
+          $ref: '#/components/schemas/KpiSourceV7'
+        assigned_by:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Assigned By
+        assigned_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Assigned At
+      required:
+      - metric_definition_id
+      - tag_id
+      - source
+      title: KpiMetricTagAuditSnapshotV7
+      type: object
+    KpiObjectAuditSnapshotV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        display_name:
+          minLength: 1
+          title: Display Name
+          type: string
+        source:
+          $ref: '#/components/schemas/KpiSourceV7'
+        origin_task_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin Task Id
+        origin_file:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Origin File
+        last_seen_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Last Seen At
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+      required:
+      - measurement_unit_id
+      - object_key
+      - display_name
+      - source
+      - revision
+      title: KpiObjectAuditSnapshotV7
+      type: object
+    KpiPageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            additionalProperties: true
+            type: object
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiPageV7
+      type: object
+    KpiPrimaryBehaviorCountsV7:
+      additionalProperties: false
+      properties:
+        display_only:
+          minimum: 0
+          title: Display Only
+          type: integer
+        success_rate:
+          minimum: 0
+          title: Success Rate
+          type: integer
+        failure_count:
+          minimum: 0
+          title: Failure Count
+          type: integer
+        cpu_guard:
+          minimum: 0
+          title: Cpu Guard
+          type: integer
+        memory_guard:
+          minimum: 0
+          title: Memory Guard
+          type: integer
+      required:
+      - display_only
+      - success_rate
+      - failure_count
+      - cpu_guard
+      - memory_guard
+      title: KpiPrimaryBehaviorCountsV7
+      type: object
+    KpiPrimaryBehaviorV7:
+      enum:
+      - display_only
+      - success_rate
+      - failure_count
+      - cpu_guard
+      - memory_guard
+      title: KpiPrimaryBehaviorV7
+      type: string
+    KpiResultIndexShardV7:
+      additionalProperties: false
+      properties:
+        path:
+          minLength: 1
+          title: Path
+          type: string
+        shard_kind:
+          const: view
+          title: Shard Kind
+          type: string
+        size_bytes:
+          minimum: 0
+          title: Size Bytes
+          type: integer
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+        entry_count:
+          minimum: 0
+          title: Entry Count
+          type: integer
+        ordinal_start:
+          minimum: 0
+          title: Ordinal Start
+          type: integer
+        ordinal_end:
+          minimum: 0
+          title: Ordinal End
+          type: integer
+      required:
+      - path
+      - shard_kind
+      - size_bytes
+      - sha256
+      - entry_count
+      - ordinal_start
+      - ordinal_end
+      title: KpiResultIndexShardV7
+      type: object
+    KpiResultStateV7:
+      enum:
+      - ready
+      - partial
+      - empty
+      - unjudgeable
+      title: KpiResultStateV7
+      type: string
+    KpiResultStatusV7:
+      enum:
+      - attention
+      - normal
+      - observe
+      - no_baseline
+      - unjudgeable
+      - data_error
+      title: KpiResultStatusV7
+      type: string
+    KpiResultViewV7:
+      additionalProperties: false
+      properties:
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+        index_shards:
+          items:
+            $ref: '#/components/schemas/KpiResultIndexShardV7'
+          title: Index Shards
+          type: array
+      required:
+      - total
+      - index_shards
+      title: KpiResultViewV7
+      type: object
+    KpiResultViewV7Enum:
+      enum:
+      - needs_attention
+      - team_focus
+      - all
+      title: KpiResultViewV7Enum
+      type: string
+    KpiSourceV7:
+      enum:
+      - preset
+      - import
+      - discovered
+      - manual
+      title: KpiSourceV7
+      type: string
+    KpiStateReasonV7:
+      enum:
+      - no_matching_files
+      - no_effective_points
+      - no_valid_start_time
+      - partial_source_errors
+      - configuration_conflict
+      title: KpiStateReasonV7
+      type: string
+    KpiSummaryCountsV7:
+      additionalProperties: false
+      properties:
+        measurement_units_total:
+          minimum: 0
+          title: Measurement Units Total
+          type: integer
+        measurement_units_ready:
+          minimum: 0
+          title: Measurement Units Ready
+          type: integer
+        measurement_units_empty:
+          minimum: 0
+          title: Measurement Units Empty
+          type: integer
+        measurement_units_skipped:
+          minimum: 0
+          title: Measurement Units Skipped
+          type: integer
+        measurement_units_unjudgeable:
+          minimum: 0
+          title: Measurement Units Unjudgeable
+          type: integer
+        measurement_units_configuration_conflict:
+          minimum: 0
+          title: Measurement Units Configuration Conflict
+          type: integer
+        measurement_units_data_error:
+          minimum: 0
+          title: Measurement Units Data Error
+          type: integer
+        metric_results_total:
+          minimum: 0
+          title: Metric Results Total
+          type: integer
+        needs_attention_total:
+          minimum: 0
+          title: Needs Attention Total
+          type: integer
+        team_focus_total:
+          minimum: 0
+          title: Team Focus Total
+          type: integer
+        all_metrics_total:
+          minimum: 0
+          title: All Metrics Total
+          type: integer
+        data_error_total:
+          minimum: 0
+          title: Data Error Total
+          type: integer
+        unjudgeable_total:
+          minimum: 0
+          title: Unjudgeable Total
+          type: integer
+        no_baseline_total:
+          minimum: 0
+          title: No Baseline Total
+          type: integer
+        evidence_available_total:
+          minimum: 0
+          title: Evidence Available Total
+          type: integer
+      required:
+      - measurement_units_total
+      - measurement_units_ready
+      - measurement_units_empty
+      - measurement_units_skipped
+      - measurement_units_unjudgeable
+      - measurement_units_configuration_conflict
+      - measurement_units_data_error
+      - metric_results_total
+      - needs_attention_total
+      - team_focus_total
+      - all_metrics_total
+      - data_error_total
+      - unjudgeable_total
+      - no_baseline_total
+      - evidence_available_total
+      title: KpiSummaryCountsV7
+      type: object
+    KpiTagAuditSnapshotV7:
+      additionalProperties: false
+      properties:
+        tag_id:
+          minLength: 1
+          title: Tag Id
+          type: string
+        code:
+          minLength: 1
+          title: Code
+          type: string
+        name:
+          minLength: 1
+          title: Name
+          type: string
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Description
+        color:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Color
+        state:
+          $ref: '#/components/schemas/KpiTagStateV7'
+        sort_order:
+          title: Sort Order
+          type: integer
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+      required:
+      - tag_id
+      - code
+      - name
+      - state
+      - sort_order
+      - revision
+      title: KpiTagAuditSnapshotV7
+      type: object
+    KpiTagCreateV7:
+      additionalProperties: false
+      properties:
+        name:
+          minLength: 1
+          title: Name
+          type: string
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Description
+        color:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Color
+        state:
+          $ref: '#/components/schemas/KpiTagStateV7'
+          default: active
+        sort_order:
+          default: 0
+          title: Sort Order
+          type: integer
+      required:
+      - name
+      title: KpiTagCreateV7
+      type: object
+    KpiTagPageV7:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiTagV7'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          maximum: 200
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiTagPageV7
+      type: object
+    KpiTagPatchV7:
+      additionalProperties: false
+      properties:
+        expected_revision:
+          minimum: 0
+          title: Expected Revision
+          type: integer
+        name:
+          anyOf:
+          - minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Name
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Description
+        color:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Color
+        state:
+          anyOf:
+          - $ref: '#/components/schemas/KpiTagStateV7'
+          - type: 'null'
+          default: null
+        sort_order:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          default: null
+          title: Sort Order
+        change_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Change Reason
+      required:
+      - expected_revision
+      title: KpiTagPatchV7
+      type: object
+    KpiTagRefV7:
+      additionalProperties: false
+      properties:
+        tag_id:
+          minLength: 1
+          title: Tag Id
+          type: string
+        code:
+          minLength: 1
+          title: Code
+          type: string
+        name:
+          minLength: 1
+          title: Name
+          type: string
+        color:
+          anyOf:
+          - pattern: ^#[0-9A-Fa-f]{6}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Color
+      required:
+      - tag_id
+      - code
+      - name
+      title: KpiTagRefV7
+      type: object
+    KpiTagStateV7:
+      enum:
+      - active
+      - disabled
+      title: KpiTagStateV7
+      type: string
+    KpiTagV7:
+      additionalProperties: false
+      properties:
+        tag_id:
+          minLength: 1
+          title: Tag Id
+          type: string
+        code:
+          minLength: 1
+          title: Code
+          type: string
+        name:
+          minLength: 1
+          title: Name
+          type: string
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Description
+        color:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Color
+        state:
+          $ref: '#/components/schemas/KpiTagStateV7'
+        sort_order:
+          title: Sort Order
+          type: integer
+        usage_count:
+          minimum: 0
+          title: Usage Count
+          type: integer
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+        created_at:
+          minLength: 1
+          title: Created At
+          type: string
+        updated_at:
+          minLength: 1
+          title: Updated At
+          type: string
+      required:
+      - tag_id
+      - code
+      - name
+      - state
+      - sort_order
+      - usage_count
+      - revision
+      - created_at
+      - updated_at
+      title: KpiTagV7
+      type: object
+    KpiTaskContextV7:
+      additionalProperties: false
+      properties:
+        province:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Province
+        operator:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Operator
+        product:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Product
+        version:
+          minLength: 1
+          title: Version
+          type: string
+      required:
+      - version
+      title: KpiTaskContextV7
+      type: object
+    KpiTaskMeasurementUnitSelectionV7:
+      additionalProperties: false
+      properties:
+        volume:
+          const: 0
+          default: 0
+          title: Volume
+          type: integer
+        period_minutes:
+          anyOf:
+          - enum:
+            - 5
+            - 15
+            - 30
+            - 60
+            type: integer
+          - type: 'null'
+          default: null
+          title: Period Minutes
+        source_files:
+          items:
+            $ref: '#/components/schemas/KpiTaskMeasurementUnitSourceFileV7'
+          title: Source Files
+          type: array
+      required:
+      - source_files
+      title: KpiTaskMeasurementUnitSelectionV7
+      type: object
+    KpiTaskMeasurementUnitSourceFileV7:
+      additionalProperties: false
+      properties:
+        source_file_id:
+          minLength: 1
+          title: Source File Id
+          type: string
+        relative_path:
+          minLength: 1
+          title: Relative Path
+          type: string
+        size_bytes:
+          minimum: 0
+          title: Size Bytes
+          type: integer
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+      required:
+      - source_file_id
+      - relative_path
+      - size_bytes
+      - sha256
+      title: KpiTaskMeasurementUnitSourceFileV7
+      type: object
+    KpiTaskMeasurementUnitSummaryV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        measurement_unit_name:
+          minLength: 1
+          title: Measurement Unit Name
+          type: string
+        measurement_unit_name_en:
+          minLength: 1
+          title: Measurement Unit Name En
+          type: string
+        measurement_unit_type:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+        status:
+          $ref: '#/components/schemas/KpiMeasurementUnitRunStatusV7'
+        status_reason:
+          anyOf:
+          - $ref: '#/components/schemas/KpiStateReasonV7'
+          - type: 'null'
+          default: null
+        window:
+          $ref: '#/components/schemas/KpiWindowV7'
+        selection:
+          $ref: '#/components/schemas/KpiTaskMeasurementUnitSelectionV7'
+        metric_results_total:
+          minimum: 0
+          title: Metric Results Total
+          type: integer
+        needs_attention_total:
+          minimum: 0
+          title: Needs Attention Total
+          type: integer
+      required:
+      - measurement_unit_id
+      - measurement_unit_name
+      - measurement_unit_name_en
+      - measurement_unit_type
+      - status
+      - window
+      - selection
+      - metric_results_total
+      - needs_attention_total
+      title: KpiTaskMeasurementUnitSummaryV7
+      type: object
+    KpiTaskSummaryV7:
+      additionalProperties: false
+      properties:
+        task_id:
+          minLength: 1
+          title: Task Id
+          type: string
+        result_contract_version:
+          const: v7
+          default: v7
+          title: Result Contract Version
+          type: string
+        rule_version:
+          const: 7.0.0
+          default: 7.0.0
+          title: Rule Version
+          type: string
+        generation_id:
+          minLength: 1
+          title: Generation Id
+          type: string
+        published_at:
+          minLength: 1
+          title: Published At
+          type: string
+        result_state:
+          $ref: '#/components/schemas/KpiResultStateV7'
+        state_reason:
+          anyOf:
+          - $ref: '#/components/schemas/KpiStateReasonV7'
+          - type: 'null'
+          default: null
+        task_context:
+          $ref: '#/components/schemas/KpiTaskContextV7'
+        counts:
+          $ref: '#/components/schemas/KpiSummaryCountsV7'
+        primary_behavior_counts:
+          $ref: '#/components/schemas/KpiPrimaryBehaviorCountsV7'
+        units:
+          items:
+            $ref: '#/components/schemas/KpiTaskMeasurementUnitSummaryV7'
+          title: Units
+          type: array
+      required:
+      - task_id
+      - generation_id
+      - published_at
+      - result_state
+      - task_context
+      - counts
+      - primary_behavior_counts
+      - units
+      title: KpiTaskSummaryV7
+      type: object
+    KpiUnitBundleRef:
+      additionalProperties: false
+      description: worker 向父进程传递的唯一大数据引用。
+      properties:
+        prepared_relative_path:
+          minLength: 1
+          title: Prepared Relative Path
+          type: string
+        schema:
+          const: patrolx.kpi.unit-bundle/1
+          default: patrolx.kpi.unit-bundle/1
+          title: Schema
+          type: string
+        size:
+          maximum: 1073741824
+          minimum: 1
+          title: Size
+          type: integer
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+        row_count:
+          maximum: 10000000
+          minimum: 0
+          title: Row Count
+          type: integer
+      required:
+      - prepared_relative_path
+      - size
+      - sha256
+      - row_count
+      title: KpiUnitBundleRef
+      type: object
+    KpiUnitCodeV7:
+      enum:
+      - percent
+      - count
+      - bytes
+      - millicores
+      - unknown
+      title: KpiUnitCodeV7
+      type: string
+    KpiWindowV7:
+      additionalProperties: false
+      properties:
+        anchor_date:
+          minLength: 1
+          title: Anchor Date
+          type: string
+        start_at:
+          minLength: 1
+          title: Start At
+          type: string
+        end_at:
+          minLength: 1
+          title: End At
+          type: string
+        timezone:
+          const: Asia/Shanghai
+          default: Asia/Shanghai
+          title: Timezone
+          type: string
+      required:
+      - anchor_date
+      - start_at
+      - end_at
+      title: KpiWindowV7
+      type: object
+    MeasurementUnitTypeV7:
+      enum:
+      - pod_metric_unit
+      - container_metric_unit
+      title: MeasurementUnitTypeV7
+      type: string
   securitySchemes:
     bearerAuth:
       type: http
