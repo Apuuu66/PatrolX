@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/http";
+import { KpiEvidenceDrawer } from "../components/kpi-v7/KpiEvidenceDrawer";
 import { KpiResultFilters } from "../components/kpi-v7/KpiResultFilters";
 import { KpiResultViews } from "../components/kpi-v7/KpiResultViews";
 import {
@@ -13,6 +14,7 @@ import {
   getKpiTaskSummaryV7,
   listKpiTaskMetricsV7,
   type KpiMetricResultPageV7,
+  type KpiMetricResultV7,
   type KpiResultStateV7,
   type KpiResultViewV7,
   type KpiStateReasonV7,
@@ -257,6 +259,7 @@ function TaskKpiResultPageContent({ taskId }: { taskId: string }) {
   const [metricsError, setMetricsError] = useState<PageError | null>(null);
   const [view, setView] = useState<KpiResultViewV7>("needs_attention");
   const [filters, setFilters] = useState<KpiResultFilterState>(EMPTY_KPI_RESULT_FILTER);
+  const [inspectedResult, setInspectedResult] = useState<KpiMetricResultV7 | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const summaryRequest = useRef(0);
   const metricsRequest = useRef(0);
@@ -320,7 +323,9 @@ function TaskKpiResultPageContent({ taskId }: { taskId: string }) {
   const refresh = () => setRefreshVersion((version) => version + 1);
 
   const changeView = (nextView: KpiResultViewV7) => {
-    if (nextView !== view) setView(nextView);
+    if (nextView === view) return;
+    setInspectedResult(null);
+    setView(nextView);
   };
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -564,6 +569,7 @@ function TaskKpiResultPageContent({ taskId }: { taskId: string }) {
                   <KpiResultViews
                     items={filteredItems}
                     measurementUnits={activeMetricsPage.measurement_units}
+                    onInspect={setInspectedResult}
                   />
                 ) : (
                   <div className="kpi-v7-empty" role="status" aria-label="筛选结果为空">
@@ -588,6 +594,15 @@ function TaskKpiResultPageContent({ taskId }: { taskId: string }) {
           </section>
         </>
       )}
+
+      {inspectedResult ? (
+        <KpiEvidenceDrawer
+          taskId={taskId}
+          metricResult={inspectedResult}
+          generationId={summary.generation_id}
+          onClose={() => setInspectedResult(null)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -4,6 +4,10 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { components } from "../api/client";
+import {
+  makeKpiEvidenceV7,
+  type KpiMetricEvidenceV7,
+} from "../test/kpiV7Fixtures";
 import { TaskKpiResultPage } from "./TaskKpiResultPage";
 
 type KpiTaskSummaryV7 = components["schemas"]["KpiTaskSummaryV7"];
@@ -26,13 +30,23 @@ const mocks = vi.hoisted(() => {
     }
   }
 
-  return { ApiError, get: vi.fn() };
+  const setOption = vi.fn();
+  const resize = vi.fn();
+  const dispose = vi.fn();
+  const init = vi.fn(() => ({ setOption, resize, dispose }));
+
+  return {
+    ApiError,
+    get: vi.fn(),
+    chart: { init, setOption, resize, dispose },
+  };
 });
 
 vi.mock("../api/http", () => ({
   ApiError: mocks.ApiError,
   v7Client: { GET: mocks.get },
 }));
+vi.mock("../lib/echarts", () => ({ default: { init: mocks.chart.init } }));
 
 import { ApiError } from "../api/http";
 
@@ -257,7 +271,13 @@ function renderPage() {
   );
 }
 
-function installHappyPath(options: { page?: KpiMetricResultPageV7; summary?: KpiTaskSummaryV7 } = {}) {
+function installHappyPath(
+  options: {
+    page?: KpiMetricResultPageV7;
+    summary?: KpiTaskSummaryV7;
+    evidence?: KpiMetricEvidenceV7;
+  } = {},
+) {
   const summary = options.summary ?? makeSummary();
   mocks.get.mockImplementation(
     async (path: string, init?: { params?: { query?: Record<string, unknown> } }) => {
@@ -269,10 +289,26 @@ function installHappyPath(options: { page?: KpiMetricResultPageV7; summary?: Kpi
           : makePage([makeMetric("result-1")], { view: requestedView });
         return { data: page, error: undefined };
       }
+      if (path.endsWith("/evidence")) {
+        return { data: options.evidence ?? makeKpiEvidenceV7(), error: undefined };
+      }
       throw new Error(`unexpected request: ${path}`);
     },
   );
   return summary;
+}
+
+function evidenceCalls(): Array<{
+  path: string;
+  params: { path?: Record<string, unknown>; query?: Record<string, unknown> } | undefined;
+}> {
+  return mocks.get.mock.calls
+    .filter((call) => String(call[0]).endsWith("/evidence"))
+    .map((call) => ({
+      path: String(call[0]),
+      params: (call[1] as { params?: { path?: Record<string, unknown>; query?: Record<string, unknown> } } | undefined)
+        ?.params,
+    }));
 }
 
 function metricCalls(): Array<{ path: string; query: Record<string, unknown> | undefined }> {
@@ -308,6 +344,7 @@ describe("TaskKpiResultPage", () => {
     expect(within(tablist).getByRole("tab", { name: /需处理/ }).getAttribute("aria-selected")).toBe("true");
 
     expect(mocks.get.mock.calls.some((call) => String(call[0]).includes("evidence"))).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("CPU Max Usage(%)")).toBeTruthy();
     const row = screen.getByTestId("kpi-v7-result-row");
     expect(within(row).getByText("需处理")).toBeTruthy();
@@ -549,5 +586,80 @@ describe("TaskKpiResultPage", () => {
     await user.click(screen.getByRole("button", { name: "清除筛选" }));
     expect(screen.getAllByTestId("kpi-v7-result-row")).toHaveLength(3);
     expect(screen.getByTestId("kpi-v7-filter-count").textContent).toContain("3 项");
+  });
+
+  it("点击查看才按需打开目标证据，且不改变结果排序", async () => {
+    const user = userEvent.setup();
+    const cpu = makeMetric("result-cpu", {
+      status: "attention",
+      object: { object_key: "pod-a", display_name: "pod-a" },
+    });
+    const memory = makeMetric("result-memory", {
+      status: "normal",
+      status_reason: null,
+      status_detail: null,
+      object: { object_key: "pod-b", display_name: "pod-b" },
+      metric: {
+        metric_definition_id: "md-memory",
+        metric_id: "physical_memory_usage",
+        name_zh: "Memory Usage(%)",
+        name_en: "Memory Usage",
+        unit_code: "percent",
+        display_unit: "%",
+        source_column: "Memory Usage(%)",
+      },
+    });
+
+    installHappyPath({
+      page: makePage([memory, cpu]),
+      evidence: makeKpiEvidenceV7({
+        result_id: "result-memory",
+        object: { object_key: "pod-b", display_name: "pod-b" },
+        metric: {
+          metric_definition_id: "md-memory",
+          metric_id: "physical_memory_usage",
+          name_zh: "Memory Usage(%)",
+          name_en: "Memory Usage",
+          unit_code: "percent",
+          display_unit: "%",
+          primary_behavior: "memory_guard",
+          source_column: "Memory Usage(%)",
+          additional_tags: [],
+        },
+      }),
+    });
+
+    renderPage();
+
+    await waitFor(() => expect(screen.getAllByTestId("kpi-v7-result-row")).toHaveLength(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(evidenceCalls()).toHaveLength(0);
+
+    const rows = screen.getAllByTestId("kpi-v7-result-row");
+    expect(rows.map((row) => row.getAttribute("data-metric-result-id"))).toEqual([
+      "result-cpu",
+      "result-memory",
+    ]);
+
+    await user.click(within(rows[1]!).getByRole("button", { name: "查看" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Memory Usage(%)证据" });
+    expect(within(dialog).getByTestId("kpi-v7-evidence-object").textContent).toBe("pod-b");
+    expect(evidenceCalls()).toHaveLength(1);
+    expect(evidenceCalls()[0]?.path).toBe(
+      "/api/v7/kpi/tasks/{task_id}/metrics/{metric_result_id}/evidence",
+    );
+    expect(evidenceCalls()[0]?.params).toMatchObject({
+      path: { task_id: "task-1", metric_result_id: "result-memory" },
+      query: { generation_id: "g-1" },
+    });
+
+    expect(
+      screen.getAllByTestId("kpi-v7-result-row").map((row) => row.getAttribute("data-metric-result-id")),
+    ).toEqual(["result-cpu", "result-memory"]);
+
+    await user.click(within(dialog).getByRole("button", { name: "关闭" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(evidenceCalls()).toHaveLength(1);
   });
 });

@@ -96,7 +96,7 @@
 - [x] T028 [US2] 在 `app/api/kpi_v7/evidence.py` 实现单 evidence 端点并调用 `app/services/kpi_v7/evidence.py`、`query.py` 的冻结接口；失败测试：读取多个 evidence、允许跨对象、损坏证据返回 500 时失败；证据：单文件读取预算与错误恢复测试通过。T028 依赖 T027、T011B、T017；执行顺序固定为 T027 → T028。
 - [x] T029 [US2] 在 `tests/test_kpi_v7_evidence_integration.py`、`tests/test_kpi_v7_api_evidence.py` 覆盖 3 天窗口、有效点计数、异常对象、来源行号、冻结基线和 evidence 损坏；失败测试：窗口越界、非目标对象进入图表、证据失败影响 result snapshot 时失败；证据：证据契约与读取计数断言通过。T029 依赖 T028；T028 → T029 → T031。
 - [x] T030A [US2] 在 `web/src/components/kpi-v7/KpiEvidenceDrawer.tsx`、`web/src/components/kpi-v7/KpiEvidenceDrawer.test.tsx` 实现按需打开、加载耗时、趋势图、来源信息和不可用提示；失败测试：页面加载即请求 evidence、关闭后缓存错误对象、失败状态空白时失败；证据：组件测试通过。
-- [ ] T030B [US2] 在结果页表格“查看”动作和 `TaskKpiResultPage.tsx` 的窄接线中接入 `KpiEvidenceDrawer`；失败测试：进入页面即挂载 evidence、点击非目标行打开错误对象或结果排序被改变时失败；证据：结果页到抽屉的集成测试通过。T030B 依赖 T024、T025、T025B、T030A，并与结果页 owner 串行，不得重写结果视图组件；TaskKpiResultPage.tsx 串行链固定为 T024 → T025 → T025B → T030B。
+- [x] T030B [US2] 在结果页表格“查看”动作和 `TaskKpiResultPage.tsx` 的窄接线中接入 `KpiEvidenceDrawer`；失败测试：进入页面即挂载 evidence、点击非目标行打开错误对象或结果排序被改变时失败；证据：结果页到抽屉的集成测试通过。T030B 依赖 T024、T025、T025B、T030A，并与结果页 owner 串行，不得重写结果视图组件；TaskKpiResultPage.tsx 串行链固定为 T024 → T025 → T025B → T030B。
 - [ ] T031 [P] [US2] 在 `web/e2e/kpi-v7-evidence.spec.ts` 编写证据下钻 E2E，验证首屏请求计数、单目标加载和损坏文件提示；失败测试：首屏预取、跨指标读取或错误状态不可见时失败；证据：Playwright trace、请求日志和截图。T031 依赖 T029、T030A、T030B、T018B、T004A1；必须显式依赖 T029 与 T004A1。
 
 **检查点 4**：US2 可独立演示，US1 首屏性能不回归。
