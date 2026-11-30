@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
-from app.cli import generate_task_id, run_incremental_rebuild, run_single_rule, run_task
+from app.cli import _verify_kpi_v7_snapshot, generate_task_id, run_incremental_rebuild, run_single_rule, run_task
 from app.core.checksum import sha256_file
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -205,11 +205,10 @@ class TaskService:
                 self._queue.task_done()
 
     def _publish_terminal(self, task: InspectionTask) -> None:
-        """在线任务终态发布：先提交任务与规则快照，再写 task.json。
+        """在线任务终态发布：先验证 KPI v7 提交，再落库与写 task.json。
 
         终态发布是任务现场的最后一次写入：读方看到 completed 时，报告、收尾日志、
-        台账归档、任务行、规则结果与准备摘要均已就绪。KPI 镜像随后独立执行，
-        失败只记录日志，不能阻塞或回滚任务终态。
+        台账归档、任务行、规则结果与准备摘要均已就绪。
         运行字段以 ``save_run_start`` 写入的本次开始时刻为准，现场旧值不得回退。
         """
         last_run_at, _, _ = task_db.get_run_fields(task.task_id)
@@ -221,19 +220,19 @@ class TaskService:
                 "duration_ms": task_db.elapsed_ms(last_run_at or task.last_run_at, completed_at),
             }
         )
+        # 终态提交前必须验证 KPI v7 提交；KPI 与留存清理仍由当前 worker
+        # 持有执行锁完成，其他操作会等待锁释放而不是误报任务仍在运行。
+        if published.package_kind == PackageKind.INSPECTION:
+            config_snapshot = (
+                settings.output / published.task_id / "prepared" / "kpi.measurement_units" / "config-snapshot.json"
+            )
+            if config_snapshot.is_file():
+                _verify_kpi_v7_snapshot(published.task_id, output_root=settings.output)
         task_db.publish_from_scene(published, output=settings.output)
         store.save_task_meta(settings.output, published)
-        # 终态提交后任务已可被读、删、重建；KPI 镜像与留存清理仍由当前 worker
-        # 持有执行锁完成，其他操作会等待锁释放而不是误报任务仍在运行。
         with self._state_lock:
             if self._active_task == published.task_id:
                 self._active_task = None
-        try:
-            from app.services.kpi_v6_terminal_publish import publish_kpi_v6_from_scene
-
-            publish_kpi_v6_from_scene(published, output=settings.output)
-        except Exception:  # noqa: BLE001 - v6 发布失败不得回滚已经可见的任务终态
-            logger.exception("task_kpi_v6_publish_failed", task_id=published.task_id)
         # 终态发布完成后执行磁盘留存清理；清理失败只记日志，不改变任务终态。
         retention.cleanup_safely(output=settings.output, uploads=settings.uploads)
 

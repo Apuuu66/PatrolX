@@ -10,6 +10,7 @@ import shutil
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -42,6 +43,8 @@ from app.services.extraction.manifest import LEGACY_TARGET_ROOTS
 from app.services.extraction.manifest import read_manifest as read_manifest_v5
 from app.services.inventory.ledger import archive_inventory, write_inventory_evidence
 from app.services.inventory.parser import parse_inventory
+from app.services.kpi_v7 import snapshot
+from app.services.kpi_v7.result_lock import task_result_lock
 from app.services.report import render_report
 from app.services.rule_scope import RuleScopeError, RuleScopeResolver
 from app.services.scanning import TaskFileCatalog
@@ -301,14 +304,87 @@ def _load_old_task(task_id: str) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _publish_kpi_v6_safely(task: InspectionTask, *, output_root: Path | None = None) -> None:
-    """发布 KPI v6 终态；失败只记日志，不回滚已经完成的规则重跑。"""
+def _read_json_object(path: Path, field: str) -> dict[str, Any]:
+    """读取并校验发布标记 JSON；损坏现场 fail-closed。"""
     try:
-        from app.services.kpi_v6_terminal_publish import publish_kpi_v6_from_scene
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise snapshot.KpiPublishUncertain(f"{field} 无法读取", {"path": path.as_posix()}) from exc
+    if not isinstance(payload, dict):
+        raise snapshot.KpiPublishUncertain(f"{field} 必须是对象", {"path": path.as_posix()})
+    return payload
 
-        publish_kpi_v6_from_scene(task, output=output_root or settings.output)
-    except Exception:  # noqa: BLE001 - v6 发布失败不得把已完成任务改回失败
-        logger.exception("task_kpi_v6_publish_failed", task_id=task.task_id)
+
+def _verify_kpi_v7_snapshot(task_id: str, *, output_root: Path | None = None) -> dict[str, Any]:
+    """验证 v7 current、publish-commit 与任务级发布投影互相证明。"""
+    base = output_root or settings.output
+    task_root = base / task_id
+    kpi_root = task_root / snapshot.KPI_DIR_NAME
+    current_path = kpi_root / snapshot.CURRENT_FILE_NAME
+    commit_path = kpi_root / snapshot.PUBLISH_COMMIT_FILE_NAME
+    with task_result_lock(task_root, exclusive=False):
+        try:
+            current_raw = current_path.read_bytes()
+        except FileNotFoundError as exc:
+            raise snapshot.KpiResultNotReady(detail={"reason": "publish_failed"}) from exc
+        except OSError as exc:
+            raise snapshot.KpiPublishUncertain("current 无法读取", {"path": current_path.as_posix()}) from exc
+
+        try:
+            current = json.loads(current_raw)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise snapshot.KpiPublishUncertain("current 无法解析") from exc
+        if not isinstance(current, dict):
+            raise snapshot.KpiPublishUncertain("current 必须是对象")
+
+        if not commit_path.exists():
+            raise snapshot.KpiPublishUncertain("publish-commit 未持久化")
+        commit = _read_json_object(commit_path, "publish-commit")
+        if commit.get("schema_version") != snapshot.PUBLISH_COMMIT_SCHEMA_VERSION:
+            raise snapshot.KpiPublishUncertain("publish-commit schema 不一致")
+        if commit.get("task_id") != task_id:
+            raise snapshot.KpiPublishUncertain("publish-commit 任务不一致")
+        generation_id = current.get("generation_id")
+        if (
+            current.get("schema_version") != snapshot.CURRENT_SCHEMA_VERSION
+            or current.get("task_id") != task_id
+            or not isinstance(generation_id, str)
+            or commit.get("candidate_generation_id") != generation_id
+        ):
+            raise snapshot.KpiPublishUncertain("current 与 publish-commit 不一致")
+
+        generation_root = kpi_root / snapshot.GENERATIONS_DIR_NAME / generation_id
+        try:
+            snapshot.validate_generation(generation_root, task_id=task_id)
+        except snapshot.KpiSnapshotError as exc:
+            raise snapshot.KpiPublishUncertain("current generation 校验失败", {"detail": exc.code}) from exc
+
+        current_descriptor = commit.get("current")
+        expected_current = {
+            "path": snapshot.CURRENT_FILE_NAME,
+            "size_bytes": len(current_raw),
+            "sha256": snapshot.sha256_bytes(current_raw),
+        }
+        if not isinstance(current_descriptor, dict) or current_descriptor != expected_current:
+            raise snapshot.KpiPublishUncertain("current 与 publish-commit 哈希不一致")
+        if current.get("files", {}).get("manifest") != commit.get("manifest"):
+            raise snapshot.KpiPublishUncertain("manifest 与 publish-commit 不一致")
+        if commit.get("filesystem_commit_complete") is not True:
+            raise snapshot.KpiPublishUncertain("publish-commit 未完成文件提交")
+
+        state = task_db.get_kpi_v7_publication_state(task_id)
+        expected_marker = "sha256:" + snapshot.sha256_bytes(snapshot.canonical_json_bytes(commit))
+        if (
+            state is None
+            or state.get("publish_state") != "completed"
+            or state.get("snapshot_schema_version") != snapshot.SNAPSHOT_SCHEMA_VERSION
+            or state.get("current_generation_id") != generation_id
+            or state.get("transaction_id") != commit.get("transaction_id")
+            or state.get("publish_epoch") != commit.get("publish_epoch")
+            or state.get("last_publish_commit_marker") != expected_marker
+        ):
+            raise snapshot.KpiPublishUncertain("任务级发布投影与 publish-commit 不一致")
+        return {"generation_id": generation_id, "publish_commit_marker": expected_marker}
 
 
 def _publish_terminal(
@@ -326,13 +402,15 @@ def _publish_terminal(
     if publish is not None:
         publish(task)
     else:
-        # 本地模式与在线模式共用同一发布语义：先提交任务行、规则结果与准备摘要，
-        # 再写 task.json；KPI 镜像独立执行，不能阻塞终态可见。
+        # 本地模式与在线模式共用同一发布语义：先验证 KPI v7 提交，再提交任务行与 task.json。
+        if task.package_kind == PackageKind.INSPECTION:
+            config_snapshot = base / task.task_id / "prepared" / "kpi.measurement_units" / "config-snapshot.json"
+            if config_snapshot.is_file():
+                _verify_kpi_v7_snapshot(task.task_id, output_root=base)
         from app.services import task_db
 
         task_db.publish_from_scene(task, output=base)
         store.save_task_meta(base, task)
-        _publish_kpi_v6_safely(task, output_root=base)
         # 本地模式与在线模式共用留存清理语义：终态发布后清理超期现场。
         from app.services import retention
 
@@ -757,10 +835,6 @@ def run_single_rule(
         task_path = settings.output / task_id / "task.json"
         store.write_json_atomic(task_path, old)
     report = render_report(settings.output, task_id, system, completed_at=store.now_utc())
-    if old and code == "kpi.measurement_units":
-        published_task = store.load_task_meta(settings.output, task_id) or task_db.get_task(task_id)
-        if published_task is not None:
-            _publish_kpi_v6_safely(published_task)
     result = executor.collected[code]
     print(
         f"规则 {code}: {result.status.value} | {result.summary or ''} | "
