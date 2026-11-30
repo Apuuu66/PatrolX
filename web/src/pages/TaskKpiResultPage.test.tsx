@@ -467,4 +467,87 @@ describe("TaskKpiResultPage", () => {
     expect(within(notice).getByText(/部分数据源解析失败/)).toBeTruthy();
     expect(screen.getByText("CPU Max Usage(%)")).toBeTruthy();
   });
+  it("组合筛选只影响当前页结果，不改变全局计数或触发额外请求", async () => {
+    const user = userEvent.setup();
+    const podUnit = {
+      measurement_unit_id: "pod_metric_unit",
+      measurement_unit_name: "Pod Metric Unit",
+      measurement_unit_name_en: "Pod Metric Unit",
+      measurement_unit_type: "pod_metric_unit" as const,
+      status: "ready" as const,
+      status_reason: null,
+      window: {
+        anchor_date: "2026-11-30",
+        start_at: "2026-11-28T00:00:00.000Z",
+        end_at: "2026-11-30T23:59:59.000Z",
+        timezone: "Asia/Shanghai",
+      },
+      selection: { volume: 0, period_minutes: 15, source_files: [] },
+    };
+    const containerUnit = {
+      ...podUnit,
+      measurement_unit_id: "container_metric_unit",
+      measurement_unit_name: "Container Metric Unit",
+      measurement_unit_name_en: "Container Metric Unit",
+      measurement_unit_type: "container_metric_unit" as const,
+    };
+    const cpu = makeMetric("result-cpu", {
+      additional_tags: [
+        { tag_id: "tag-team", code: "team_focus", name: "团队关注", color: null },
+        { tag_id: "tag-media", code: "media", name: "媒体", color: null },
+      ],
+    });
+    const memory = makeMetric("result-memory", {
+      measurement_unit_id: "container_metric_unit",
+      primary_behavior: "memory_guard",
+      primary_behavior_label: "内存看护",
+      additional_tags: [{ tag_id: "tag-media", code: "media", name: "媒体", color: null }],
+    });
+    const success = makeMetric("result-success", {
+      measurement_unit_id: "container_metric_unit",
+      primary_behavior: "success_rate",
+      primary_behavior_label: "成功率关注",
+      additional_tags: [],
+    });
+
+    installHappyPath({
+      page: makePage([cpu, memory, success], {
+        measurement_units: [podUnit, containerUnit],
+      }),
+    });
+
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "KPI 巡检结果" })).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByTestId("kpi-v7-result-row")).toHaveLength(3));
+    expect(metricCalls()).toHaveLength(1);
+
+    const filterBar = () => screen.getByRole("search", { name: "KPI 结果筛选" });
+    await user.selectOptions(within(filterBar()).getByLabelText("主行为"), "cpu_guard");
+    expect(screen.getAllByTestId("kpi-v7-result-row")).toHaveLength(1);
+    expect(screen.getByText("CPU Max Usage(%)")).toBeTruthy();
+
+    const tablist = screen.getByRole("tablist", { name: "KPI 结果视图" });
+    expect(
+      within(tablist)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent?.replace(/\s+/g, " ")),
+    ).toEqual(["需处理 2", "团队关注 1", "全部指标 3"]);
+
+    await user.click(
+      within(filterBar().querySelector("fieldset") as HTMLElement).getByRole("checkbox", {
+        name: "媒体",
+      }),
+    );
+    expect(screen.getAllByTestId("kpi-v7-result-row")).toHaveLength(1);
+
+    await user.type(within(filterBar()).getByLabelText("关键字"), "success");
+    expect(await screen.findByRole("status", { name: "筛选结果为空" })).toBeTruthy();
+    expect(screen.queryByTestId("kpi-v7-result-row")).toBeNull();
+    expect(metricCalls()).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(screen.getAllByTestId("kpi-v7-result-row")).toHaveLength(3);
+    expect(screen.getByTestId("kpi-v7-filter-count").textContent).toContain("3 项");
+  });
 });

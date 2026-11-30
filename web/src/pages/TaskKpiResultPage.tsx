@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/http";
+import { KpiResultFilters } from "../components/kpi-v7/KpiResultFilters";
 import { KpiResultViews } from "../components/kpi-v7/KpiResultViews";
+import {
+  EMPTY_KPI_RESULT_FILTER,
+  filterMetricResults,
+  type KpiResultFilterState,
+} from "../components/kpi-v7/kpiV7Filters";
 import {
   getKpiTaskSummaryV7,
   listKpiTaskMetricsV7,
@@ -250,6 +256,7 @@ function TaskKpiResultPageContent({ taskId }: { taskId: string }) {
   const [metricsStatus, setMetricsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [metricsError, setMetricsError] = useState<PageError | null>(null);
   const [view, setView] = useState<KpiResultViewV7>("needs_attention");
+  const [filters, setFilters] = useState<KpiResultFilterState>(EMPTY_KPI_RESULT_FILTER);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const summaryRequest = useRef(0);
   const metricsRequest = useRef(0);
@@ -406,6 +413,7 @@ function TaskKpiResultPageContent({ taskId }: { taskId: string }) {
   const hasResults = Boolean(
     activeMetricsPage && activeMetricsPage.view_total > 0 && activeMetricsPage.items.length > 0,
   );
+  const filteredItems = filterMetricResults(activeMetricsPage?.items ?? [], filters);
 
   return (
     <div className="kpi-v7-page">
@@ -545,10 +553,32 @@ function TaskKpiResultPageContent({ taskId }: { taskId: string }) {
             ) : metricsStatus === "loading" && !activeMetricsPage ? (
               <PageSkeleton />
             ) : hasResults && activeMetricsPage ? (
-              <KpiResultViews
-                items={activeMetricsPage.items}
-                measurementUnits={activeMetricsPage.measurement_units}
-              />
+              <>
+                <KpiResultFilters
+                  items={activeMetricsPage.items}
+                  measurementUnits={activeMetricsPage.measurement_units}
+                  value={filters}
+                  onChange={setFilters}
+                />
+                {filteredItems.length > 0 ? (
+                  <KpiResultViews
+                    items={filteredItems}
+                    measurementUnits={activeMetricsPage.measurement_units}
+                  />
+                ) : (
+                  <div className="kpi-v7-empty" role="status" aria-label="筛选结果为空">
+                    <h3>当前筛选没有匹配结果</h3>
+                    <p>调整或清除筛选条件后查看当前视图结果。</p>
+                    <button
+                      type="button"
+                      className="kpi-v7-button"
+                      onClick={() => setFilters(EMPTY_KPI_RESULT_FILTER)}
+                    >
+                      清除筛选
+                    </button>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="kpi-v7-empty" role="status" aria-label={`${viewMeta.label}为空`}>
                 <h3>{viewMeta.emptyTitle}</h3>
