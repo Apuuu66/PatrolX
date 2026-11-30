@@ -874,7 +874,8 @@ def _validate_evidence(
     if _validate_tag_list(metric["additional_tags"], "evidence.metric.additional_tags") != row["additional_tags"]:
         raise KpiSnapshotError("kpi_snapshot_invalid", "evidence.metric.additional_tags 与 result 行不一致")
 
-    _validate_evidence_window(_require_dict(evidence["window"], "evidence.window"), "evidence.window")
+    window = _require_dict(evidence["window"], "evidence.window")
+    _validate_evidence_window(window, "evidence.window")
     _validate_selection(_require_dict(evidence["selection"], "evidence.selection"), "evidence.selection")
 
     baseline = _require_dict(evidence["baseline"], "evidence.baseline")
@@ -933,6 +934,8 @@ def _validate_evidence(
             raise KpiSnapshotError("kpi_snapshot_invalid", "evidence 点位对象与 result 行不一致")
         for key in ("measured_at", "star_at", "end_at"):
             _validate_utc_millis(point[key], f"evidence.points[{index}].{key}")
+        if not window["start_at"] <= point["star_at"] <= window["end_at"]:
+            raise KpiSnapshotError("kpi_snapshot_invalid", "evidence 点位超出三天窗口")
         _require_number(point["value"], f"evidence.points[{index}].value")
         _require_text(point["reliability"], f"evidence.points[{index}].reliability")
         if not isinstance(point["cause"], str):

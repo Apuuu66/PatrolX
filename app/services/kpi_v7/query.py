@@ -314,6 +314,7 @@ class KpiEvidenceUnavailableError(KpiConfigError):
         generation_id: str,
         evidence_id: str,
         result_id: str,
+        object_key: str,
     ) -> None:
         super().__init__(
             424,
@@ -321,10 +322,13 @@ class KpiEvidenceUnavailableError(KpiConfigError):
             "KPI 证据不可用",
             {
                 "reason": reason,
+                "retryable": reason == "read_failed",
+                "recovery_hint": "重建任务结果或重新读取该证据",
                 "task_id": task_id,
                 "generation_id": generation_id,
                 "evidence_id": evidence_id,
-                "metric_result_id": result_id,
+                "result_id": result_id,
+                "object_key": object_key,
             },
         )
 
@@ -1286,6 +1290,8 @@ def get_metric_evidence(
         raise KpiMetricResultNotFoundError(task_id, metric_result_id)
     entry = located[0]
     row = _read_row_for_entry(context, root, entry)
+    object_payload = _require_dict(row.get("object"), "result row.object")
+    object_key = _require_text(object_payload.get("object_key"), "result row.object.object_key")
 
     evidence_ref = _require_dict(row.get("evidence"), "result row.evidence")
     evidence_id = _require_text(evidence_ref.get("evidence_id"), "result row.evidence.evidence_id")
@@ -1298,6 +1304,7 @@ def get_metric_evidence(
             generation_id=context.generation_id,
             evidence_id=evidence_id,
             result_id=metric_result_id,
+            object_key=object_key,
         )
 
     _payload, manifest = _read_descriptor_file(
@@ -1316,6 +1323,7 @@ def get_metric_evidence(
             generation_id=context.generation_id,
             evidence_id=evidence_id,
             result_id=metric_result_id,
+            object_key=object_key,
         )
     if len(evidence_descriptors) != 1:
         raise KpiEvidenceUnavailableError(
@@ -1324,6 +1332,7 @@ def get_metric_evidence(
             generation_id=context.generation_id,
             evidence_id=evidence_id,
             result_id=metric_result_id,
+            object_key=object_key,
         )
     evidence_descriptor = evidence_descriptors[0]
     if evidence_descriptor.get("kind") != "evidence":
@@ -1333,6 +1342,7 @@ def get_metric_evidence(
             generation_id=context.generation_id,
             evidence_id=evidence_id,
             result_id=metric_result_id,
+            object_key=object_key,
         )
 
     try:
@@ -1348,6 +1358,7 @@ def get_metric_evidence(
             generation_id=context.generation_id,
             evidence_id=evidence_id,
             result_id=metric_result_id,
+            object_key=object_key,
         ) from exc
     except ValueError as exc:
         raise KpiEvidenceUnavailableError(
@@ -1356,6 +1367,7 @@ def get_metric_evidence(
             generation_id=context.generation_id,
             evidence_id=evidence_id,
             result_id=metric_result_id,
+            object_key=object_key,
         ) from exc
 
     metric = _require_dict(row.get("metric"), "result row.metric")
@@ -1372,6 +1384,7 @@ def get_metric_evidence(
             generation_id=context.generation_id,
             evidence_id=evidence_id,
             result_id=metric_result_id,
+            object_key=object_key,
         )
     return evidence
 
