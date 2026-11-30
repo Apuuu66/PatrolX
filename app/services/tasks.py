@@ -14,7 +14,14 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
-from app.cli import _verify_kpi_v7_snapshot, generate_task_id, run_incremental_rebuild, run_single_rule, run_task
+from app.cli import (
+    _kpi_publication_expected,
+    _verify_kpi_v7_snapshot,
+    generate_task_id,
+    run_incremental_rebuild,
+    run_single_rule,
+    run_task,
+)
 from app.core.checksum import sha256_file
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -222,12 +229,11 @@ class TaskService:
         )
         # 终态提交前必须验证 KPI v7 提交；KPI 与留存清理仍由当前 worker
         # 持有执行锁完成，其他操作会等待锁释放而不是误报任务仍在运行。
-        if published.package_kind == PackageKind.INSPECTION:
-            config_snapshot = (
-                settings.output / published.task_id / "prepared" / "kpi.measurement_units" / "config-snapshot.json"
-            )
-            if config_snapshot.is_file():
-                _verify_kpi_v7_snapshot(published.task_id, output_root=settings.output)
+        if published.package_kind == PackageKind.INSPECTION and _kpi_publication_expected(
+            published.task_id,
+            output_root=settings.output,
+        ):
+            _verify_kpi_v7_snapshot(published.task_id, output_root=settings.output)
         task_db.publish_from_scene(published, output=settings.output)
         store.save_task_meta(settings.output, published)
         with self._state_lock:

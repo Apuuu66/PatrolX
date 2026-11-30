@@ -315,6 +315,23 @@ def _read_json_object(path: Path, field: str) -> dict[str, Any]:
     return payload
 
 
+def _kpi_publication_expected(task_id: str, *, output_root: Path | None = None) -> bool:
+    """判断终态是否必须校验 KPI v7 发布。
+
+    prepare 会为已启用 KPI 规则的任务无条件写入 config-snapshot，但规则可能因无匹配
+    文件被跳过；此时不存在新的 v7 发布，终态不得误判为发布失败。规则结果缺失时保持
+    fail-closed，仍要求发布证明。
+    """
+    base = output_root or settings.output
+    config_snapshot = base / task_id / "prepared" / "kpi.measurement_units" / "config-snapshot.json"
+    if not config_snapshot.is_file():
+        return False
+    result = store.load_rule_result(base, task_id, "kpi.measurement_units")
+    if result is None:
+        return True
+    return result.status != RuleStatus.SKIP
+
+
 def _verify_kpi_v7_snapshot(task_id: str, *, output_root: Path | None = None) -> dict[str, Any]:
     """验证 v7 current、publish-commit 与任务级发布投影互相证明。"""
     base = output_root or settings.output
@@ -403,10 +420,8 @@ def _publish_terminal(
         publish(task)
     else:
         # 本地模式与在线模式共用同一发布语义：先验证 KPI v7 提交，再提交任务行与 task.json。
-        if task.package_kind == PackageKind.INSPECTION:
-            config_snapshot = base / task.task_id / "prepared" / "kpi.measurement_units" / "config-snapshot.json"
-            if config_snapshot.is_file():
-                _verify_kpi_v7_snapshot(task.task_id, output_root=base)
+        if task.package_kind == PackageKind.INSPECTION and _kpi_publication_expected(task.task_id, output_root=base):
+            _verify_kpi_v7_snapshot(task.task_id, output_root=base)
         from app.services import task_db
 
         task_db.publish_from_scene(task, output=base)
