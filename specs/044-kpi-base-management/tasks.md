@@ -133,7 +133,7 @@
 
 - [x] T038 [P] [US4] 在 `tests/contract/test_kpi_v7_baselines_api.py` 为基线列表、值编辑、清空和 revision 冲突编写契约测试；失败测试：DTO 映射、`after_value=null`、乐观锁或错误码不一致时失败；证据：基线 contract 测试通过。T038 依赖 T017；完成后方可进入 T039。
 - [x] T039 [US4] 在 `app/api/kpi_v7/baselines.py` 实现基线只读和值编辑端点，复用 `config.py` 原子 revision、修订、编辑人和 `value_change` 审计；失败测试：创建/删除基线身份、内存基线、清空未递增 revision 或部分写入时失败；证据：API 集成与事务测试通过。T039 依赖 T038、T017。
-- [ ] T040 [US4] 在 `web/src/pages/BaselineManagementPage.tsx`、`web/src/pages/BaselineManagementPage.test.tsx` 实现按版本/测量单元/对象/指标查看、编辑和清空基线值；失败测试：新增身份、编辑唯一键、内存出现基线、viewer 可编辑时失败；证据：页面 Vitest 通过。T040 依赖 T039、T018A1。
+- [x] T040 [US4] 在 `web/src/pages/BaselineManagementPage.tsx`、`web/src/pages/BaselineManagementPage.test.tsx` 实现按版本/测量单元/对象/指标查看、编辑和清空基线值；失败测试：新增身份、编辑唯一键、内存出现基线、viewer 可编辑时失败；证据：页面 Vitest 通过。T040 依赖 T039、T018A1。
 - [ ] T041 [P] [US4] 在 `tests/test_kpi_v7_baselines_config.py` 覆盖清空基线、revision 冲突、并发写和审计同事务；失败测试：`no_baseline`、revision、最近编辑人或审计任一缺失时失败；证据：服务层并发/事务测试通过。T041 依赖 T006、T010、T039。
 - [ ] T042 [P] [US4] 在 `tests/test_kpi_v7_config_snapshot_freeze.py` 覆盖任务 A/B 基线冻结隔离和配置变化不影响已发布快照；发布恢复与在线/CLI 终态分别由 T011A、T014 唯一负责，T042 不重复实现或断言；失败测试：修改基线改变已发布结果、当前任务被重算或依赖页面时失败；证据：A/B 冻结测试通过。T042 依赖 T006、T010，不依赖 T040。
 - [ ] T043 [P] [US4] 在 `web/e2e/kpi-v7-baseline.spec.ts` 完成任务 A 发布、编辑/清空基线、任务 B 发布的用户路径；失败测试：A 结果变化、B 未使用新值或清空后误判为超基线时失败；证据：Playwright trace 与两任务结果快照。T043 依赖 T039、T040、T042、T018B 和 T004A1。

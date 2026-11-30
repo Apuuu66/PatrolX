@@ -432,3 +432,48 @@ export function makeMetricDefinitionV7(
     ...overrides,
   };
 }
+
+export type KpiBaselineV7 = components["schemas"]["KpiBaselineV7"];
+export type KpiBaselineVersionV7 = components["schemas"]["KpiBaselineVersionV7"];
+
+export function makeBaselineV7(overrides: Partial<KpiBaselineV7> = {}): KpiBaselineV7 {
+  return {
+    baseline_id: "baseline-1",
+    version: "v2026.11",
+    measurement_unit_id: "pod_metric_unit",
+    measurement_unit_name: "Pod 指标单元",
+    measurement_unit_type: "pod_metric_unit",
+    object_key: "cacheservice-pod-cspmshu",
+    metric_definition_id: "md-cpu",
+    metric_id: "cpu_max_usage",
+    metric_name_zh: "CPU Max Usage(%)",
+    primary_behavior: "cpu_guard",
+    baseline_value: 80,
+    unit_code: "percent",
+    display_unit: "%",
+    state: "active",
+    source: "preset",
+    first_seen_task_id: null,
+    first_seen_at: null,
+    last_edited_by: "admin",
+    last_edited_at: "2026-11-28T10:00:00.000Z",
+    revision: 2,
+    task_context: null,
+    comparison: null,
+    created_at: "2026-11-01T08:00:00.000Z",
+    updated_at: "2026-11-28T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+export function makeBaselineVersionV7(
+  overrides: Partial<KpiBaselineVersionV7> = {},
+): KpiBaselineVersionV7 {
+  return {
+    version: "v2026.11",
+    baseline_count: 2,
+    no_baseline_count: 1,
+    latest_updated_at: "2026-11-28T10:00:00.000Z",
+    ...overrides,
+  };
+}

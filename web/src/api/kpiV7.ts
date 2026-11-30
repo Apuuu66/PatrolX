@@ -279,3 +279,72 @@ export async function listKpiTagsV7(query: KpiTagListQueryV7 = {}): Promise<KpiT
   });
   return requireData(data, "未读取到标签字典");
 }
+
+export type KpiBaselineStateV7 = components["schemas"]["KpiBaselineStateV7"];
+export type KpiBaselineV7 = components["schemas"]["KpiBaselineV7"];
+export type KpiBaselinePageV7 = components["schemas"]["KpiBaselinePageV7"];
+export type KpiBaselinePatchV7 = components["schemas"]["KpiBaselinePatchV7"];
+export type KpiBaselineVersionV7 = components["schemas"]["KpiBaselineVersionV7"];
+export type KpiBaselineVersionPageV7 = components["schemas"]["KpiBaselineVersionPageV7"];
+
+export interface KpiBaselineListQueryV7 {
+  version?: string;
+  measurement_unit_id?: string;
+  metric_definition_id?: string;
+  state?: KpiBaselineStateV7;
+  search?: string;
+  page?: number;
+  page_size?: number;
+}
+
+/** 分页查询基线；身份由系统预置，页面只允许编辑值。 */
+export async function listKpiBaselinesV7(
+  query: KpiBaselineListQueryV7 = {},
+): Promise<KpiBaselinePageV7> {
+  const { data } = await v7Client.GET("/api/v7/kpi/baselines", {
+    params: {
+      query: {
+        ...(query.version ? { version: query.version } : {}),
+        ...(query.measurement_unit_id
+          ? { measurement_unit_id: query.measurement_unit_id }
+          : {}),
+        ...(query.metric_definition_id
+          ? { metric_definition_id: query.metric_definition_id }
+          : {}),
+        ...(query.state ? { state: query.state } : {}),
+        ...(query.search ? { search: query.search } : {}),
+        page: query.page ?? 1,
+        page_size: query.page_size ?? 50,
+      },
+    },
+  });
+  return requireData(data, "未读取到基线");
+}
+
+/** 查询基线版本聚合，用于版本筛选。 */
+export async function listKpiBaselineVersionsV7(query: {
+  page?: number;
+  page_size?: number;
+} = {}): Promise<KpiBaselineVersionPageV7> {
+  const { data } = await v7Client.GET("/api/v7/kpi/baselines/versions", {
+    params: {
+      query: {
+        page: query.page ?? 1,
+        page_size: query.page_size ?? 200,
+      },
+    },
+  });
+  return requireData(data, "未读取到基线版本");
+}
+
+/** 编辑基线值；baseline_value 传 null 原子进入 no_baseline。 */
+export async function updateKpiBaselineV7(
+  baselineId: string,
+  patch: KpiBaselinePatchV7,
+): Promise<KpiBaselineV7> {
+  const { data } = await v7Client.PATCH("/api/v7/kpi/baselines/{baseline_id}", {
+    params: { path: { baseline_id: baselineId } },
+    body: patch,
+  });
+  return requireData(data, "未读取到更新后的基线");
+}
