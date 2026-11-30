@@ -4,6 +4,7 @@
 G-04（生成客户端零漂移）由 CI 门禁以 git diff 校验，不在 pytest 内。
 """
 
+import copy
 import hashlib
 import json
 import re
@@ -15,7 +16,7 @@ import yaml
 from fastapi import APIRouter
 
 from app.api import router as router_module
-from app.contract.export import CONTRACT_PATH, diff_contracts, generate_openapi
+from app.contract.export import CONTRACT_PATH, diff_contracts, generate_openapi, validate_pending_manifest
 from app.models.schemas import PackageKind, Product, TaskConflictCode, TaskCreateErrorCode
 from app.services.inventory import parser as inventory_parser
 
@@ -598,3 +599,268 @@ def test_v6_frontend_requests_use_generated_client_paths() -> None:
         if "/api/v6" in source:
             direct_violations.append(str(path.relative_to(root)))
     assert direct_violations == []
+
+
+def _empty_pending_manifest() -> dict[str, object]:
+    return {"operation_ids": [], "component_schemas": [], "reason": "测试：无豁免", "cleared_by": "T019C"}
+
+
+def _synthetic_v7_spec(
+    *,
+    response_schema: dict[str, Any] | None = None,
+    security: list[dict[str, list[str]]] | None = None,
+    extra_responses: dict[str, Any] | None = None,
+    schemas: dict[str, Any] | None = None,
+    operation_id: str = "listKpiSyntheticV7",
+) -> dict[str, Any]:
+    schema = response_schema or {
+        "type": "object",
+        "properties": {"value": {"type": "string"}},
+        "required": ["value"],
+        "additionalProperties": False,
+    }
+    responses: dict[str, Any] = {
+        "200": {"description": "OK", "content": {"application/json": {"schema": schema}}},
+    }
+    if extra_responses:
+        responses.update(extra_responses)
+    operation: dict[str, Any] = {"operationId": operation_id, "responses": responses}
+    if security is not None:
+        operation["security"] = security
+    return {
+        "openapi": "3.1.0",
+        "info": {"title": "synthetic", "version": "1.0.0"},
+        "paths": {"/api/v7/kpi/synthetic": {"get": operation}},
+        "components": {
+            "schemas": schemas or {},
+            "securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}},
+        },
+    }
+
+
+def _response_schema(spec: dict[str, Any]) -> dict[str, Any]:
+    return spec["paths"]["/api/v7/kpi/synthetic"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+
+
+def test_contract_deep_diff_detects_response_schema_change() -> None:
+    contract = _synthetic_v7_spec()
+    generated = copy.deepcopy(contract)
+    _response_schema(generated)["properties"]["value"]["type"] = "integer"
+
+    assert diff_contracts(generated, contract, pending=_empty_pending_manifest())
+
+
+def test_contract_deep_diff_detects_nullable_change() -> None:
+    contract = _synthetic_v7_spec(
+        response_schema={
+            "type": "object",
+            "properties": {"value": {"anyOf": [{"type": "string"}, {"type": "null"}]}},
+            "required": ["value"],
+            "additionalProperties": False,
+        }
+    )
+    generated = copy.deepcopy(contract)
+    _response_schema(generated)["properties"]["value"] = {"type": "string"}
+
+    assert diff_contracts(generated, contract, pending=_empty_pending_manifest())
+
+
+def test_contract_deep_diff_detects_enum_change() -> None:
+    contract = _synthetic_v7_spec(
+        response_schema={
+            "type": "object",
+            "properties": {"value": {"type": "string", "enum": ["a", "b"]}},
+            "required": ["value"],
+            "additionalProperties": False,
+        }
+    )
+    generated = copy.deepcopy(contract)
+    _response_schema(generated)["properties"]["value"]["enum"] = ["a", "c"]
+
+    assert diff_contracts(generated, contract, pending=_empty_pending_manifest())
+
+
+def test_contract_deep_diff_detects_ref_change() -> None:
+    contract = _synthetic_v7_spec(
+        response_schema={"$ref": "#/components/schemas/SyntheticAV7"},
+        schemas={
+            "SyntheticAV7": {
+                "type": "object",
+                "properties": {"a": {"type": "string"}},
+                "required": ["a"],
+                "additionalProperties": False,
+            }
+        },
+    )
+    generated = copy.deepcopy(contract)
+    _response_schema(generated)["$ref"] = "#/components/schemas/SyntheticBV7"
+    generated["components"]["schemas"]["SyntheticBV7"] = {
+        "type": "object",
+        "properties": {"b": {"type": "integer"}},
+        "required": ["b"],
+        "additionalProperties": False,
+    }
+
+    assert diff_contracts(generated, contract, pending=_empty_pending_manifest())
+
+
+def test_contract_deep_diff_detects_error_response_change() -> None:
+    contract = _synthetic_v7_spec(
+        extra_responses={
+            "409": {"description": "冲突", "content": {"application/json": {"schema": {"type": "object"}}}},
+        }
+    )
+    generated = copy.deepcopy(contract)
+    del generated["paths"]["/api/v7/kpi/synthetic"]["get"]["responses"]["409"]
+
+    assert diff_contracts(generated, contract, pending=_empty_pending_manifest())
+
+
+def test_contract_deep_diff_detects_security_change() -> None:
+    contract = _synthetic_v7_spec(security=[{"bearerAuth": []}])
+    generated = _synthetic_v7_spec(security=[])
+
+    assert diff_contracts(generated, contract, pending=_empty_pending_manifest())
+
+
+def test_contract_deep_diff_detects_missing_operation() -> None:
+    contract = _synthetic_v7_spec()
+    generated = {
+        "openapi": "3.1.0",
+        "info": {"title": "synthetic", "version": "1.0.0"},
+        "paths": {},
+        "components": {"schemas": {}, "securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}}},
+    }
+
+    issues = diff_contracts(generated, contract, pending=_empty_pending_manifest())
+
+    assert any("缺少运行时 operation" in issue for issue in issues)
+
+
+def test_contract_deep_diff_allows_exact_pending_operation() -> None:
+    contract = _synthetic_v7_spec()
+    generated = {
+        "openapi": "3.1.0",
+        "info": {"title": "synthetic", "version": "1.0.0"},
+        "paths": {},
+        "components": {"schemas": {}, "securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}}},
+    }
+    pending = {
+        "operation_ids": ["listKpiSyntheticV7"],
+        "component_schemas": [],
+        "reason": "测试：尚未挂载",
+        "cleared_by": "T019C",
+    }
+
+    assert diff_contracts(generated, contract, pending=pending) == []
+
+
+def test_contract_deep_diff_treats_multipart_binary_as_equivalent() -> None:
+    contract = _synthetic_v7_spec(
+        response_schema={
+            "type": "object",
+            "properties": {"file": {"type": "string", "format": "binary"}},
+            "required": ["file"],
+            "additionalProperties": False,
+        }
+    )
+    generated = _synthetic_v7_spec(
+        response_schema={
+            "type": "object",
+            "properties": {"file": {"type": "string", "contentMediaType": "application/octet-stream"}},
+            "required": ["file"],
+            "additionalProperties": False,
+        }
+    )
+
+    assert diff_contracts(generated, contract, pending=_empty_pending_manifest()) == []
+
+
+def test_contract_deep_diff_normalizes_integral_floats_and_null_defaults() -> None:
+    contract = _synthetic_v7_spec(
+        response_schema={
+            "type": "object",
+            "properties": {
+                "count": {"type": "integer", "minimum": 1, "default": None},
+                "label": {"type": "string", "default": None},
+            },
+            "required": ["count"],
+            "additionalProperties": False,
+        }
+    )
+    generated = _synthetic_v7_spec(
+        response_schema={
+            "type": "object",
+            "properties": {
+                "count": {"type": "integer", "minimum": 1.0},
+                "label": {"type": "string"},
+            },
+            "required": ["count"],
+            "additionalProperties": False,
+        }
+    )
+
+    assert diff_contracts(generated, contract, pending=_empty_pending_manifest()) == []
+
+
+def test_pending_manifest_rejects_unknown_duplicate_wildcard_and_non_v7_entries() -> None:
+    contract = _synthetic_v7_spec(
+        schemas={
+            "KpiMeasurementUnitV6": {"type": "object"},
+            "KpiSyntheticV7": {"type": "object"},
+        }
+    )
+    duplicate = {
+        "operation_ids": ["listKpiSyntheticV7", "listKpiSyntheticV7"],
+        "component_schemas": [],
+        "reason": "测试",
+        "cleared_by": "T019C",
+    }
+    wildcard = {
+        "operation_ids": ["*"],
+        "component_schemas": ["Kpi*"],
+        "reason": "测试",
+        "cleared_by": "T019C",
+    }
+    unknown = {
+        "operation_ids": ["notARealV7Operation"],
+        "component_schemas": ["DoesNotExistV7"],
+        "reason": "测试",
+        "cleared_by": "T019C",
+    }
+    non_v7 = {
+        "operation_ids": [],
+        "component_schemas": ["KpiMeasurementUnitV6"],
+        "reason": "测试",
+        "cleared_by": "T019C",
+    }
+
+    duplicate_issues = validate_pending_manifest(duplicate, contract)
+    wildcard_issues = validate_pending_manifest(wildcard, contract)
+    unknown_issues = validate_pending_manifest(unknown, contract)
+    non_v7_issues = validate_pending_manifest(non_v7, contract)
+
+    assert any("重复" in issue for issue in duplicate_issues)
+    assert any("通配" in issue for issue in wildcard_issues)
+    assert any("未知" in issue for issue in unknown_issues)
+    assert any("越权" in issue for issue in non_v7_issues)
+
+
+def test_pending_manifest_allows_empty_manifest() -> None:
+    contract = _synthetic_v7_spec()
+
+    assert validate_pending_manifest(_empty_pending_manifest(), contract) == []
+
+
+def test_pending_manifest_rejects_stale_entries_when_runtime_already_exists() -> None:
+    contract = _synthetic_v7_spec()
+    pending = {
+        "operation_ids": ["listKpiSyntheticV7"],
+        "component_schemas": [],
+        "reason": "测试",
+        "cleared_by": "T019C",
+    }
+
+    issues = diff_contracts(copy.deepcopy(contract), contract, pending=pending)
+
+    assert any("过期" in issue for issue in issues)

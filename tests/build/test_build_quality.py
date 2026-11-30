@@ -282,3 +282,54 @@ def test_default_runner_passes_run_lock_fd_to_child(tmp_path: Path, monkeypatch:
         )
 
         assert build.default_runner([sys.executable, "-c", script], PROJECT_ROOT) == 0
+
+
+def test_contract_holds_run_lock_and_exports_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _clear_run_lock_env(monkeypatch)
+    seen: dict[str, str | None] = {}
+    runner = FakeRunner(callback=_token_probe(seen))
+    context = make_context(tmp_path, runner)
+
+    assert build.cmd_contract(context) == 0
+
+    assert seen["token"] and len(seen["token"]) == 64
+    assert seen["fd"] and seen["fd"].isdigit()
+    assert os.environ.get(run_lock.RUN_LOCK_TOKEN_ENV) is None
+    assert runner.commands() == [[str(build.venv_python(tmp_path)), "-m", "app.contract.export"]]
+
+
+def test_contract_reuses_inherited_run_lock_without_self_lock(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _clear_run_lock_env(monkeypatch)
+    monkeypatch.setenv(run_lock.RUN_LOCK_DIR_ENV, str(tmp_path.parent / f"locks-{tmp_path.name}"))
+    seen: dict[str, str | None] = {}
+    runner = FakeRunner(callback=_token_probe(seen))
+    context = make_context(tmp_path, runner)
+
+    with run_lock.acquire_run_lock(tmp_path) as parent:
+        monkeypatch.setenv(run_lock.RUN_LOCK_FD_ENV, str(parent.fd))
+        monkeypatch.setenv(run_lock.RUN_LOCK_TOKEN_ENV, parent.token)
+        monkeypatch.setenv(run_lock.RUN_LOCK_PATH_ENV, str(parent.path))
+
+        assert build.cmd_contract(context) == 0
+
+    assert seen["token"] == parent.token
+
+
+def test_contract_fails_closed_with_invalid_inherited_lock(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _clear_run_lock_env(monkeypatch)
+    monkeypatch.setenv(run_lock.RUN_LOCK_FD_ENV, "999999")
+    monkeypatch.setenv(run_lock.RUN_LOCK_TOKEN_ENV, "0" * 64)
+    monkeypatch.setenv(run_lock.RUN_LOCK_PATH_ENV, str(run_lock.run_lock_path(tmp_path)))
+    runner = FakeRunner()
+    context = make_context(tmp_path, runner)
+
+    with pytest.raises(build.BuildError, match="运行锁"):
+        build.cmd_contract(context)
+
+    assert runner.commands() == []

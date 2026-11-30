@@ -502,7 +502,8 @@ def cmd_run(context: BuildContext, *, forward: list[str] | None = None) -> int:
 
 def cmd_contract(context: BuildContext) -> int:
     python = ensure_backend(context)
-    return context.run([str(python), "-m", "app.contract.export"], context.root)
+    with _held_run_lock(context):
+        return context.run([str(python), "-m", "app.contract.export"], context.root)
 
 
 def _is_performance_target(target: str) -> bool:
