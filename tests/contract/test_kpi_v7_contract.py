@@ -8,12 +8,20 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import ValidationError
 
-from app.models.kpi_v7 import KpiMeasurementBindingCreateV7, KpiTagRefV7, KpiUnitBundleRef
+from app.models.kpi_v7 import (
+    KpiMeasurementBindingCreateV7,
+    KpiMetricResultPageV7,
+    KpiResultCountsV7,
+    KpiResultLookupV7,
+    KpiResultViewsV7,
+    KpiTagRefV7,
+    KpiUnitBundleRef,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_PATH = ROOT / "docs" / "api" / "openapi.yaml"
@@ -159,6 +167,133 @@ def test_unit_bundle_ref_has_exactly_five_fields_and_safe_path() -> None:
         pass
     else:
         raise AssertionError("KpiUnitBundleRef 未拒绝额外字段")
+
+
+def test_v7_metric_result_page_dto_is_frozen() -> None:
+    spec = _spec()
+    schemas = spec["components"]["schemas"]
+    page = schemas["KpiMetricResultPageV7"]
+    expected_fields = {
+        "schema_version",
+        "task_id",
+        "generation_id",
+        "generated_at",
+        "result_state",
+        "state_reason",
+        "config_snapshot",
+        "measurement_units",
+        "counts",
+        "primary_behavior_counts",
+        "views",
+        "lookup",
+        "result_shards",
+        "shard_totals",
+        "items",
+        "page",
+        "page_size",
+        "total",
+        "view",
+        "view_total",
+    }
+    assert set(page["properties"]) == expected_fields
+    assert page["additionalProperties"] is False
+    assert set(page["required"]) == expected_fields - {"state_reason"}
+    assert page["properties"]["counts"]["$ref"] == "#/components/schemas/KpiResultCountsV7"
+    assert page["properties"]["views"]["$ref"] == "#/components/schemas/KpiResultViewsV7"
+    assert page["properties"]["lookup"]["$ref"] == "#/components/schemas/KpiResultLookupV7"
+    assert page["properties"]["view"]["$ref"] == "#/components/schemas/KpiResultViewV7Enum"
+    assert set(KpiMetricResultPageV7.model_fields) == expected_fields
+
+    counts = schemas["KpiResultCountsV7"]
+    expected_counts = {
+        "metric_results_total",
+        "needs_attention_total",
+        "team_focus_total",
+        "all_metrics_total",
+        "evidence_files_total",
+    }
+    assert set(counts["properties"]) == expected_counts
+    assert counts["additionalProperties"] is False
+    assert set(KpiResultCountsV7.model_fields) == expected_counts
+
+    views = schemas["KpiResultViewsV7"]
+    assert set(views["properties"]) == {"needs_attention", "team_focus", "all"}
+    assert set(KpiResultViewsV7.model_fields) == {"needs_attention", "team_focus", "all"}
+
+    lookup = schemas["KpiResultLookupV7"]
+    assert lookup["properties"]["partition_count"]["const"] == 8
+    assert KpiResultLookupV7.model_fields["partition_count"].annotation == Literal[8]
+
+    for schema_name in (
+        "KpiResultConfigSnapshotRefV7",
+        "KpiResultMeasurementUnitV7",
+        "KpiResultCountsV7",
+        "KpiResultViewsV7",
+        "KpiResultLookupShardRefV7",
+        "KpiResultLookupPartitionV7",
+        "KpiResultLookupV7",
+        "KpiResultRowShardRefV7",
+        "KpiResultShardTotalsV7",
+    ):
+        assert schema_name in schemas, f"缺少 v7 结果 DTO schema: {schema_name}"
+
+
+def test_v7_metric_result_page_rejects_summary_counts_shape() -> None:
+    base = {
+        "schema_version": "patrolx.kpi.result/1",
+        "task_id": "task_20260918_001",
+        "generation_id": "g_20260918T100000Z_000000000001",
+        "generated_at": "2026-09-18T10:00:00.000Z",
+        "result_state": "ready",
+        "state_reason": None,
+        "config_snapshot": {"path": "config-snapshot.json", "size_bytes": 1, "sha256": "0" * 64},
+        "measurement_units": [],
+        "counts": {
+            "metric_results_total": 0,
+            "needs_attention_total": 0,
+            "team_focus_total": 0,
+            "all_metrics_total": 0,
+            "evidence_files_total": 0,
+        },
+        "primary_behavior_counts": {
+            "display_only": 0,
+            "success_rate": 0,
+            "failure_count": 0,
+            "cpu_guard": 0,
+            "memory_guard": 0,
+        },
+        "views": {
+            "needs_attention": {"total": 0, "index_shards": []},
+            "team_focus": {"total": 0, "index_shards": []},
+            "all": {"total": 0, "index_shards": []},
+        },
+        "lookup": {"algorithm": "u32(result_id[3:11], 16) % partition_count", "partition_count": 8, "partitions": []},
+        "result_shards": [],
+        "shard_totals": {
+            "row_count": 0,
+            "row_shard_count": 0,
+            "index_shard_count": 0,
+            "shard_file_count": 0,
+            "shard_size_bytes": 0,
+            "max_shard_size_bytes": 0,
+            "max_row_shard_rows": 0,
+        },
+        "items": [],
+        "page": 1,
+        "page_size": 50,
+        "total": 0,
+        "view": "all",
+        "view_total": 0,
+    }
+    assert KpiMetricResultPageV7.model_validate(base).counts.all_metrics_total == 0
+    leaked = dict(base)
+    leaked["counts"] = {**base["counts"], "measurement_units_total": 1}
+    try:
+        KpiMetricResultPageV7.model_validate(leaked)
+    except ValidationError:
+        pass
+    else:
+        raise AssertionError("KpiMetricResultPageV7 未拒绝 summary counts 字段")
 
 
 def test_pending_runtime_manifest_is_exact() -> None:

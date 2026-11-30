@@ -898,17 +898,95 @@ class KpiMetricResultV7(KpiV7Model):
     evidence: KpiMetricResultEvidenceV7
 
 
+class KpiResultConfigSnapshotRefV7(KpiV7Model):
+    path: NonEmptyStr
+    size_bytes: int = Field(ge=0)
+    sha256: Sha256Hex
+
+
+class KpiResultMeasurementUnitV7(KpiV7Model):
+    measurement_unit_id: NonEmptyStr
+    measurement_unit_name: NonEmptyStr
+    measurement_unit_name_en: NonEmptyStr
+    measurement_unit_type: MeasurementUnitTypeV7
+    status: KpiMeasurementUnitRunStatusV7
+    status_reason: KpiStateReasonV7 | None
+    window: KpiWindowV7
+    selection: KpiTaskMeasurementUnitSelectionV7
+
+
+class KpiResultCountsV7(KpiV7Model):
+    metric_results_total: int = Field(ge=0)
+    needs_attention_total: int = Field(ge=0)
+    team_focus_total: int = Field(ge=0)
+    all_metrics_total: int = Field(ge=0)
+    evidence_files_total: int = Field(ge=0)
+
+
+class KpiResultViewsV7(KpiV7Model):
+    needs_attention: KpiResultViewV7
+    team_focus: KpiResultViewV7
+    all: KpiResultViewV7
+
+
+class KpiResultLookupShardRefV7(KpiV7Model):
+    path: NonEmptyStr
+    shard_kind: Literal["lookup"]
+    size_bytes: int = Field(ge=0)
+    sha256: Sha256Hex
+    entry_count: int = Field(ge=0)
+
+
+class KpiResultLookupPartitionV7(KpiV7Model):
+    partition: int = Field(ge=0, le=7)
+    index_shard: KpiResultLookupShardRefV7
+
+
+class KpiResultLookupV7(KpiV7Model):
+    algorithm: NonEmptyStr
+    partition_count: Literal[8]
+    partitions: list[KpiResultLookupPartitionV7]
+
+
+class KpiResultRowShardRefV7(KpiV7Model):
+    path: NonEmptyStr
+    size_bytes: int = Field(ge=0)
+    sha256: Sha256Hex
+    row_start: int = Field(ge=0)
+    row_count: int = Field(ge=0)
+
+
+class KpiResultShardTotalsV7(KpiV7Model):
+    row_count: int = Field(ge=0)
+    row_shard_count: int = Field(ge=0)
+    index_shard_count: int = Field(ge=0)
+    shard_file_count: int = Field(ge=0)
+    shard_size_bytes: int = Field(ge=0)
+    max_shard_size_bytes: int = Field(ge=0)
+    max_row_shard_rows: int = Field(ge=0)
+
+
 class KpiMetricResultPageV7(KpiV7Model):
+    schema_version: NonEmptyStr
+    task_id: NonEmptyStr
+    generation_id: NonEmptyStr
+    generated_at: NonEmptyStr
+    result_state: KpiResultStateV7
+    state_reason: KpiStateReasonV7 | None = None
+    config_snapshot: KpiResultConfigSnapshotRefV7
+    measurement_units: list[KpiResultMeasurementUnitV7]
+    counts: KpiResultCountsV7
+    primary_behavior_counts: KpiPrimaryBehaviorCountsV7
+    views: KpiResultViewsV7
+    lookup: KpiResultLookupV7
+    result_shards: list[KpiResultRowShardRefV7]
+    shard_totals: KpiResultShardTotalsV7
     items: list[KpiMetricResultV7]
     page: int = Field(ge=1)
     page_size: int = Field(ge=1, le=200)
     total: int = Field(ge=0)
-    generation_id: NonEmptyStr
-    result_state: KpiResultStateV7
-    state_reason: KpiStateReasonV7 | None = None
-    counts: KpiSummaryCountsV7
-    primary_behavior_counts: KpiPrimaryBehaviorCountsV7
-    views: dict[str, KpiResultViewV7]
+    view: KpiResultViewV7Enum
+    view_total: int = Field(ge=0)
 
 
 # ---------------------------------------------------------------------------
@@ -1138,11 +1216,20 @@ __all__ = [
     "KpiPageV7",
     "KpiPrimaryBehaviorCountsV7",
     "KpiPrimaryBehaviorV7",
+    "KpiResultConfigSnapshotRefV7",
+    "KpiResultCountsV7",
     "KpiResultIndexShardV7",
+    "KpiResultLookupPartitionV7",
+    "KpiResultLookupShardRefV7",
+    "KpiResultLookupV7",
+    "KpiResultMeasurementUnitV7",
+    "KpiResultRowShardRefV7",
+    "KpiResultShardTotalsV7",
     "KpiResultStateV7",
     "KpiResultStatusV7",
     "KpiResultViewV7",
     "KpiResultViewV7Enum",
+    "KpiResultViewsV7",
     "KpiStateReasonV7",
     "KpiSummaryCountsV7",
     "KpiTagAuditSnapshotV7",

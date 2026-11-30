@@ -12122,6 +12122,50 @@ components:
     KpiMetricResultPageV7:
       additionalProperties: false
       properties:
+        schema_version:
+          minLength: 1
+          title: Schema Version
+          type: string
+        task_id:
+          minLength: 1
+          title: Task Id
+          type: string
+        generation_id:
+          minLength: 1
+          title: Generation Id
+          type: string
+        generated_at:
+          minLength: 1
+          title: Generated At
+          type: string
+        result_state:
+          $ref: '#/components/schemas/KpiResultStateV7'
+        state_reason:
+          anyOf:
+          - $ref: '#/components/schemas/KpiStateReasonV7'
+          - type: 'null'
+        config_snapshot:
+          $ref: '#/components/schemas/KpiResultConfigSnapshotRefV7'
+        measurement_units:
+          items:
+            $ref: '#/components/schemas/KpiResultMeasurementUnitV7'
+          title: Measurement Units
+          type: array
+        counts:
+          $ref: '#/components/schemas/KpiResultCountsV7'
+        primary_behavior_counts:
+          $ref: '#/components/schemas/KpiPrimaryBehaviorCountsV7'
+        views:
+          $ref: '#/components/schemas/KpiResultViewsV7'
+        lookup:
+          $ref: '#/components/schemas/KpiResultLookupV7'
+        result_shards:
+          items:
+            $ref: '#/components/schemas/KpiResultRowShardRefV7'
+          title: Result Shards
+          type: array
+        shard_totals:
+          $ref: '#/components/schemas/KpiResultShardTotalsV7'
         items:
           items:
             $ref: '#/components/schemas/KpiMetricResultV7'
@@ -12140,36 +12184,32 @@ components:
           minimum: 0
           title: Total
           type: integer
-        generation_id:
-          minLength: 1
-          title: Generation Id
-          type: string
-        result_state:
-          $ref: '#/components/schemas/KpiResultStateV7'
-        state_reason:
-          anyOf:
-          - $ref: '#/components/schemas/KpiStateReasonV7'
-          - type: 'null'
-          default: null
-        counts:
-          $ref: '#/components/schemas/KpiSummaryCountsV7'
-        primary_behavior_counts:
-          $ref: '#/components/schemas/KpiPrimaryBehaviorCountsV7'
-        views:
-          additionalProperties:
-            $ref: '#/components/schemas/KpiResultViewV7'
-          title: Views
-          type: object
+        view:
+          $ref: '#/components/schemas/KpiResultViewV7Enum'
+        view_total:
+          minimum: 0
+          title: View Total
+          type: integer
       required:
+      - schema_version
+      - task_id
+      - generation_id
+      - generated_at
+      - result_state
+      - config_snapshot
+      - measurement_units
+      - counts
+      - primary_behavior_counts
+      - views
+      - lookup
+      - result_shards
+      - shard_totals
       - items
       - page
       - page_size
       - total
-      - generation_id
-      - result_state
-      - counts
-      - primary_behavior_counts
-      - views
+      - view
+      - view_total
       title: KpiMetricResultPageV7
       type: object
     KpiMetricResultTodayV7:
@@ -12447,6 +12487,58 @@ components:
       - memory_guard
       title: KpiPrimaryBehaviorV7
       type: string
+    KpiResultConfigSnapshotRefV7:
+      additionalProperties: false
+      properties:
+        path:
+          minLength: 1
+          title: Path
+          type: string
+        size_bytes:
+          minimum: 0
+          title: Size Bytes
+          type: integer
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+      required:
+      - path
+      - size_bytes
+      - sha256
+      title: KpiResultConfigSnapshotRefV7
+      type: object
+    KpiResultCountsV7:
+      additionalProperties: false
+      properties:
+        metric_results_total:
+          minimum: 0
+          title: Metric Results Total
+          type: integer
+        needs_attention_total:
+          minimum: 0
+          title: Needs Attention Total
+          type: integer
+        team_focus_total:
+          minimum: 0
+          title: Team Focus Total
+          type: integer
+        all_metrics_total:
+          minimum: 0
+          title: All Metrics Total
+          type: integer
+        evidence_files_total:
+          minimum: 0
+          title: Evidence Files Total
+          type: integer
+      required:
+      - metric_results_total
+      - needs_attention_total
+      - team_focus_total
+      - all_metrics_total
+      - evidence_files_total
+      title: KpiResultCountsV7
+      type: object
     KpiResultIndexShardV7:
       additionalProperties: false
       properties:
@@ -12487,6 +12579,184 @@ components:
       - ordinal_start
       - ordinal_end
       title: KpiResultIndexShardV7
+      type: object
+    KpiResultLookupPartitionV7:
+      additionalProperties: false
+      properties:
+        partition:
+          maximum: 7
+          minimum: 0
+          title: Partition
+          type: integer
+        index_shard:
+          $ref: '#/components/schemas/KpiResultLookupShardRefV7'
+      required:
+      - partition
+      - index_shard
+      title: KpiResultLookupPartitionV7
+      type: object
+    KpiResultLookupShardRefV7:
+      additionalProperties: false
+      properties:
+        path:
+          minLength: 1
+          title: Path
+          type: string
+        shard_kind:
+          const: lookup
+          title: Shard Kind
+          type: string
+        size_bytes:
+          minimum: 0
+          title: Size Bytes
+          type: integer
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+        entry_count:
+          minimum: 0
+          title: Entry Count
+          type: integer
+      required:
+      - path
+      - shard_kind
+      - size_bytes
+      - sha256
+      - entry_count
+      title: KpiResultLookupShardRefV7
+      type: object
+    KpiResultLookupV7:
+      additionalProperties: false
+      properties:
+        algorithm:
+          minLength: 1
+          title: Algorithm
+          type: string
+        partition_count:
+          const: 8
+          title: Partition Count
+          type: integer
+        partitions:
+          items:
+            $ref: '#/components/schemas/KpiResultLookupPartitionV7'
+          title: Partitions
+          type: array
+      required:
+      - algorithm
+      - partition_count
+      - partitions
+      title: KpiResultLookupV7
+      type: object
+    KpiResultMeasurementUnitV7:
+      additionalProperties: false
+      properties:
+        measurement_unit_id:
+          minLength: 1
+          title: Measurement Unit Id
+          type: string
+        measurement_unit_name:
+          minLength: 1
+          title: Measurement Unit Name
+          type: string
+        measurement_unit_name_en:
+          minLength: 1
+          title: Measurement Unit Name En
+          type: string
+        measurement_unit_type:
+          $ref: '#/components/schemas/MeasurementUnitTypeV7'
+        status:
+          $ref: '#/components/schemas/KpiMeasurementUnitRunStatusV7'
+        status_reason:
+          anyOf:
+          - $ref: '#/components/schemas/KpiStateReasonV7'
+          - type: 'null'
+        window:
+          $ref: '#/components/schemas/KpiWindowV7'
+        selection:
+          $ref: '#/components/schemas/KpiTaskMeasurementUnitSelectionV7'
+      required:
+      - measurement_unit_id
+      - measurement_unit_name
+      - measurement_unit_name_en
+      - measurement_unit_type
+      - status
+      - status_reason
+      - window
+      - selection
+      title: KpiResultMeasurementUnitV7
+      type: object
+    KpiResultRowShardRefV7:
+      additionalProperties: false
+      properties:
+        path:
+          minLength: 1
+          title: Path
+          type: string
+        size_bytes:
+          minimum: 0
+          title: Size Bytes
+          type: integer
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+        row_start:
+          minimum: 0
+          title: Row Start
+          type: integer
+        row_count:
+          minimum: 0
+          title: Row Count
+          type: integer
+      required:
+      - path
+      - size_bytes
+      - sha256
+      - row_start
+      - row_count
+      title: KpiResultRowShardRefV7
+      type: object
+    KpiResultShardTotalsV7:
+      additionalProperties: false
+      properties:
+        row_count:
+          minimum: 0
+          title: Row Count
+          type: integer
+        row_shard_count:
+          minimum: 0
+          title: Row Shard Count
+          type: integer
+        index_shard_count:
+          minimum: 0
+          title: Index Shard Count
+          type: integer
+        shard_file_count:
+          minimum: 0
+          title: Shard File Count
+          type: integer
+        shard_size_bytes:
+          minimum: 0
+          title: Shard Size Bytes
+          type: integer
+        max_shard_size_bytes:
+          minimum: 0
+          title: Max Shard Size Bytes
+          type: integer
+        max_row_shard_rows:
+          minimum: 0
+          title: Max Row Shard Rows
+          type: integer
+      required:
+      - row_count
+      - row_shard_count
+      - index_shard_count
+      - shard_file_count
+      - shard_size_bytes
+      - max_shard_size_bytes
+      - max_row_shard_rows
+      title: KpiResultShardTotalsV7
       type: object
     KpiResultStateV7:
       enum:
@@ -12530,6 +12800,21 @@ components:
       - all
       title: KpiResultViewV7Enum
       type: string
+    KpiResultViewsV7:
+      additionalProperties: false
+      properties:
+        needs_attention:
+          $ref: '#/components/schemas/KpiResultViewV7'
+        team_focus:
+          $ref: '#/components/schemas/KpiResultViewV7'
+        all:
+          $ref: '#/components/schemas/KpiResultViewV7'
+      required:
+      - needs_attention
+      - team_focus
+      - all
+      title: KpiResultViewsV7
+      type: object
     KpiSourceV7:
       enum:
       - preset
