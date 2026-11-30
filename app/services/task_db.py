@@ -2572,6 +2572,61 @@ def _ensure_utc(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
+def begin_kpi_v7_publication(
+    task_id: str,
+    *,
+    expected_publish_epoch: int,
+    expected_transaction_id: str,
+    expected_current_generation_id: str,
+    publish_epoch: int,
+    transaction_id: str,
+    current_generation_id: str,
+    publish_state: str = "publishing",
+    snapshot_schema_version: str = "patrolx.kpi.result/1",
+    last_publish_commit_marker: str = "",
+) -> bool:
+    """以完整发布键 CAS 开启发布事务；无历史行时只允许零值键首发布。"""
+    from app.models.db import KpiV7TaskPublicationState
+
+    if publish_epoch <= expected_publish_epoch:
+        return False
+    now = datetime.now(UTC)
+    with session_factory() as session:
+        row = session.get(KpiV7TaskPublicationState, task_id)
+        if row is None:
+            if (expected_publish_epoch, expected_transaction_id, expected_current_generation_id) != (0, "", ""):
+                return False
+            session.add(
+                KpiV7TaskPublicationState(
+                    task_id=task_id,
+                    publish_epoch=publish_epoch,
+                    transaction_id=transaction_id,
+                    current_generation_id=current_generation_id,
+                    publish_state=publish_state,
+                    snapshot_schema_version=snapshot_schema_version,
+                    last_publish_commit_marker=last_publish_commit_marker,
+                    updated_at=now,
+                )
+            )
+            session.commit()
+            return True
+        if (
+            row.publish_epoch != expected_publish_epoch
+            or row.transaction_id != expected_transaction_id
+            or row.current_generation_id != expected_current_generation_id
+        ):
+            return False
+        row.publish_epoch = publish_epoch
+        row.transaction_id = transaction_id
+        row.current_generation_id = current_generation_id
+        row.publish_state = publish_state
+        row.snapshot_schema_version = snapshot_schema_version
+        row.last_publish_commit_marker = last_publish_commit_marker
+        row.updated_at = now
+        session.commit()
+        return True
+
+
 def create_kpi_v7_publication_state(
     task_id: str,
     *,
