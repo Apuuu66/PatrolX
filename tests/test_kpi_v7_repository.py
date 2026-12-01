@@ -191,6 +191,14 @@ def test_baseline_projection_and_versions(isolated_db: Path) -> None:
         assert versions[0]["baseline_count"] == 1
 
 
+def test_baseline_search_matches_metric_identity(isolated_db: Path) -> None:
+    _seed()
+    with session_factory() as session:
+        items, total = repository.list_baselines(session, search="CPU")
+        assert total == 1
+        assert [item.metric_id for item in items] == ["CPU"]
+
+
 def test_repository_reads_fresh_revision_across_transactions(isolated_db: Path) -> None:
     _seed()
     with session_factory() as session:

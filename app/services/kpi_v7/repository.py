@@ -532,7 +532,17 @@ def list_baselines(
         stmt = stmt.where(KpiV7Baseline.state == state)
     if search:
         pattern = f"%{search}%"
-        stmt = stmt.where(KpiV7Baseline.version_key.like(pattern) | KpiV7Baseline.object_key.like(pattern))
+        stmt = stmt.join(
+            KpiV7MetricDefinition,
+            KpiV7Baseline.metric_definition_id == KpiV7MetricDefinition.metric_definition_id,
+        ).where(
+            KpiV7Baseline.version_key.like(pattern)
+            | KpiV7Baseline.object_key.like(pattern)
+            | KpiV7MetricDefinition.metric_definition_id.like(pattern)
+            | KpiV7MetricDefinition.metric_id.like(pattern)
+            | KpiV7MetricDefinition.name_zh.like(pattern)
+            | KpiV7MetricDefinition.name_en.like(pattern)
+        )
     total = int(session.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
     rows = session.scalars(
         stmt.order_by(
