@@ -11,7 +11,7 @@ const v7RunRoot = path.join(evidenceRoot, "e2e", "v7");
 export default defineConfig({
   testDir: "./e2e",
   // 默认套件只收集 v7 specs；旧 v6 specs 由 playwright.v6-local.config.ts 的 allowlist 承载。
-  testMatch: /kpi-v7-[\w-]+\.spec\.ts$/,
+  testMatch: /kpi-v7-(?!perf\b)[\w-]+\.spec\.ts$/,
   timeout: 60_000,
   workers: 1,
   fullyParallel: false,

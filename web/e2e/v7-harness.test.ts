@@ -93,6 +93,7 @@ describe("v7 E2E 默认配置", () => {
     expect(defaultConfig.testMatch).toBeDefined();
     expect(matches("e2e/kpi-v7-upload-smoke.spec.ts", defaultConfig.testMatch)).toBe(true);
     expect(matches("e2e/kpi-v7-full-journey.spec.ts", defaultConfig.testMatch)).toBe(true);
+    expect(matches("e2e/kpi-v7-perf.spec.ts", defaultConfig.testMatch)).toBe(false);
     expect(matches("e2e/retention.spec.ts", defaultConfig.testMatch)).toBe(false);
     expect(matches("e2e/task-home.spec.ts", defaultConfig.testMatch)).toBe(false);
     expect(matches("e2e/kpi-result-workbench.spec.ts", defaultConfig.testMatch)).toBe(false);
