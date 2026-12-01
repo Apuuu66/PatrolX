@@ -659,6 +659,7 @@ def cmd_perf_backend(context: BuildContext) -> int:
 
 def cmd_perf_web(context: BuildContext) -> int:
     _require_perf_flag()
+    require_evidence_root(context.root)
     npx = ensure_node_tool("npx")
     with _held_run_lock(context):
         return context.run(

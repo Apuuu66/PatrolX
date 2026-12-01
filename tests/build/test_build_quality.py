@@ -314,6 +314,23 @@ def test_perf_web_requires_explicit_flag(tmp_path: Path, monkeypatch: pytest.Mon
         build.cmd_perf_web(context)
 
 
+def test_perf_web_requires_evidence_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _clear_run_lock_env(monkeypatch)
+    monkeypatch.setenv(build.PERF_FLAG_ENV, "1")
+    monkeypatch.delenv("PATROLX_EVIDENCE_ROOT", raising=False)
+    monkeypatch.setattr(build, "find_node_tool", lambda name: name)
+    runner = FakeRunner()
+    context = make_context(tmp_path, runner)
+
+    with pytest.raises(build.BuildError, match="PATROLX_EVIDENCE_ROOT"):
+        build.cmd_perf_web(context)
+
+    assert runner.commands() == []
+
+
 def test_perf_web_holds_lock_and_runs_frontend_gate(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -321,11 +338,15 @@ def test_perf_web_holds_lock_and_runs_frontend_gate(
     _clear_run_lock_env(monkeypatch)
     monkeypatch.setenv(build.PERF_FLAG_ENV, "1")
     monkeypatch.setattr(build, "find_node_tool", lambda name: name)
+    evidence_root = _outside_evidence_root(tmp_path)
+    monkeypatch.setenv("PATROLX_EVIDENCE_ROOT", str(evidence_root))
     seen: dict[str, str | None] = {}
     runner = FakeRunner(callback=_token_probe(seen))
     context = make_context(tmp_path, runner)
 
     assert build.cmd_perf_web(context) == 0
+
+    assert seen["evidence_root"] == str(evidence_root.resolve())
 
     assert seen["token"] and len(seen["token"]) == 64
     assert runner.commands() == [["npx", "playwright", "test", "--config", "playwright.perf.config.ts"]]
