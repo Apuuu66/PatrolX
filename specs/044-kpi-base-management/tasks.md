@@ -154,7 +154,7 @@
 - [x] T045 [US5] 在 `app/api/kpi_v7/tags.py` 实现附加标签字典端点并复用 `config.py` 的 revision、审计和幂等；失败测试：团队关注关系写表、部分写入、viewer 可写或同键异指纹未冲突时失败；证据：API 与权限测试通过。T045 依赖 T044、T017。
 - [x] T046 [US5] 在 `web/src/pages/TagDictionaryPage.tsx`、`web/src/pages/TagDictionaryPage.test.tsx` 实现标签列表、创建/编辑抽屉、色块和使用中删除提示；失败测试：可编辑主行为、颜色展示错误、删除使用中标签无提示时失败；证据：页面 Vitest 通过。T046 依赖 T045、T018A1。
 - [x] T047 [P] [US5] 在 `tests/test_kpi_v7_tags_config.py` 覆盖标签分配、组合筛选、使用中约束和审计；失败测试：团队关注写入独立表、标签改名丢失身份、删除后孤儿分配时失败；证据：标签服务与查询测试通过。T047 依赖 T006、T045、T016。
-- [ ] T048 [P] [US5] 在 `web/e2e/kpi-v7-tag-dictionary.spec.ts` 覆盖新增标签、分配指标、结果筛选和删除阻断；失败测试：结果页不能按标签命中、删除未阻止或主行为被修改时失败；证据：Playwright trace 与筛选结果截图。T048 依赖 T025B、T044-T047、T046、T018B、T004A1。
+- [x] T048 [P] [US5] 在 `web/e2e/kpi-v7-tag-dictionary.spec.ts` 覆盖新增标签、分配指标、结果筛选和删除阻断；失败测试：结果页不能按标签命中、删除未阻止或主行为被修改时失败；证据：Playwright trace 与筛选结果截图。T048 依赖 T025B、T044-T047、T046、T018B、T004A1。
 
 **检查点 7**：五个用户故事全部可独立验收。
 
