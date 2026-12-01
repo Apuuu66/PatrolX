@@ -41,7 +41,6 @@ vi.mock("../api/http", () => ({
     rerunTask: vi.fn(),
     updateTaskDeviceId: vi.fn(),
     rebuildTask: vi.fn(),
-    getKpiTaskSummaryV6: vi.fn(),
   },
 }));
 
@@ -373,7 +372,6 @@ describe("TaskDetailPage", () => {
     expect(entry.textContent ?? "").toContain("团队关注 10");
     expect(screen.getAllByTestId("task-kpi-entry")).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "查看 KPI 巡检结果" })).toHaveLength(1);
-    expect(api.getKpiTaskSummaryV6).not.toHaveBeenCalled();
     expect(screen.queryByText("健康分")).toBeNull();
     expect(screen.queryByText("风险排序")).toBeNull();
     expect(screen.queryByRole("tab", { name: "关注指标" })).toBeNull();

@@ -1,6 +1,7 @@
-"""KPI 旧契约退役测试：冻结迁移与退役清单，并校验运行路由。"""
+"""KPI 旧契约退役测试：冻结迁移与退役清单，并校验运行路由与前端客户端。"""
 
 import importlib.util
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,8 @@ from app.main import create_app
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OPENAPI_PATH = REPO_ROOT / "docs/api/openapi.yaml"
+FRONTEND_ROOT = REPO_ROOT / "web/src"
+FRONTEND_CLIENT_PATH = FRONTEND_ROOT / "api/client.ts"
 
 RETIRED_OPERATIONS: set[str] = {
     # 旧 v2 KPI 详情/趋势：5 operations
@@ -129,6 +132,37 @@ def test_runtime_routes_retire_exact_old_kpi_operations() -> None:
     assert MIGRATED_V2_OPERATIONS <= runtime
     assert not any(path.startswith("/api/v6/kpi") for path in app.openapi()["paths"])
     assert not any(path.startswith("/api/v5/kpi") for path in app.openapi()["paths"])
+
+
+def _frontend_client_operation_ids() -> set[str]:
+    source = FRONTEND_CLIENT_PATH.read_text(encoding="utf-8")
+    block = re.search(r"export interface operations \{([\s\S]*?)\n\}", source)
+    assert block is not None, "生成客户端缺少 operations 契约"
+    return set(re.findall(r"^    ([A-Za-z0-9_]+): \{$", block.group(1), flags=re.MULTILINE))
+
+
+def test_generated_frontend_client_matches_static_contract_without_retired_operations() -> None:
+    static = _operation_ids(_load_openapi())
+    frontend = _frontend_client_operation_ids()
+
+    assert frontend == static, "生成客户端与 OpenAPI operation 集合漂移"
+    retired_present = frontend & (RETIRED_OPERATIONS | MIGRATED_V6_OPERATIONS)
+    assert retired_present == set(), f"生成客户端仍包含退役 operations: {sorted(retired_present)}"
+
+
+def test_frontend_sources_do_not_reference_retired_kpi_operations() -> None:
+    retired = RETIRED_OPERATIONS | MIGRATED_V6_OPERATIONS
+    hits: list[str] = []
+    for path in sorted(FRONTEND_ROOT.rglob("*")):
+        if not path.is_file() or path.suffix not in {".ts", ".tsx"}:
+            continue
+        source = path.read_text(encoding="utf-8")
+        referenced = {operation for operation in retired if re.search(rf"\b{re.escape(operation)}\b", source)}
+        if referenced:
+            relative = path.relative_to(REPO_ROOT)
+            hits.append(f"{relative}: operations={sorted(referenced)}")
+
+    assert hits == [], "前端仍引用旧 KPI operation:\n" + "\n".join(hits)
 
 
 def test_kpi_v6_route_module_is_removed() -> None:
