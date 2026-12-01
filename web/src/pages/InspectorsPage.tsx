@@ -15,14 +15,8 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 
-import {
-  api,
-  type DictItem,
-  type KpiRuleAssignmentBatchRequestV6,
-  type KpiRuleNetworkAssignmentQueryV6,
-  type KpiRuleNetworkAssignmentV6,
-  type KpiRuleAssignmentWriteResultV6,
-} from "../api/http";
+import type { components } from "../api/client";
+import { api, type DictItem } from "../api/http";
 import { Table } from "../components/ResizableTable";
 import { PageHeader } from "../components/PageHeader";
 import { DensitySegmented } from "../components/DensitySegmented";
@@ -45,15 +39,22 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 type AssignmentFilter = `network:${string}` | "unassigned";
 
+type KpiRuleNetworkAssignment = components["schemas"]["KpiRuleNetworkAssignmentV6"];
+type KpiRuleNetworkAssignmentQuery = NonNullable<
+  import("../api/client").operations["listRuleNetworkAssignmentsV2"]["parameters"]
+>["query"];
+type KpiRuleAssignmentWriteResult = components["schemas"]["KpiRuleAssignmentWriteResultV6"];
+type KpiRuleAssignmentBatchRequest = components["schemas"]["KpiRuleAssignmentBatchRequestV6"];
+
 interface SingleUnassignPending {
   kind: "single";
-  rule: KpiRuleNetworkAssignmentV6;
+  rule: KpiRuleNetworkAssignment;
   networkElementTypes: string[];
 }
 
 interface BatchUnassignPending {
   kind: "batch";
-  items: KpiRuleNetworkAssignmentV6[];
+  items: KpiRuleNetworkAssignment[];
   networkElementTypes: string[];
 }
 
@@ -70,9 +71,9 @@ function sameNetworkTypes(left: string[], right: string[]): boolean {
 }
 
 function applyWriteResult(
-  current: KpiRuleNetworkAssignmentV6,
-  result: KpiRuleAssignmentWriteResultV6,
-): KpiRuleNetworkAssignmentV6 {
+  current: KpiRuleNetworkAssignment,
+  result: KpiRuleAssignmentWriteResult,
+): KpiRuleNetworkAssignment {
   return {
     ...current,
     assignment_state: result.assignment_state,
@@ -84,7 +85,7 @@ function applyWriteResult(
 
 export function InspectorsPage() {
   const { message } = App.useApp();
-  const [items, setItems] = useState<KpiRuleNetworkAssignmentV6[]>([]);
+  const [items, setItems] = useState<KpiRuleNetworkAssignment[]>([]);
   const [networkElementTypes, setNetworkElementTypes] = useState<DictItem[]>([]);
   const [total, setTotal] = useState(0);
   const [globalRevision, setGlobalRevision] = useState(0);
@@ -96,10 +97,10 @@ export function InspectorsPage() {
   const [search, setSearch] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedRuleCodes, setSelectedRuleCodes] = useState<Key[]>([]);
-  const [editingRule, setEditingRule] = useState<KpiRuleNetworkAssignmentV6 | null>(null);
+  const [editingRule, setEditingRule] = useState<KpiRuleNetworkAssignment | null>(null);
   const [editingNetworkTypes, setEditingNetworkTypes] = useState<string[]>([]);
   const [batchOpen, setBatchOpen] = useState(false);
-  const [batchRules, setBatchRules] = useState<KpiRuleNetworkAssignmentV6[]>([]);
+  const [batchRules, setBatchRules] = useState<KpiRuleNetworkAssignment[]>([]);
   const [batchNetworkTypes, setBatchNetworkTypes] = useState<string[]>([]);
   const [savingSingle, setSavingSingle] = useState(false);
   const [savingBatch, setSavingBatch] = useState(false);
@@ -110,7 +111,7 @@ export function InspectorsPage() {
   const load = useCallback(async () => {
     const seq = ++requestSeq.current;
     const networkElementType = networkTypeOfFilter(assignmentFilter);
-    const query: KpiRuleNetworkAssignmentQueryV6 = {
+    const query: KpiRuleNetworkAssignmentQuery = {
       page,
       page_size: pageSize,
       ...(networkElementType ? { network_element_type: networkElementType } : {}),
@@ -121,7 +122,7 @@ export function InspectorsPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const result = await api.listKpiRuleNetworkAssignmentsV6(query);
+      const result = await api.listRuleNetworkAssignmentsV2(query);
       if (seq !== requestSeq.current) return;
       setItems(result.items);
       setTotal(result.total);
@@ -165,7 +166,7 @@ export function InspectorsPage() {
     value: item.code,
   }));
 
-  const openSingleEditor = (rule: KpiRuleNetworkAssignmentV6) => {
+  const openSingleEditor = (rule: KpiRuleNetworkAssignment) => {
     setEditingRule(rule);
     setEditingNetworkTypes([...rule.network_element_types]);
   };
@@ -177,13 +178,13 @@ export function InspectorsPage() {
   };
 
   const saveSingleAssignment = async (
-    rule: KpiRuleNetworkAssignmentV6,
+    rule: KpiRuleNetworkAssignment,
     nextNetworkTypes: string[],
     confirmUnassign: boolean,
   ) => {
     setSavingSingle(true);
     try {
-      const updated = await api.updateKpiRuleNetworkAssignmentV6(rule.rule_code, {
+      const updated = await api.updateRuleNetworkAssignmentV2(rule.rule_code, {
         expected_revision: rule.revision,
         network_element_types: nextNetworkTypes,
         confirm_unassign: confirmUnassign,
@@ -238,7 +239,7 @@ export function InspectorsPage() {
   };
 
   const saveBatchAssignment = async (
-    rules: KpiRuleNetworkAssignmentV6[],
+    rules: KpiRuleNetworkAssignment[],
     nextNetworkTypes: string[],
     confirmUnassign: boolean,
   ) => {
@@ -250,7 +251,7 @@ export function InspectorsPage() {
       return;
     }
 
-    const payload: KpiRuleAssignmentBatchRequestV6 = {
+    const payload: KpiRuleAssignmentBatchRequest = {
       items: changedRules.map((rule) => ({
         rule_code: rule.rule_code,
         expected_revision: rule.revision,
@@ -261,8 +262,8 @@ export function InspectorsPage() {
 
     setSavingBatch(true);
     try {
-      const result = await api.batchUpdateKpiRuleNetworkAssignmentsV6(payload);
-      const updatedByCode = new Map(result.items.map((item) => [item.rule_code, item]));
+      const result = await api.batchUpdateRuleNetworkAssignmentsV2(payload);
+      const updatedByCode = new Map(result.items.map((item: KpiRuleAssignmentWriteResult) => [item.rule_code, item]));
       setItems((current) => current.map((item) => {
         const updated = updatedByCode.get(item.rule_code);
         return updated ? applyWriteResult(item, updated) : item;
@@ -316,7 +317,7 @@ export function InspectorsPage() {
     void saveBatchAssignment(unassignPending.items, unassignPending.networkElementTypes, true);
   };
 
-  const columns: ColumnsType<KpiRuleNetworkAssignmentV6> = [
+  const columns: ColumnsType<KpiRuleNetworkAssignment> = [
     {
       title: "规则编码",
       dataIndex: "rule_code",
@@ -371,7 +372,7 @@ export function InspectorsPage() {
       title: "操作",
       key: "actions",
       width: 100,
-      render: (_: unknown, record: KpiRuleNetworkAssignmentV6) => (
+      render: (_: unknown, record: KpiRuleNetworkAssignment) => (
         <Button size="small" onClick={() => openSingleEditor(record)}>
           编辑归属
         </Button>

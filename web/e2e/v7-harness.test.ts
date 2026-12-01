@@ -14,8 +14,6 @@ let tempRoot = "";
 let evidenceRoot = "";
 let lockPath = "";
 let defaultConfig: any;
-let v6Config: any;
-let v6RunRoot: string | undefined;
 let retentionConfig: any;
 
 function matches(value: string, pattern: unknown): boolean {
@@ -82,9 +80,6 @@ beforeAll(async () => {
   process.env.PATROLX_RUN_LOCK_PATH = lockPath;
   const defaultModule = await import("../playwright.config");
   defaultConfig = defaultModule.default;
-  const v6Module = await import("../playwright.v6-local.config");
-  v6Config = v6Module.default;
-  v6RunRoot = v6Module.v6RunRoot;
   const retentionModule = await import("../playwright.retention.config");
   retentionConfig = retentionModule.default;
 });
@@ -130,46 +125,8 @@ describe("v7 E2E 默认配置", () => {
   });
 });
 
-describe("v6 legacy 配置", () => {
-  it("显式 allowlist 承载全部旧 spec，且不收集 v7/retention", () => {
-    const legacySpecs = fs
-      .readdirSync(e2eDir)
-      .filter((name) => name.endsWith(".spec.ts"))
-      .filter((name) => name !== "retention.spec.ts" && !name.startsWith("kpi-v7-"));
-    expect(legacySpecs.length).toBeGreaterThan(0);
-    expect(Array.isArray(v6Config.testMatch)).toBe(true);
-    for (const spec of legacySpecs) {
-      expect(matches(`e2e/${spec}`, v6Config.testMatch)).toBe(true);
-    }
-    expect(matches("e2e/kpi-v7-upload-smoke.spec.ts", v6Config.testMatch)).toBe(false);
-    expect(matches("e2e/retention.spec.ts", v6Config.testMatch)).toBe(false);
-  });
-
-  it("固定串行、trace on、独立端口与仓库外输出目录", () => {
-    expect(v6Config.workers).toBe(1);
-    expect(v6Config.fullyParallel).toBe(false);
-    expect(v6Config.use?.trace).toBe("on");
-    expect(v6Config.use?.baseURL).toBe("http://127.0.0.1:5183");
-    expect(v6Config.webServer?.[0]?.url).toBe("http://127.0.0.1:8012/healthz");
-    for (const server of v6Config.webServer ?? []) {
-      expect(server.reuseExistingServer).toBe(false);
-    }
-    expect(path.resolve(v6Config.outputDir)).toContain(path.join(evidenceRoot, "e2e", "v6"));
-    expect(isInsideRepo(v6Config.outputDir)).toBe(false);
-  });
-
-  it("旧 spec 的 cwd 被重定向到仓库外 v6 运行根", () => {
-    expect(v6RunRoot).toBeDefined();
-    expect(v6RunRoot).toContain(path.join(evidenceRoot, "e2e", "v6"));
-    expect(isInsideRepo(v6RunRoot ?? "")).toBe(false);
-    const source = fs.readFileSync(path.join(webRoot, "playwright.v6-local.config.ts"), "utf8");
-    expect(source).toContain("process.chdir(v6RunRoot)");
-    expect(source).toContain("!process.env.VITEST");
-  });
-});
-
 describe("retention 配置", () => {
-  it("与 v7/v6 隔离且全部产物在仓库外", () => {
+  it("与 v7 隔离且全部产物在仓库外", () => {
     expect(retentionConfig.use?.baseURL).toBe("http://127.0.0.1:5184");
     expect(retentionConfig.webServer?.[0]?.url).toBe("http://127.0.0.1:8011/healthz");
     expect(retentionConfig.workers).toBe(1);
@@ -184,21 +141,19 @@ describe("retention 配置", () => {
 });
 
 describe("隔离目录与端口", () => {
-  it("v7/v6/retention 的端口、运行根和数据库路径互不串扰", () => {
+  it("v7/retention 的端口、运行根和数据库路径互不串扰", () => {
     const backends = [
       defaultConfig.webServer[0].env.PATROLX_E2E_PORT,
-      v6Config.webServer[0].env.PATROLX_E2E_PORT,
       retentionConfig.webServer[0].env.PATROLX_E2E_PORT,
     ];
-    const frontends = [5185, 5183, 5184];
-    expect(new Set(backends).size).toBe(3);
-    expect(new Set(frontends).size).toBe(3);
+    const frontends = [5185, 5184];
+    expect(new Set(backends).size).toBe(2);
+    expect(new Set(frontends).size).toBe(2);
     const runRoots = [
       path.join(evidenceRoot, "e2e", "v7"),
-      path.join(evidenceRoot, "e2e", "v6"),
       path.join(evidenceRoot, "e2e", "retention"),
     ];
-    expect(new Set(runRoots).size).toBe(3);
+    expect(new Set(runRoots).size).toBe(2);
     for (const runRoot of runRoots) {
       expect(isInsideRepo(runRoot)).toBe(false);
       expect(runRoot).not.toContain(`${path.sep}.tmp${path.sep}`);
@@ -276,7 +231,7 @@ describe("v7 launcher", () => {
       PATROLX_E2E_SCENARIO: "v6",
     });
     expect(legacy.status).not.toBe(0);
-    expect(legacy.stderr).toContain("e2e:v6");
+    expect(legacy.stderr).toContain("旧 v6 场景已退役。");
   });
 
   it("retention 场景使用独立目录与 8011", () => {
@@ -310,20 +265,7 @@ describe("v7 launcher", () => {
     }
   });
 
-  it("v6 legacy launcher 才承载旧 seed", () => {
-    const legacy = fs.readFileSync(path.join(e2eDir, "start-backend-v6.sh"), "utf8");
-    expect(legacy).toContain("seed_kpi_v6_workbench.py");
-    expect(legacy).toContain("seed_kpi_measurement_history.py");
-    const dryRun = runLauncher("start-backend-v6.sh", {
-      PATROLX_EVIDENCE_ROOT: evidenceRoot,
-      PATROLX_E2E_DRY_RUN: "1",
-    });
-    expect(dryRun.status).toBe(0);
-    const payload = JSON.parse(dryRun.stdout);
-    expect(payload.scenario).toBe("v6");
-    expect(payload.port).toBe(8012);
-    expect(payload.run_dir).toBe(path.join(fs.realpathSync(evidenceRoot), "e2e", "v6"));
-  });
+
 });
 
 describe("T003A 运行锁保护", () => {
@@ -359,7 +301,7 @@ describe("T003A 运行锁保护", () => {
     ).not.toThrow();
   });
 
-  it("package scripts 显式受锁保护且默认 e2e 不含 v6", () => {
+  it("package scripts 显式受锁保护且不指向已退役 v6", () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(webRoot, "package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
@@ -367,8 +309,6 @@ describe("T003A 运行锁保护", () => {
     expect(pkg.scripts.e2e).toContain("playwright test");
     expect(pkg.scripts.e2e).toContain("playwright.retention.config.ts");
     expect(pkg.scripts.e2e).not.toContain("playwright.v6-local.config.ts");
-    expect(pkg.scripts["e2e:v6"]).toContain("node e2e/require-run-lock.mjs");
-    expect(pkg.scripts["e2e:v6"]).toContain("playwright.v6-local.config.ts");
     expect(pkg.scripts["e2e:retention"]).toContain("playwright.retention.config.ts");
   });
 });
@@ -566,5 +506,127 @@ describe("fixture manifest schema", () => {
         [shard([first, first])],
       ),
     ).toThrow(/重复 result_id/);
+  });
+});
+
+describe("T049A 旧前端精确退役", () => {
+  const repoRoot = path.resolve(webRoot, "..");
+  const allowlistPath = path.join(
+    repoRoot,
+    "specs/044-kpi-base-management/legacy-cleanup-allowlist.json",
+  );
+  const allowlist = JSON.parse(fs.readFileSync(allowlistPath, "utf8")) as {
+    frontend_retirement: {
+      delete_files: Array<{ path: string }>;
+      modify_files: Array<{ path: string }>;
+      counts: {
+        delete_files: number;
+        modify_files: number;
+        protected_existing_paths: number;
+        protected_planned_paths: number;
+      };
+      protected_existing_paths: Array<{ path: string }>;
+      protected_planned_paths: Array<{ planned_path: string }>;
+    };
+  };
+
+  function collectSourceFiles(root: string): string[] {
+    const result: string[] = [];
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      const child = path.join(root, entry.name);
+      if (entry.isDirectory()) {
+        result.push(...collectSourceFiles(child));
+      } else if (/\.(ts|tsx)$/.test(entry.name)) {
+        result.push(child);
+      }
+    }
+    return result;
+  }
+
+  it("冻结 allowlist 的删除、修改和保护资产数量", () => {
+    const retirement = allowlist.frontend_retirement;
+    expect(retirement.counts.delete_files).toBe(18);
+    expect(retirement.counts.modify_files).toBe(9);
+    expect(retirement.counts.protected_existing_paths).toBe(12);
+    expect(retirement.counts.protected_planned_paths).toBe(2);
+    expect(retirement.delete_files).toHaveLength(18);
+    expect(retirement.modify_files).toHaveLength(9);
+    expect(retirement.protected_existing_paths).toHaveLength(12);
+    expect(retirement.protected_planned_paths).toHaveLength(2);
+    expect(new Set(retirement.delete_files.map((item) => item.path)).size).toBe(18);
+    expect(new Set(retirement.modify_files.map((item) => item.path)).size).toBe(9);
+    for (const item of retirement.modify_files) {
+      expect(fs.existsSync(path.join(repoRoot, item.path)), item.path).toBe(true);
+    }
+  });
+
+  it("逐文件删除 18 个旧前端对象，不使用目录通配", () => {
+    const retirement = allowlist.frontend_retirement;
+    for (const item of retirement.delete_files) {
+      expect(fs.existsSync(path.join(repoRoot, item.path)), item.path).toBe(false);
+    }
+    for (const planned of retirement.protected_planned_paths) {
+      expect(fs.existsSync(path.join(repoRoot, planned.planned_path)), planned.planned_path).toBe(
+        true,
+      );
+    }
+  });
+
+  it("删除 exact e2e:v6 script 并保留受保护 scripts", () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(webRoot, "package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    expect(pkg.scripts["e2e:v6"]).toBeUndefined();
+    for (const script of ["dev", "build", "preview", "gen-api", "test", "e2e"]) {
+      expect(pkg.scripts[script], script).toBeDefined();
+    }
+    expect(JSON.stringify(pkg.scripts)).not.toContain("playwright.v6-local.config.ts");
+  });
+
+  it("运行时旧前端 KPI v6 符号与路径为 0", () => {
+    const sources = collectSourceFiles(path.join(webRoot, "src"));
+    const hits: string[] = [];
+    for (const file of sources) {
+      const relative = path.relative(webRoot, file);
+      if (relative === "src/api/client.ts" || /.test.(ts|tsx)$/.test(relative)) {
+        continue;
+      }
+      const content = fs.readFileSync(file, "utf8");
+      for (const marker of [
+        "/api/v6/",
+        "KpiResultWorkbenchPage",
+        "components/kpi-workbench/",
+        "KpiTaskSummaryV6",
+        "getKpiTaskSummaryV6",
+        "getKpiMetricEvidenceV6",
+        "listKpiRuleNetworkAssignmentsV6",
+        "updateKpiRuleNetworkAssignmentV6",
+        "batchUpdateKpiRuleNetworkAssignmentsV6",
+        "listKpiMeasurementUnitsV6",
+        "setKpiMeasurementInspectionEnabledV6",
+        "listKpiMeasurementBindingsV6",
+        "correctKpiMeasurementBindingV6",
+        "listKpiLegacyRecoveryAuditsV6",
+        "retryKpiLegacyRecoveryV6",
+        "listKpiPendingAttributionsV6",
+        "resolveKpiPendingAttributionV6",
+        "getKpiMaintenanceOperationV6",
+      ]) {
+        if (content.includes(marker)) hits.push(`${path.relative(repoRoot, file)}: ${marker}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it("公共 launcher 不保留旧 v6 指引或 seed 调用", () => {
+    const publicLauncher = fs.readFileSync(path.join(e2eDir, "start-backend.sh"), "utf8");
+    for (const marker of [
+      "seed_kpi_measurement_history.py",
+      "seed_kpi_v6_workbench.py",
+      "e2e:v6",
+      "playwright.v6-local.config.ts",
+    ]) {
+      expect(publicLauncher).not.toContain(marker);
+    }
   });
 });
