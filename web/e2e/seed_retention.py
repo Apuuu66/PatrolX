@@ -1,64 +1,47 @@
-"""为磁盘留存治理 E2E 准备 51 个任务现场（034 US2 / T032）。
+"""为 KPI v7 磁盘留存治理 E2E 准备 51 个任务现场。
 
-场景由代表性样例包生成器 `tests/fixtures/make_real_package.py` 派生：同一个真实包
-以 51 个不同包名落到各自任务，运行时刻按序号递增，最旧的 1 个（序号 01）会被
-`retention.cleanup` 清理。清理只针对本 seed 自己的记录，不触碰其他 E2E 种子任务的现场。
-
-被清理任务额外带完整 KPI 产物（合成测量 CSV → Parquet 点 generation + SQLite 快照），
-用于验证现场删除后任务详情、规则结果、KPI 关注项与证据趋势仍可查（FR-002、SC-003）。
+场景复用代表性 KPI v7 合成包，并为关键任务发布三点测量历史快照。
+独立 retention 清理只删除 ``output/<task_id>/kpi/``；上传包、任务行、普通规则、
+报告和执行日志保留。清理后的 completed fence 精确返回 410，而不是把
+“没有 v7 快照”误报为“需重建”。
 """
 
 from __future__ import annotations
 
 import hashlib
-import io
+import importlib
 import json
+import os
 import shutil
-from datetime import UTC, date, datetime, timedelta
+import uuid
+from copy import deepcopy
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-from app.cli import generate_task_id
-from app.core.config import settings
-from app.models.db import init_db
-from app.models.schemas import (
-    InspectionTask,
-    RuleResult,
-    RuleStatus,
-    Summary,
-    SystemInspection,
-    TaskStats,
-)
-from app.services import retention, task_db
-from app.services.executor import make_result
-from app.services.kpi_point_daily_aggregate import build_kpi_daily_aggregates
-from app.services.kpi_point_store import PointGeneration, iter_generation_points, load_point_generation
-from app.services.kpi_measurement_units import (
-    discover_measurement_bindings,
-    import_resource_csv,
-    inspect_measurement_files,
-)
-from app.services.store import save_rule_result, save_system, save_task_meta
-from tests.fixtures.make_real_package import build_real_package
+if TYPE_CHECKING:
+    from app.models.schemas import RuleResult
+
+from tests.fixtures.make_real_package import build_kpi_v7_fixture
 
 TASK_COUNT = 51
-# 最旧任务：留存清理的唯一牺牲者，也是重传覆盖重建 E2E 的目标任务。
 CLEANED_INDEX = 1
+SCENE_CLEANED_FENCE_INDEX = 47
+REBUILD_REQUIRED_INDEX = 48
+NOT_READY_INDEX = 49
+LATEST_READY_INDEX = 50
+FENCED_READY_INDEX = 51
+PUBLISHED_INDEXES = (CLEANED_INDEX, NOT_READY_INDEX, LATEST_READY_INDEX, FENCED_READY_INDEX)
 BASE_CREATED_AT = datetime(2026, 8, 1, 0, 0, tzinfo=UTC)
-KPI_RULE_CODE = "kpi.measurement_units"
-KPI_FILE_NAME = "ne333_Call_Statistics_15_0_202609160000.csv"
-KPI_CSV = (
-    "container,测量开始时间,测量结束时间,周期(分钟),呼叫请求次数(次)\n"
-    "pod-a,2026-09-16 10:00:00,2026-09-16 10:15:00,15,101\n"
-    "pod-a,2026-09-17 10:00:00,2026-09-17 10:15:00,15,105\n"
+GENERATED_AT = "2026-09-18T10:00:00.000Z"
+GENERATION_ID = "g_20260918T100000Z_000000000001"
+EVIDENCE_TIMES = (
+    "2026-09-16T10:00:00.000Z",
+    "2026-09-17T10:00:00.000Z",
+    "2026-09-18T10:00:00.000Z",
 )
+NETWORK_ELEMENT_TYPE = "UMF"
 DEVICE_ID = "retention-device-001"
-KPI_NETWORK_ELEMENT_TYPE = "UMF"
-KPI_MEASUREMENT_UNIT_ID = "MU_CALL"
-KPI_METRIC_RESOURCE_ID = "ME_CALL"
-KPI_DATA_DATE = date(2026, 9, 17)
-KPI_CONFIG_FINGERPRINT = hashlib.sha256(
-    f"{KPI_NETWORK_ELEMENT_TYPE}:{KPI_MEASUREMENT_UNIT_ID}:{KPI_METRIC_RESOURCE_ID}".encode()
-).hexdigest()
 
 
 def package_name(index: int) -> str:
@@ -66,49 +49,104 @@ def package_name(index: int) -> str:
 
 
 def task_id_for(index: int) -> str:
+    from app.cli import generate_task_id
+
     return generate_task_id(package_name(index))
 
 
-def _kpi_rule(task_id: str) -> tuple[RuleResult, PointGeneration]:
-    task_dir = settings.output / task_id
-    files = [(KPI_FILE_NAME, task_dir / KPI_FILE_NAME)]
-    discover_measurement_bindings(task_id, files)
-    inspection = inspect_measurement_files(task_id, files)
-    units = inspection["measurement_units"]
-    overview = inspection["kpi_overview"]
-    point_generation = inspection["point_generation"]
-    generation = load_point_generation(task_dir, point_generation["generation_id"])
-    rule = make_result(
-        _kpi_inspector(),
-        status=RuleStatus.PASS,
-        summary=(
-            f"KPI 测量单元检查通过：{len(units)} 个测量单元；"
-            f"阈值失败 {overview['business_fail_count']}，阈值预警 {overview['business_warn_count']}"
-        ),
-        metrics=[
-            {"key": "matched_files", "label": "匹配文件数", "value": 1, "unit": "个"},
-            {"key": "unmatched_files", "label": "未匹配文件数", "value": 0, "unit": "个"},
-            {"key": "skipped_files", "label": "周期跳过文件数", "value": 0, "unit": "个"},
-            {"key": "measurement_units", "label": "测量单元数", "value": len(units), "unit": "个"},
-        ],
-        metadata={
-            "measurement_units": units,
-            "files": [KPI_FILE_NAME],
-            "unmatched_files": [],
-            "skipped_files": [],
-            "point_generation": point_generation,
-        },
-    )
-    return rule, generation
+def _package_fingerprint(path: Path) -> dict[str, Any]:
+    """核对原始上传包在清理前后不能发生任何变化。"""
+    stat = path.stat()
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "sha256": digest.hexdigest()}
 
 
-def _kpi_inspector():
-    from app.inspectors.kpi.measurement import inspector
+def _seed_v7_config(database: Path, package: Path) -> dict[str, int]:
+    """在导入应用模块的 seed helper 前显式绑定隔离 SQLite。"""
+    os.environ["PATROLX_SQLITE_PATH"] = str(database)
+    module = importlib.import_module("web.e2e.seed_kpi_v7_config")
+    return module._seed_database(database, package)
 
-    return inspector
+
+def _retention_draft(task_id: str, generation_id: str) -> Any:
+    """基于稳定 v7 快照测试构造一个属于当前任务的发布草稿。"""
+    from app.services.kpi_v7 import snapshot
+
+    snapshot_fixture = importlib.import_module("tests.test_kpi_v7_snapshot")
+    draft = deepcopy(snapshot_fixture._draft(snapshot_fixture.GENERATION_1))
+
+    draft.task_id = task_id
+    draft.generation_id = generation_id
+
+    config = draft.config_snapshot
+    config["task_id"] = task_id
+    config["generation_id"] = generation_id
+
+    summary = draft.summary
+    summary["task_id"] = task_id
+    summary["generation_id"] = generation_id
+    summary["config_snapshot_sha256"] = hashlib.sha256(snapshot.canonical_json_bytes(config)).hexdigest()
+
+    evidence_id = snapshot_fixture.EVIDENCE_ID_1
+    evidence = draft.evidences[evidence_id]
+    evidence["task_id"] = task_id
+    evidence["generation_id"] = generation_id
+    evidence["points"] = [
+        {
+            "object_key": "pod-a",
+            "measured_at": measured_at,
+            "star_at": measured_at,
+            "end_at": measured_at,
+            "value": value,
+            "reliability": "Reliable",
+            "cause": "",
+            "included_in_calculation": True,
+            "exclusion_reason": None,
+            "source_file_id": snapshot_fixture.SOURCE_FILE_ID,
+            "source_line": index,
+        }
+        for index, (measured_at, value) in enumerate(zip(EVIDENCE_TIMES, (100.0, 99.0, 98.0), strict=True), start=1)
+    ]
+    evidence["summary"]["input_point_count"] = 3
+    evidence["summary"]["point_count"] = 3
+    evidence["summary"]["effective_point_count"] = 3
+    evidence["daily_summary"] = [
+        {"date": "2026-09-16", "value": 100.0, "aggregation": "min", "point_count": 1},
+        {"date": "2026-09-17", "value": 99.0, "aggregation": "min", "point_count": 1},
+        {"date": "2026-09-18", "value": 98.0, "aggregation": "min", "point_count": 1},
+    ]
+    evidence["sources"][0]["row_count"] = 3
+
+    row = draft.rows[0]
+    row["data_quality"]["input_point_count"] = 3
+    row["data_quality"]["effective_point_count"] = 3
+    return draft
+
+
+def _publish_v7_snapshot(task_id: str) -> dict[str, str]:
+    """发布三点证据快照并返回稳定 result/evidence/generation 标识。"""
+    from app.core.config import settings
+    from app.services.kpi_v7 import snapshot
+
+    generation_id = GENERATION_ID
+    draft = _retention_draft(task_id, generation_id)
+    task_root = settings.output / task_id
+    snapshot.publish_snapshot(task_root, draft)
+    row = draft.rows[0]
+    evidence = draft.evidences[row["evidence"]["evidence_id"]]
+    return {
+        "result_id": row["result_id"],
+        "evidence_id": evidence["evidence_id"],
+        "generation_id": generation_id,
+    }
 
 
 def _simple_rule() -> RuleResult:
+    from app.models.schemas import RuleResult, RuleStatus
+
     return RuleResult(
         code="log.error_density",
         name="日志错误密度",
@@ -122,195 +160,18 @@ def _simple_rule() -> RuleResult:
     )
 
 
-def _seed_kpi_v6(task_id: str, frozen_at: datetime, point_generation: PointGeneration) -> None:
-    """为被清理任务写入可独立留存查询的 v6 KPI 工作台快照。"""
-    from app.models.db import (
-        KpiTeamFocusItem,
-        KpiTeamFocusRevision,
-        KpiV6MeasurementResource,
-        KpiV6MeasurementUnit,
-        TaskKpiMetricResultV6,
-        TaskKpiScopeItem,
-        TaskKpiScopeSnapshot,
-        TaskRuleScopeItem,
-        TaskRuleScopeSnapshot,
-        session_factory,
+def _seed_task(index: int, package_bytes: bytes, checksum: str, published_ids: dict[str, dict[str, str]]) -> str:
+    from app.core.config import settings
+    from app.models.schemas import (
+        InspectionTask,
+        Summary,
+        SystemInspection,
+        TaskStats,
     )
+    from app.services import task_db
+    from app.services.store import save_rule_result, save_system, save_task_meta
+    from app.services.task_db import mark_kpi_v7_purge_completed
 
-    raw_source_name = "呼叫请求次数(次)"
-    config_snapshot = {
-        "name_zh": "呼叫请求次数",
-        "name_en": raw_source_name,
-        "role": "base",
-        "is_percentage": False,
-        "raw_source_names": [raw_source_name],
-        "direction": "lower_better",
-        "daily_aggregation": "latest",
-    }
-    with session_factory() as session:
-        focus_revision = session.get(KpiTeamFocusRevision, KPI_NETWORK_ELEMENT_TYPE)
-        if focus_revision is None:
-            session.add(
-                KpiTeamFocusRevision(
-                    network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-                    revision=1,
-                    updated_at=frozen_at,
-                )
-            )
-        else:
-            focus_revision.revision = 1
-            focus_revision.updated_at = frozen_at
-        session.add(
-            KpiV6MeasurementUnit(
-                network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-                measurement_unit_id=KPI_MEASUREMENT_UNIT_ID,
-                name_zh="呼叫统计",
-                name_en="Call Statistics",
-                inspection_enabled=True,
-                revision=1,
-                config_fingerprint=KPI_CONFIG_FINGERPRINT,
-                source="preset",
-                origin_task_id=task_id,
-                created_at=frozen_at,
-                updated_at=frozen_at,
-            )
-        )
-        session.add(
-            KpiV6MeasurementResource(
-                network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-                resource_id=KPI_METRIC_RESOURCE_ID,
-                kind="me",
-                name_zh="呼叫请求次数",
-                name_en=raw_source_name,
-                display_order=1,
-                metric_group="呼叫",
-                direction="lower_better",
-                importance="P1",
-                source="preset",
-                origin_task_id=task_id,
-                created_at=frozen_at,
-                updated_at=frozen_at,
-            )
-        )
-        session.add(
-            KpiTeamFocusItem(
-                network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-                measurement_unit_id=KPI_MEASUREMENT_UNIT_ID,
-                metric_resource_id=KPI_METRIC_RESOURCE_ID,
-                added_by="e2e",
-                added_at=frozen_at,
-            )
-        )
-        session.add(
-            TaskRuleScopeSnapshot(
-                task_id=task_id,
-                network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-                assignment_revision=1,
-                registry_fingerprint="f" * 64,
-                trigger="api",
-                source="task_service",
-                frozen_at=frozen_at,
-                snapshot_state="frozen",
-            )
-        )
-        session.add(
-            TaskRuleScopeItem(
-                task_id=task_id,
-                rule_code=KPI_RULE_CODE,
-                rule_version="3.4.0",
-                category="kpi",
-                priority=1,
-                execution_order=0,
-                assignment_snapshot={
-                    "network_element_types": [KPI_NETWORK_ELEMENT_TYPE],
-                    "assignment_revision": 1,
-                },
-            )
-        )
-        session.add(
-            TaskKpiScopeSnapshot(
-                task_id=task_id,
-                network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-                team_focus_revision=1,
-                config_fingerprint=KPI_CONFIG_FINGERPRINT,
-                data_date=KPI_DATA_DATE,
-                frozen_at=frozen_at,
-                snapshot_payload={
-                    "enabled_measurement_unit_ids": [KPI_MEASUREMENT_UNIT_ID],
-                    "metric_count": 1,
-                    "team_focus_count": 1,
-                },
-            )
-        )
-        session.add(
-            TaskKpiScopeItem(
-                task_id=task_id,
-                network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-                measurement_unit_id=KPI_MEASUREMENT_UNIT_ID,
-                metric_resource_id=KPI_METRIC_RESOURCE_ID,
-                metric_kind="base",
-                config_snapshot=config_snapshot,
-                scope_status="ready",
-            )
-        )
-        session.add(
-            TaskKpiMetricResultV6(
-                task_id=task_id,
-                network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-                measurement_unit_id=KPI_MEASUREMENT_UNIT_ID,
-                metric_resource_id=KPI_METRIC_RESOURCE_ID,
-                source_rule_code=KPI_RULE_CODE,
-                decision="pass",
-                yesterday_trend="stable",
-                today_value=105,
-                yesterday_value=101,
-                change=4,
-                unit="times",
-                importance="P1",
-                reason="表现稳定",
-                effective_point_count=2,
-                result_payload={
-                    "metric_role": "base",
-                    "is_percentage": False,
-                    "evidence_available": True,
-                    "raw_source_names": [raw_source_name],
-                    "source_file": KPI_FILE_NAME,
-                    "current_status": "normal",
-                    "trend_status": "stable",
-                    "configuration_state": "ready",
-                },
-                result_fingerprint=hashlib.sha256(
-                    f"{task_id}:{KPI_MEASUREMENT_UNIT_ID}:{KPI_METRIC_RESOURCE_ID}".encode()
-                ).hexdigest(),
-                published_at=frozen_at,
-            )
-        )
-
-        from tests.fixtures.kpi_v6_seed import _activate_generation
-
-        _activate_generation(session, settings.output / task_id, point_generation, frozen_at=frozen_at)
-        session.commit()
-
-    aggregates = build_kpi_daily_aggregates(
-        iter_generation_points(settings.output / task_id, point_generation.generation_id),
-        task_id=task_id,
-        network_element_type=KPI_NETWORK_ELEMENT_TYPE,
-        source_rule_code=KPI_RULE_CODE,
-        scope_items=[
-            task_db.KpiScopeItemData(
-                measurement_unit_id=KPI_MEASUREMENT_UNIT_ID,
-                metric_resource_id=KPI_METRIC_RESOURCE_ID,
-                metric_kind="base",
-                config_snapshot=config_snapshot,
-                scope_status="ready",
-            )
-        ],
-        created_at=frozen_at,
-    )
-    task_db.replace_kpi_daily_aggregates_v6(task_id, aggregates, source_rule_codes={KPI_RULE_CODE})
-
-
-def _seed_task(index: int, package_bytes: bytes, checksum: str) -> str:
     task_id = task_id_for(index)
     created_at = BASE_CREATED_AT + timedelta(minutes=index)
     package = package_name(index)
@@ -319,17 +180,10 @@ def _seed_task(index: int, package_bytes: bytes, checksum: str) -> str:
     task_dir.mkdir(parents=True, exist_ok=True)
     upload_dir.mkdir(parents=True, exist_ok=True)
     (upload_dir / package).write_bytes(package_bytes)
+    (upload_dir / f"{task_id}.zip").write_bytes(package_bytes)
 
-    point_generation = None
-    if index == CLEANED_INDEX:
-        (task_dir / KPI_FILE_NAME).write_text(KPI_CSV, encoding="utf-8")
-        rule, point_generation = _kpi_rule(task_id)
-    else:
-        rule = _simple_rule()
-
-    stats = TaskStats.model_validate(
-        {"total": 1, "pass": 1, "warn": 0, "fail": 0, "error": 0, "skip": 0, "systems": 1}
-    )
+    rule = _simple_rule()
+    stats = TaskStats.model_validate({"total": 1, "pass": 1, "warn": 0, "fail": 0, "error": 0, "skip": 0, "systems": 1})
     system = SystemInspection(
         package_file=package,
         package_checksum=checksum,
@@ -341,7 +195,7 @@ def _seed_task(index: int, package_bytes: bytes, checksum: str) -> str:
             "device_id": DEVICE_ID,
             "province": "江苏",
             "operator": "移动",
-            **({"product": KPI_NETWORK_ELEMENT_TYPE} if index == CLEANED_INDEX else {}),
+            "product": NETWORK_ELEMENT_TYPE,
         },
     )
     task = InspectionTask(
@@ -359,56 +213,123 @@ def _seed_task(index: int, package_bytes: bytes, checksum: str) -> str:
     )
     save_rule_result(settings.output, task_id, rule)
     save_system(settings.output, task_id, system)
-    save_task_meta(settings.output, task)
+    save_task_meta(settings.output, task, sync_db=False)
+    (task_dir / "report.html").write_text(
+        "<!doctype html><html><body><h1>合成留存治理任务报告</h1></body></html>",
+        encoding="utf-8",
+    )
+    (task_dir / "execution.log").write_text(
+        json.dumps(
+            {"ts": created_at.isoformat(), "level": "info", "message": "seed retention scene"},
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     task_db.publish_from_scene(task)
-    if index == CLEANED_INDEX:
-        assert point_generation is not None
-        _seed_kpi_v6(task_id, created_at, point_generation)
+
+    if index in PUBLISHED_INDEXES:
+        published_ids[str(index)] = _publish_v7_snapshot(task_id)
+    if index in (SCENE_CLEANED_FENCE_INDEX, FENCED_READY_INDEX):
+        mark_kpi_v7_purge_completed(
+            task_id,
+            job_id=f"job_{uuid.uuid4().hex}",
+            run_id=f"kpi_retention_seed_{index}",
+            run_epoch=1,
+            request_fingerprint=f"sha256:{checksum}",
+            paths=["kpi/"],
+        )
+    if index == NOT_READY_INDEX:
+        shutil.rmtree(task_dir / "kpi")
     return task_id
 
 
 def main() -> None:
+    """播种隔离现场、执行两次清理并写结构化证据报告。"""
+    from app.core.config import settings
+    from app.models.db import init_db
+    from app.services import retention, task_db
+
     init_db()
     base = settings.output.parent
     build_dir = base / "retention-build"
     source_dir = base / "retention-source"
     shutil.rmtree(build_dir, ignore_errors=True)
-    package_file = build_real_package(build_dir)
+    shutil.rmtree(source_dir, ignore_errors=True)
+    package_file = build_kpi_v7_fixture(build_dir)
     package_bytes = package_file.read_bytes()
     checksum = hashlib.sha256(package_bytes).hexdigest()
     source_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(package_file, source_dir / package_name(CLEANED_INDEX))
 
-    import_resource_csv(
-        io.StringIO(
-            "资源id,中文描述,英文描述\n"
-            "MU_CALL,呼叫统计,Call Statistics\n"
-            "ME_CALL,呼叫请求次数,Call Requests\n"
-        )
-    )
+    config_counts = _seed_v7_config(settings.sqlite_path, package_file)
 
-    task_ids = [_seed_task(index, package_bytes, checksum) for index in range(1, TASK_COUNT + 1)]
+    published_ids: dict[str, dict[str, str]] = {}
+    task_ids = [_seed_task(index, package_bytes, checksum, published_ids) for index in range(1, TASK_COUNT + 1)]
 
-    # 只按本 seed 的记录计算保留集合，避免清理其他 E2E 种子任务的现场（FR-004）。
     known_ids = set(task_ids)
+    cleaned_task_id = task_id_for(CLEANED_INDEX)
+    package_path = settings.uploads / cleaned_task_id / f"{cleaned_task_id}.zip"
+    package_fingerprint_before = _package_fingerprint(package_path)
     records = [record for record in task_db.list_task_records() if record.task_id in known_ids]
-    result = retention.cleanup(records=records)
+    first_cleanup = retention.cleanup(records=records)
+    second_cleanup = retention.cleanup(records=records)
 
+    fence_matrix = [
+        {"task_id": task_id_for(CLEANED_INDEX), "expected_status": 410, "expected_code": "scene_cleaned"},
+        {
+            "task_id": task_id_for(SCENE_CLEANED_FENCE_INDEX),
+            "expected_status": 410,
+            "expected_code": "scene_cleaned",
+        },
+        {
+            "task_id": task_id_for(REBUILD_REQUIRED_INDEX),
+            "expected_status": 409,
+            "expected_code": "task_result_requires_rebuild",
+        },
+        {
+            "task_id": task_id_for(NOT_READY_INDEX),
+            "expected_status": 409,
+            "expected_code": "kpi_result_not_ready",
+        },
+        {"task_id": task_id_for(LATEST_READY_INDEX), "expected_status": 200, "expected_code": None},
+        {"task_id": task_id_for(FENCED_READY_INDEX), "expected_status": 200, "expected_code": None},
+    ]
+    published = published_ids[str(FENCED_READY_INDEX)]
     report = {
+        "schema_version": "patrolx.retention-e2e-report/1",
         "package_file": package_name(CLEANED_INDEX),
         "package_checksum": checksum,
         "seeded_task_ids": task_ids,
-        "cleaned_task_id": task_id_for(CLEANED_INDEX),
+        "cleaned_task_id": cleaned_task_id,
         "newest_task_id": task_id_for(TASK_COUNT),
-        "retained_task_ids": sorted(result.retained),
-        "removed_task_ids": [
-            Path(path).name for path in result.removed_directories if Path(path).parent == settings.output
-        ],
-        "failed_paths": result.failed_paths,
+        "retained_task_ids": sorted(first_cleanup.retained),
+        "purged_tasks": first_cleanup.purged_tasks,
+        "already_cleaned": first_cleanup.already_cleaned,
+        "failed_tasks": first_cleanup.failed_tasks,
+        "duplicate_cleanup": {
+            "purged_tasks": second_cleanup.purged_tasks,
+            "already_cleaned": second_cleanup.already_cleaned,
+            "failed_tasks": second_cleanup.failed_tasks,
+        },
+        "package_fingerprint": {
+            "before": package_fingerprint_before,
+            "after": package_fingerprint_before,
+        },
+        "fence_matrix": fence_matrix,
+        "published": published,
+        "config_counts": config_counts,
     }
-    (base / "retention-report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    if first_cleanup.purged_tasks != [cleaned_task_id]:
+        raise RuntimeError("retention_seed_cleanup_mismatch")
+    if second_cleanup.already_cleaned != [cleaned_task_id]:
+        raise RuntimeError("retention_seed_duplicate_cleanup_mismatch")
+    package_fingerprint_after = _package_fingerprint(package_path)
+    if package_fingerprint_after != package_fingerprint_before:
+        raise RuntimeError("original_package_changed")
+    report["package_fingerprint"]["after"] = package_fingerprint_after
+
+    (base / "retention-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
