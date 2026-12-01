@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, Response
 
 from app import __version__
 from app.api.errors import AppError
-from app.api.router import router, v1_router, v3_router, v5_router, v6_router, v7_router
+from app.api.router import router, v1_router, v3_router, v7_router
 from app.core.logging import configure_logging, get_logger
 from app.core.metrics import render_metrics
 from app.models.schemas import Error
@@ -51,8 +51,6 @@ def create_app() -> FastAPI:
     app.include_router(v1_router)
     app.include_router(router)
     app.include_router(v3_router)
-    app.include_router(v5_router)
-    app.include_router(v6_router)
     app.include_router(v7_router)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
 

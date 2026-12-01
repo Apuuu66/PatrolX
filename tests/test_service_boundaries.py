@@ -65,31 +65,6 @@ def test_ordinary_inspector_files_do_not_import_other_rule_implementations() -> 
     assert not violations, f"普通规则导入了其他规则实现: {sorted(violations)}"
 
 
-def test_kpi_v6_routes_do_not_access_persistence_or_calculate_groups() -> None:
-    route_path = APP_ROOT / "api" / "kpi_v6.py"
-    assert route_path.is_file(), "缺少 v6 KPI 路由模块"
-
-    tree = ast.parse(route_path.read_text(encoding="utf-8"))
-    imports = _imports(route_path)
-    assert not any(name == "app.models.db" or name.startswith("app.models.db.") for name in imports)
-    assert not any(name == "sqlalchemy.orm" or name.startswith("sqlalchemy.orm.") for name in imports)
-
-    forbidden_calls = {
-        "group_by",
-        "having",
-        "count",
-        "sum",
-    }
-    calculated_calls = {
-        ast.unparse(node.func).rsplit(".", 1)[-1]
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-    }
-    assert calculated_calls.isdisjoint(forbidden_calls), (
-        f"路由层不得计算 KPI 分组: {sorted(calculated_calls & forbidden_calls)}"
-    )
-
-
 def test_api_routes_do_not_access_database_layer() -> None:
     """路由层只做协议适配，持久化必须留在服务层。"""
     forbidden_import_prefixes = ("app.models.db", "sqlalchemy")

@@ -1,7 +1,7 @@
 """KPI v7 路由聚合与运行时契约挂载快照。
 
 验证 7 个领域路由全部挂载到 ``/api/v7``、v2 规则归属迁移路由进入运行时
-路由表、旧 v5/v6/v2 路由暂时保留且路由包不重复注册，并保证运行时
+路由表且路由包不重复注册，并保证运行时
 OpenAPI 与静态契约在无 pending 豁免下完全一致。
 """
 
@@ -29,10 +29,6 @@ _V2_ASSIGNMENT_OPERATIONS = {
     ("POST", "/api/v2/rule-network-assignments/batch"): "batchUpdateRuleNetworkAssignmentsV2",
     ("GET", "/api/v2/rule-network-assignments/audits"): "listRuleNetworkAssignmentAuditsV2",
     ("PATCH", "/api/v2/rule-network-assignments/{rule_code}"): "updateRuleNetworkAssignmentV2",
-}
-_V6_ASSIGNMENT_PATHS = {
-    path.replace("/api/v2/rule-network-assignments", "/api/v6/kpi/rule-network-assignments")
-    for _, path in _V2_ASSIGNMENT_OPERATIONS
 }
 _V7_DOMAIN_ROUTERS = {
     "imports": imports.router,
@@ -111,16 +107,6 @@ def test_v2_rule_assignment_migration_is_reachable_at_runtime() -> None:
         assert response.status_code != 404, f"v2 迁移路由不可达: {method} {request_path}"
         assert response.status_code == 401
         assert response.json()["code"] == "unauthorized"
-
-
-def test_legacy_v5_v6_and_v2_routes_are_retained() -> None:
-    spec = create_app().openapi()
-
-    for path in _V6_ASSIGNMENT_PATHS:
-        assert path in spec["paths"], f"旧 v6 路由被提前删除: {path}"
-    assert any(path.startswith("/api/v5/") for path in spec["paths"])
-    for path in ("/api/v2/dicts", "/api/v2/inspector-states"):
-        assert path in spec["paths"], f"旧 v2 路由被提前删除: {path}"
 
 
 def test_route_packages_are_not_registered_twice() -> None:
