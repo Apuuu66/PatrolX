@@ -626,7 +626,7 @@ def _validate_summary(summary: dict[str, Any], task_id: str, generation_id: str)
     if summary.get("schema_version") != _SUMMARY_SCHEMA_VERSION:
         raise _mismatch("summary schema 非法")
     _require_identity(summary, task_id, generation_id, "summary")
-    if summary.get("rule_version") != "7.0.0":
+    if summary.get("rule_version") != "7.0.1":
         raise _mismatch("summary rule_version 非法")
     _validate_utc_millis(summary.get("generated_at"), "summary.generated_at")
     _validate_sha256(summary.get("config_snapshot_sha256"), "summary.config_snapshot_sha256")

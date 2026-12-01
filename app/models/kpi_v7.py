@@ -817,7 +817,7 @@ class KpiResultViewV7(KpiV7Model):
 class KpiTaskSummaryV7(KpiV7Model):
     task_id: NonEmptyStr
     result_contract_version: Literal["v7"] = "v7"
-    rule_version: Literal["7.0.0"] = "7.0.0"
+    rule_version: Literal["7.0.1"] = "7.0.1"
     generation_id: NonEmptyStr
     published_at: NonEmptyStr
     result_state: KpiResultStateV7

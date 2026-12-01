@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from app.services.kpi_v7.selector import SourceFileError
 
-RULE_VERSION = "7.0.0"
+RULE_VERSION = "7.0.1"
 WINDOW_DAYS = 3
 WINDOW_TIMEZONE_NAME = "Asia/Shanghai"
 WINDOW_TIMEZONE = ZoneInfo(WINDOW_TIMEZONE_NAME)
@@ -246,22 +246,39 @@ def parse_csv_bytes(
     reader = csv.reader(io.StringIO(text, newline=""))
     try:
         header = next(reader, None)
+        header_line = 1
+        while header is not None and len(header) == 1 and ":" in header[0]:
+            header = next(reader, None)
+            header_line += 1
         if header is None:
             raise ValueError("CSV 缺少表头")
-        columns = tuple(column.strip() for column in header)
+        raw_columns = tuple(column.strip() for column in header)
+        if not raw_columns or any(not column for column in raw_columns):
+            raise ValueError("CSV 表头包含空列名")
+        columns = tuple({"POD": "Pod Name"}.get(column, column) for column in raw_columns)
         if not columns or any(not column for column in columns):
             raise ValueError("CSV 表头包含空列名")
         if len(set(columns)) != len(columns):
             raise ValueError("CSV 表头包含重复列")
-        missing = REQUIRED_COLUMNS.difference(columns)
+        missing = set(REQUIRED_COLUMNS.difference(columns))
+        missing.discard("Namespace")
+        if measurement_unit_id == "container_metric_unit" and "Container Name" in columns:
+            missing.discard("Pod Name")
         if missing:
             raise ValueError(f"CSV 缺少必需列: {','.join(sorted(missing))}")
 
         rows: list[ParsedPoint] = []
-        for row_number, raw in enumerate(reader, start=1):
+        for row_number, raw in enumerate(reader, start=header_line + 1):
             if not raw or all(not cell.strip() for cell in raw):
                 continue
             values = _row_values(columns, raw)
+            if measurement_unit_id == "container_metric_unit" and values.get("Container Name"):
+                container_name = values["Container Name"].strip()
+                if "Pod Name" not in values and "_" in container_name:
+                    pod_name, _, container_name = container_name.rpartition("_")
+                    if pod_name and container_name:
+                        values["Pod Name"] = pod_name
+                        values["Container Name"] = container_name
             start_at = parse_star_time(values.get("StarTime"))
             end_at = parse_star_time(values.get("EndTime"))
             rows.append(
@@ -270,7 +287,7 @@ def parse_csv_bytes(
                     source_row=row_number,
                     measurement_unit_id=measurement_unit_id,
                     object_key=_object_key(measurement_unit_id, values),
-                    namespace=values.get("Namespace", "").strip(),
+                    namespace=values.get("Namespace", "").strip() or "default",
                     pod_name=values.get("Pod Name", "").strip(),
                     container_name=values.get("Container Name", "").strip(),
                     start_at=start_at,

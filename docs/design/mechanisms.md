@@ -334,7 +334,7 @@ KPI v7 以固定 Pod/Container 测量单元为范围，以任务私有文件快�
 
 #### selector 与 parser
 
-- 规则 `kpi.measurement_units`（`rule_version=7.0.0`）只接受
+- 规则 `kpi.measurement_units`（`rule_version=7.0.1`）只接受
   `{measurement_unit_id}_{period}_0_{12位}.csv`，且 `measurement_unit_id` 必须是两个固定单元之一；
   其他文件记录 `out_of_scope_csv` 并跳过。
 - selector 只使用冻结配置、manifest 路径和路径中已知的单元/周期/分卷信息做粗筛，不 `open`、`stat`、

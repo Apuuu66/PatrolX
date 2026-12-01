@@ -18,7 +18,7 @@
 - 软删除优先：配置资产不得因任务清理而删除；本版本不提供测量单元、指标定义或核心基线的硬删除接口。
 - `团队关注` 只是预置附加标签，不提供独立关注表、个人关注或 `/team-focus` 写接口。
 - 不提供派生指标、指标级巡检启停、成功率重算或任意指标公式接口。
-- 本轮 KPI 规则版本固定为 `7.0.0`；任务快照 `producer.rule_version` 和结果摘要中的 `rule_version` 必须一致。
+- 本轮 KPI 规则版本固定为 `7.0.1`；任务快照 `producer.rule_version` 和结果摘要中的 `rule_version` 必须一致。
 
 ## 2. 通用 HTTP 约定
 
@@ -253,7 +253,7 @@
 
 - `summary`、`metrics` 和 `evidence` 均接受可选 `generation_id`；省略时读取当前 `current.json`，返回的 `generation_id` 必须在后续列表/证据请求中回传。
 - 请求的 `generation_id` 已不是当前代时返回 `409 kpi_result_generation_stale`，前端刷新摘要后重新请求，禁止混合两代结果。
-- 任务记录存在但仍在生成、尚无已成功提交的 v7 `current.json` 时返回 `409 kpi_result_not_ready`；旧 v5/v6/v2 任务没有 v7 快照，或快照不是 `rule_version=7.0.0` 时返回 `409 task_result_requires_rebuild`。
+- 任务记录存在但仍在生成、尚无已成功提交的 v7 `current.json` 时返回 `409 kpi_result_not_ready`；旧 v5/v6/v2 任务没有 v7 快照，或快照不是 `rule_version=7.0.1` 时返回 `409 task_result_requires_rebuild`。
 - `ready`、`partial`、`empty`、`unjudgeable` 只要来自完整且已提交的 generation，summary/metrics 均正常返回 `200`；`partial`/`unjudgeable` 不得映射为 `409`、`data_error` 或隐藏为未完成。
 - 任务现场已清理返回 `410 scene_cleaned`。
 - 结果读取、发布、generation GC 或 KPI purge 的任务文件锁超时返回 `409 kpi_result_busy`；读锁等待上限 2 秒，写锁等待上限 30 秒。
@@ -606,7 +606,7 @@ system audit 规则：
 | --- | --- | --- |
 | `task_id` | string / required / non-null | `summary.json.task_id`，必须等于路径参数 |
 | `result_contract_version` | `v7` / required / non-null | API 契约常量；必须与 `summary.json.schema_version` 对应的 v7 结果契约一致 |
-| `rule_version` | string / required / non-null | `summary.json.rule_version`，固定为 `7.0.0` |
+| `rule_version` | string / required / non-null | `summary.json.rule_version`，固定为 `7.0.1` |
 | `generation_id` | string / required / non-null | `summary.json.generation_id`，必须与 current 一致 |
 | `published_at` | string / required / non-null | `current.json.committed_at`，UTC RFC 3339 |
 | `result_state` | `KpiResultStateV7` / required / non-null | `summary.json.result_state`；枚举见第 3.2 节 |
@@ -1207,7 +1207,7 @@ system audit 规则：
 
 - 上述 38 个 operation 必须从 OpenAPI 和运行时同时移除：不注册、不提供 `410 kpi_contract_retired` 兼容响应、不保留旧 API 适配器或代理层。
 - v2/v5/v6 与 v7 不得双读、双写或共享旧结果表。v7 读取不得回退旧表、旧结果文件或旧 API。
-- 旧任务没有 v7 快照，或快照不是 `rule_version=7.0.0` 时返回 `409 task_result_requires_rebuild`；用户必须通过现有 `POST /api/v2/tasks/{task_id}/rebuild` 显式重建，不在打开页面时隐式重算。
+- 旧任务没有 v7 快照，或快照不是 `rule_version=7.0.1` 时返回 `409 task_result_requires_rebuild`；用户必须通过现有 `POST /api/v2/tasks/{task_id}/rebuild` 显式重建，不在打开页面时隐式重算。
 - 旧 KPI 数据表属于破坏性删除范围，具体表名使用明确 allowlist；不得使用 `%kpi%`、`kpi_*`、正则或动态发现。
 - 四张普通规则归属资产表不进入退役 manifest，也不得因删除 KPI 路由而删除。
 

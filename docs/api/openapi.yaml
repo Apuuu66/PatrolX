@@ -11615,8 +11615,8 @@ components:
           title: Result Contract Version
           type: string
         rule_version:
-          const: 7.0.0
-          default: 7.0.0
+          const: 7.0.1
+          default: 7.0.1
           title: Rule Version
           type: string
         generation_id:

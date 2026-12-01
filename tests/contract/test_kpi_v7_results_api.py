@@ -247,7 +247,7 @@ def test_summary_returns_exactly_openapi_fields_from_snapshot(
     assert body["task_id"] == TASK_ID
     assert body["generation_id"] == GENERATION_1
     assert body["result_contract_version"] == "v7"
-    assert body["rule_version"] == "7.0.0"
+    assert body["rule_version"] == "7.0.1"
     assert body["result_state"] == "partial"
     assert body["state_reason"] == "partial_source_errors"
     assert body["counts"]["metric_results_total"] == 1

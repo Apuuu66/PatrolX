@@ -5018,10 +5018,10 @@ export interface components {
             result_contract_version: "v7";
             /**
              * Rule Version
-             * @default 7.0.0
+             * @default 7.0.1
              * @constant
              */
-            rule_version: "7.0.0";
+            rule_version: "7.0.1";
             /** Generation Id */
             generation_id: string;
             /** Published At */

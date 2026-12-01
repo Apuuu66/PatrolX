@@ -64,7 +64,7 @@ def _snapshot(patterns_by_unit: dict[str, list[str]]) -> dict[str, object]:
         "task_id": TASK_ID,
         "generation_id": "g_1",
         "frozen_at": "2026-09-18T09:59:58.000Z",
-        "rule_version": "7.0.0",
+        "rule_version": "7.0.1",
         "timezone": "Asia/Shanghai",
         "version_key": "UNVERSIONED",
         "task_context": {"province": None, "operator": None, "product": None, "version": "R24.1"},
@@ -217,6 +217,31 @@ def test_selector_never_queries_database(tmp_path: Path, monkeypatch: pytest.Mon
         _snapshot({"pod_metric_unit": [r"kpi/pod_metric_unit_.*\.csv"]}), catalog, task_id=TASK_ID
     )
     assert _selection(results["pod_metric_unit"]).period_minutes == 15
+
+
+def test_parses_vendor_prefixed_measurement_unit_file_names(tmp_path: Path) -> None:
+    files = {
+        "kpi/ne331_Pod_Metric_Unit_5_0_202610251728.csv": b"pod",
+        "kpi/ne331_Container_Metric_Unit_5_0_202610251728.csv": b"container",
+    }
+    results = selector.select_measurement_units(
+        _snapshot(
+            {
+                "pod_metric_unit": [r"(?i)kpi/.*pod_metric_unit.*\.csv"],
+                "container_metric_unit": [r"(?i)kpi/.*container_metric_unit.*\.csv"],
+            }
+        ),
+        _catalog(tmp_path / "vendor", files),
+        task_id=TASK_ID,
+    )
+    assert _selection(results["pod_metric_unit"]).period_minutes == 5
+    assert _selection(results["pod_metric_unit"]).source_files[0].relative_path == (
+        "kpi/ne331_Pod_Metric_Unit_5_0_202610251728.csv"
+    )
+    assert _selection(results["container_metric_unit"]).period_minutes == 5
+    assert _selection(results["container_metric_unit"]).source_files[0].relative_path == (
+        "kpi/ne331_Container_Metric_Unit_5_0_202610251728.csv"
+    )
 
 
 def test_selector_rejects_incomplete_snapshot(tmp_path: Path) -> None:

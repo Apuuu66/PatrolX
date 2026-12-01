@@ -606,7 +606,7 @@ python build.py gen-web-api
 
 ### 7.8 KPI 测量单元巡检与结果工作台
 
-KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=7.0.0`）承载。巡检范围固定为
+KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=7.0.1`）承载。巡检范围固定为
 Pod 与 Container 两类测量单元；selector 只接受 `{measurement_unit_id}_{period}_0_{12位}.csv`、分卷为 0
 且周期在冻结白名单内的 CSV，其他 CSV 记录 `out_of_scope_csv` 并跳过。selector 只做路径级粗筛，
 不 `open`、`stat`、hash 或读取 CSV 内容；parser 对每个最终选中 CSV 完整解析一次。

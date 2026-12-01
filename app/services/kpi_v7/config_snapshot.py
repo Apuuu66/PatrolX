@@ -30,7 +30,7 @@ from app.models.db import (
 from app.services.kpi_v7.errors import KpiConfigError
 
 SCHEMA_VERSION = "patrolx.kpi.config-snapshot/1"
-RULE_VERSION = "7.0.0"
+RULE_VERSION = "7.0.1"
 TIMEZONE = "Asia/Shanghai"
 WINDOW_DAYS = 3
 WINDOW_ANCHOR = "latest_valid_star_at"

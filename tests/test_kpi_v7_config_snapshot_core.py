@@ -176,7 +176,7 @@ def test_snapshot_freezes_confirmed_bindings_tags_and_baselines(isolated_db: Pat
     _seed()
     snapshot = _build()
     assert snapshot["schema_version"] == "patrolx.kpi.config-snapshot/1"
-    assert snapshot["rule_version"] == "7.0.0"
+    assert snapshot["rule_version"] == "7.0.1"
     assert snapshot["task_id"] == TASK_ID
     assert snapshot["generation_id"] == GENERATION_ID
     assert snapshot["frozen_at"] == "2026-09-18T09:59:58.000Z"

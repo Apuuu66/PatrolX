@@ -643,4 +643,4 @@ task_kpi_point_read_leases
 - `docs/api/openapi.yaml` 采用 `/api/v7/kpi/...`，DTO 使用 `metric_definition_id`，不出现 `network_element_type`。
 - `contracts/task-result-files.md` 采用本文件的 generation 文件集合和空证据返回语义。
 - `contracts/kpi-v7-api.md` 与 OpenAPI 统一主行为稳定码、基线版本展示、权限、错误码和旧 API 移除策略。
-- 具体不透明 ID 生成算法、路径 pattern 语法和 OpenAPI Schema 组织可在 T001 落点细化；结果文件字段、API 显式投影和本文件冻结语义不得改变，也不得引入旧结构兼容或第二套模型；`rule_version` 已冻结为 `7.0.0`。
+- 具体不透明 ID 生成算法、路径 pattern 语法和 OpenAPI Schema 组织可在 T001 落点细化；结果文件字段、API 显式投影和本文件冻结语义不得改变，也不得引入旧结构兼容或第二套模型；`rule_version` 已冻结为 `7.0.1`。

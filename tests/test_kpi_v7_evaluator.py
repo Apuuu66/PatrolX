@@ -307,7 +307,7 @@ def test_evaluate_snapshot_uses_confirmed_bindings_and_frozen_order() -> None:
     assert cpu.additional_tags == (KpiTagRefV7(tag_id="tag-1", code="team_focus", name="团队重点", color="#FF0000"),)
     assert cpu.object_display_name == "工作负载 A"
     assert [item.metric_definition_id for item in evaluation.needs_attention] == ["cpu"]
-    assert evaluation.rule_version == "7.0.0"
+    assert evaluation.rule_version == "7.0.1"
 
 
 def test_window_boundary_is_three_local_days() -> None:

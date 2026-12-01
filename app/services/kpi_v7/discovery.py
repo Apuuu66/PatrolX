@@ -41,7 +41,8 @@ _METADATA_COLUMNS: frozenset[str] = frozenset(
 )
 _NON_ALNUM = re.compile(r"[^0-9a-z]+")
 _SELECTED_CSV_NAME = re.compile(
-    r"^(?P<unit>pod_metric_unit|container_metric_unit)_(?P<period>\d+)_(?P<volume>0)_\d{12}\.csv$"
+    r"^(?:[^_/]+_)?(?P<unit>pod_metric_unit|container_metric_unit)_(?P<period>\d+)_(?P<volume>0)_\d{12}\.csv$",
+    re.IGNORECASE,
 )
 
 
@@ -114,7 +115,7 @@ def _display_name(unit_id: str, namespace: str, pod: str, container: str) -> str
 
 def _binding_patterns(unit_id: str, period_minutes: int | None) -> list[str]:
     period = period_minutes if period_minutes is not None else r"\d+"
-    return [rf"kpi/{unit_id}_{period}_0_\d{{12}}\.csv"]
+    return [rf"(?i)kpi/(?:[^/]+_)?{unit_id}_{period}_0_\d{{12}}\.csv"]
 
 
 def _snapshot_identities(snapshot: dict[str, Any]) -> tuple[set[tuple[str, str]], set[tuple[str, str, str]]]:
@@ -195,7 +196,7 @@ def discover_task_candidates(
             )
             continue
         matched_name = _SELECTED_CSV_NAME.fullmatch(PurePosixPath(file.relative_path).name)
-        if matched_name is None or matched_name.group("unit") != unit_id:
+        if matched_name is None or matched_name.group("unit").lower() != unit_id:
             conflicts.append(
                 DiscoveryConflict(
                     relative_path=file.relative_path,

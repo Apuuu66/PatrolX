@@ -140,6 +140,67 @@ def test_invalid_encoding_and_missing_required_column_are_isolated() -> None:
     assert [error.relative_path for error in task.source_errors] == ["kpi/pod_metric_unit_15_0_header.csv"]
 
 
+def test_parses_vendor_pod_metadata_and_column_alias() -> None:
+    text = "\n".join(
+        [
+            '"NE Type:UMF"',
+            '"Measurement Unit Name:Pod Metric Unit"',
+            '"POD","Reliability","Cause","StarTime","EndTime","Period(Minute)",'
+            '"CPU Max Usage(%)","Physical Memory Usage(%)"',
+            '"pod-a","Reliable"," ","2026-10-31 17:25:00+00:00","2026-10-31 17:30:00+00:00","5","8.5","20.0"',
+        ]
+    )
+    file = parser.parse_csv_bytes(
+        text.encode(),
+        relative_path="kpi/ne331_Pod_Metric_Unit_5_0_202610251728.csv",
+        measurement_unit_id="pod_metric_unit",
+        period_minutes=5,
+    )
+    task = parser.parse_task_files([file])
+    assert file.error is None
+    assert file.columns == (
+        "Pod Name",
+        "Reliability",
+        "Cause",
+        "StarTime",
+        "EndTime",
+        "Period(Minute)",
+        "CPU Max Usage(%)",
+        "Physical Memory Usage(%)",
+    )
+    assert task.rows[0].source_row == 4
+    assert task.rows[0].namespace == "default"
+    assert task.rows[0].pod_name == "pod-a"
+    assert task.rows[0].object_key == "default/pod-a"
+    assert task.rows[0].value("CPU Max Usage(%)") == "8.5"
+
+
+def test_parses_vendor_container_metadata_and_object_identity() -> None:
+    text = "\n".join(
+        [
+            '"NE Type:UMF"',
+            '"Measurement Unit Name:Container Metric Unit"',
+            '"Container Name","Reliability","Cause","StarTime","EndTime","Period(Minute)",'
+            '"CPU Max Usage(%)","Physical Memory Usage(%)"',
+            '"pod-a_container-a","Reliable"," ","2026-10-31 17:25:00+00:00",'
+            '"2026-10-31 17:30:00+00:00","5","8.5","20.0"',
+        ]
+    )
+    file = parser.parse_csv_bytes(
+        text.encode(),
+        relative_path="kpi/ne331_Container_Metric_Unit_5_0_202610251728.csv",
+        measurement_unit_id="container_metric_unit",
+        period_minutes=5,
+    )
+    task = parser.parse_task_files([file])
+    assert file.error is None
+    assert task.rows[0].namespace == "default"
+    assert task.rows[0].pod_name == "pod-a"
+    assert task.rows[0].container_name == "container-a"
+    assert task.rows[0].object_key == "default/pod-a/container-a"
+    assert task.rows[0].value("Physical Memory Usage(%)") == "20.0"
+
+
 def test_parse_csv_path_reads_each_file_once(tmp_path: Path, monkeypatch) -> None:
     first = tmp_path / "first.csv"
     second = tmp_path / "second.csv"
@@ -174,4 +235,4 @@ def test_parse_csv_path_reads_each_file_once(tmp_path: Path, monkeypatch) -> Non
 
 
 def test_rule_version_is_frozen() -> None:
-    assert parser.RULE_VERSION == "7.0.0"
+    assert parser.RULE_VERSION == "7.0.1"

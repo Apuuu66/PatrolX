@@ -55,10 +55,15 @@ def _parsed(
     unit: str = "pod_metric_unit",
     period: int = 15,
     columns: tuple[str, ...] = BASE_COLUMNS,
+    vendor: bool = False,
 ) -> parser.ParsedTask:
     file = parser.parse_csv_bytes(
         _csv(rows, columns),
-        relative_path=f"kpi/{unit}_{period}_0_202609180000.csv",
+        relative_path=(
+            f"kpi/ne331_{unit.capitalize()}_{period}_0_202609180000.csv"
+            if vendor
+            else f"kpi/{unit}_{period}_0_202609180000.csv"
+        ),
         measurement_unit_id=unit,
         period_minutes=period,
     )
@@ -218,6 +223,20 @@ def test_unknown_measurement_unit_is_conflict_without_writes(isolated_db: Path) 
     assert result.metrics_created == ()
     assert result.bindings_created == ()
     assert result.baselines_created == ()
+
+
+def test_discovery_accepts_vendor_prefixed_selected_csv(isolated_db: Path) -> None:
+    _seed_confirmed_binding()
+    with session_factory() as session:
+        result = discovery.discover_task_candidates(
+            session,
+            task_id="task-discovery-vendor",
+            snapshot=_snapshot(),
+            parsed=_parsed([_row()], vendor=True),
+        )
+        session.commit()
+    assert result.conflicts == ()
+    assert result.objects_created == ()
 
 
 def test_discovery_ignores_columns_without_values_and_empty_files(isolated_db: Path) -> None:

@@ -24,7 +24,8 @@ from app.services.kpi_v7.config_snapshot import (
 from app.services.scanning.catalog import TaskFileCatalog
 
 _CSV_NAME = re.compile(
-    r"^(?P<unit>pod_metric_unit|container_metric_unit)_(?P<period>\d+)_(?P<volume>\d+)_(?P<stamp>\d{12})\.csv$"
+    r"^(?:[^_/]+_)?(?P<unit>pod_metric_unit|container_metric_unit)_(?P<period>\d+)_(?P<volume>\d+)_(?P<stamp>\d{12})\.csv$",
+    re.IGNORECASE,
 )
 
 
@@ -68,7 +69,7 @@ def parse_csv_relative_path(relative: Path) -> ParsedCsvPath | None:
         return None
     return ParsedCsvPath(
         relative=relative,
-        measurement_unit_id=matched.group("unit"),
+        measurement_unit_id=matched.group("unit").lower(),
         period_minutes=int(matched.group("period")),
         volume=int(matched.group("volume")),
     )

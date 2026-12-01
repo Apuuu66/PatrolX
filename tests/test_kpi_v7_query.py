@@ -231,7 +231,7 @@ def test_summary_projects_current_and_summary(isolated_db: Path, tmp_path: Path)
 
     assert result.task_id == TASK_ID
     assert result.generation_id == GENERATION_1
-    assert result.rule_version == "7.0.0"
+    assert result.rule_version == "7.0.1"
     assert result.result_contract_version == "v7"
     assert result.published_at
     assert result.result_state == "partial"

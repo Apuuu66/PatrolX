@@ -155,7 +155,7 @@ def test_inspector_publishes_v7_snapshot_and_evidence(tmp_path: Path, isolated_d
     assert result.code == inspector.code
     assert result.summary is not None
     assert "KPI" in result.summary
-    assert inspector.rule_version == "7.0.0"
+    assert inspector.rule_version == "7.0.1"
     generation_id = result.metadata["generation_id"]
     assert isinstance(generation_id, str)
     assert result.metadata["source_error_count"] == 0

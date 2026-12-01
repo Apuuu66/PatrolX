@@ -29,7 +29,7 @@
 16. KPI 清理只处理 `output/<task_id>/kpi/`。不得删除 `uploads/<task_id>/`、台账、报告、任务元数据或任何 v7 配置资产；清理完成后读取返回 `410 scene_cleaned`。
 17. 旧 KPI 表、旧结果文件和旧 API 不迁移、不回填、不双读、不双写，也不作为 v7 读取回退。
 18. 在线读取前缀统一为 `/api/v7/kpi`。旧 KPI 读取路径不得代理到 v7。
-19. KPI 规则版本固定为 `7.0.0`；本文件契约版本固定为 `task-result-files/v1`。
+19. KPI 规则版本固定为 `7.0.1`；本文件契约版本固定为 `task-result-files/v1`。
 20. 结果身份不包含网元类型。结果行身份为 generation + 测量单元 + 对象 + 冻结指标定义；不得新增派生指标。
 21. `result.json` 只能是根索引：根中不得出现完整 `results` 行数组，也不得出现 `views.needs_attention`、`views.team_focus`、`views.all` 的完整 ID 数组。完整结果行只写入 `result-shards/shard-<4位小写十六进制>.json`；视图分页索引和 `result_id` 精确定位索引只写入 `result-index/shard-<4位小写十六进制>.json`，索引类型由 shard 内 `shard_kind` 区分。
 22. result 行、evidence 和 config-snapshot 的 `metric.unit_code` 均为 required、非空且三方一致；`evidence.evidence_id` 在 result 行中必须是发布时 intended、required、非空、非 `null`，文件暂不可用也不得置空或改写。
@@ -208,7 +208,7 @@ evidence_unavailable_reason:
   "task_id": "task_20260918_001",
   "generation_id": "g_20260918T100000Z_0123456789ab",
   "frozen_at": "2026-09-18T09:59:58.000Z",
-  "rule_version": "7.0.0",
+  "rule_version": "7.0.1",
   "timezone": "Asia/Shanghai",
   "task_context": {
     "province": "DEMO_PROVINCE",
@@ -305,7 +305,7 @@ manifest 是 generation 的不可变文件索引和来源清单。它不重复�
   "result_state": "ready",
   "producer": {
     "rule_code": "kpi.measurement_units",
-    "rule_version": "7.0.0",
+    "rule_version": "7.0.1",
     "app_version": "0.44.0"
   },
   "timezone": "Asia/Shanghai",
@@ -415,7 +415,7 @@ manifest 是 generation 的不可变文件索引和来源清单。它不重复�
 约束：
 
 - `state` 固定为 `complete`；未完成 generation 不得进入 `generations/`。
-- `producer.rule_version` 固定为 `7.0.0`。
+- `producer.rule_version` 固定为 `7.0.1`。
 - `files` 必须覆盖除 `manifest.json` 自身外的全部数据文件，必须包含且只包含一个 `config-snapshot.json`，不能遗漏 summary、`result.json` 根、任一 result row shard、任一 result index shard 或任一 evidence 文件。manifest 遗漏、重复或额外索引 shard 均 fail-closed。
 - `files.path` 在 generation 内必须唯一；`files.kind` 与固定路径的对应关系为 `config_snapshot`、`summary`、`result`、`result_row_shard`、`result_index_shard`、`evidence`。row/index shard 的 `path` 必须分别匹配 `result-shards/shard-<4位小写十六进制>.json` 和 `result-index/shard-<4位小写十六进制>.json`。
 - `current.json.files.result` 只索引根 `result.json`，不得指向 shard。根和每个 shard 的 `size_bytes`、`sha256` 必须与 manifest 条目、实际文件字节及根索引中的描述完全一致；shard 的根描述不得引用 manifest 未声明的文件。
@@ -434,7 +434,7 @@ summary 是任务概览和结果页首屏的轻量聚合，不包含 result 行�
   "schema_version": "patrolx.kpi.summary/1",
   "task_id": "task_20260918_001",
   "generation_id": "g_20260918T100000Z_0123456789ab",
-  "rule_version": "7.0.0",
+  "rule_version": "7.0.1",
   "config_snapshot_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
   "generated_at": "2026-09-18T10:00:00.000Z",
   "result_state": "ready",
@@ -532,7 +532,7 @@ partial_source_errors | configuration_conflict
 summary 必须与 result 根及全部 shard 同 generation。发布器在冻结 generation 前校验全部内容；summary API 只读取 `current.json + summary.json`，不得为了复算计数读取 result 根、shard、manifest、config-snapshot、evidence、CSV 或原始点。文件间必须满足：
 
 - `config_snapshot_sha256` 等于 current 与 manifest 文件索引中的 `config-snapshot.json` 摘要。
-- `rule_version` 固定为 `7.0.0`，且必须等于 `config-snapshot.json.rule_version` 与 `manifest.producer.rule_version`。
+- `rule_version` 固定为 `7.0.1`，且必须等于 `config-snapshot.json.rule_version` 与 `manifest.producer.rule_version`。
 - 六类 measurement unit 状态计数之和等于 `measurement_units_total`。
 - `metric_results_total` 包含 `attention`、`normal`、`observe`、`no_baseline`、`unjudgeable`、`data_error` 全部结果行。
 - `primary_behavior_counts` 各项之和等于 `metric_results_total`，且必须等于全部 result row shard 中 `rows[].primary_behavior` 的逐项汇总。
