@@ -32,6 +32,7 @@ kpi-<domain>-<period>.csv
 
 ```python
 r"^kpi/(?:.*/)?kpi-api-(?:5|15|30|60)\.csv$"
+
 r"^kpi/(?:.*/)?kpi-media-(?:5|15|30|60)\.csv$"
 r"^kpi/(?:.*/)?kpi-call-(?:5|15|30|60)\.csv$"
 ```

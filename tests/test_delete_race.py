@@ -9,7 +9,7 @@ from app.core.config import settings
 from app.main import app
 from app.models.db import TaskDataPurgeJob, TaskRecord, session_factory
 from app.models.schemas import TaskStatus
-from app.services import kpi_point_publish, store
+from app.services import store, task_data_purge
 from app.services.tasks import task_service
 
 
@@ -53,14 +53,14 @@ def test_delete_failure_returns_204_and_keeps_retryable_purge_job(monkeypatch) -
     assert task_dir.is_dir() and upload_dir.is_dir()
 
     should_fail = True
-    real_remove_path = kpi_point_publish._remove_path
+    real_remove_path = task_data_purge._remove_path
 
     def flaky_remove_path(path, relative_path):
         if should_fail and path.resolve(strict=False) == task_dir.resolve(strict=False):
             raise OSError(39, "The directory is not empty")
         real_remove_path(path, relative_path)
 
-    monkeypatch.setattr(kpi_point_publish, "_remove_path", flaky_remove_path)
+    monkeypatch.setattr(task_data_purge, "_remove_path", flaky_remove_path)
     resp = client.delete(f"/api/v2/tasks/{task_id}")
 
     assert resp.status_code == 204
@@ -82,8 +82,8 @@ def test_delete_failure_returns_204_and_keeps_retryable_purge_job(monkeypatch) -
         job_id = job.job_id
 
     should_fail = False
-    assert kpi_point_publish.claim_purge_job(job_id, now=retry_at) is not None
-    result = kpi_point_publish.run_purge_job(
+    assert task_data_purge.claim_purge_job(job_id, now=retry_at) is not None
+    result = task_data_purge.run_purge_job(
         job_id,
         root=settings.output,
         uploads_root=settings.uploads,

@@ -311,7 +311,7 @@ class Executor:
                 rule,
                 status=RuleStatus.SKIP,
                 summary=summary,
-                skip_reason=summary,
+                skip_reason="no_matching_files" if prepare_state == PREPARE_SKIP else summary,
                 duration_ms=0,
             )
             return plan

@@ -94,15 +94,10 @@ def test_run_task_freezes_scope_before_execution_and_skips_unassigned_rules(
         return original_run_all(self, ctx, after_extract=after_extract)
 
     monkeypatch.setattr(Executor, "run_all", reassign_before_execution)
-    published_snapshots: list[tuple[object, object]] = []
+    published_snapshots: list[object] = []
 
     def publish(_task) -> None:
-        published_snapshots.append(
-            (
-                task_db.get_rule_scope_snapshot("task-execution-scope", network_element_type="UMF"),
-                task_db.get_kpi_scope_snapshot("task-execution-scope", network_element_type="UMF"),
-            )
-        )
+        published_snapshots.append(task_db.get_rule_scope_snapshot("task-execution-scope", network_element_type="UMF"))
 
     task = run_task(
         SAMPLE,
@@ -116,8 +111,6 @@ def test_run_task_freezes_scope_before_execution_and_skips_unassigned_rules(
     assert (env.task_dir(task.task_id) / "rules" / "pkg.extract.classification.json").is_file()
     assert not (env.task_dir(task.task_id) / "rules" / "alarm.active_state.json").exists()
 
-    persisted_rule_snapshot, persisted_kpi_snapshot = published_snapshots[0]
+    persisted_rule_snapshot = published_snapshots[0]
     assert persisted_rule_snapshot is not None
     assert [item.rule_code for item in persisted_rule_snapshot.items] == ["kpi.measurement_units"]
-    assert persisted_kpi_snapshot is not None
-    assert persisted_kpi_snapshot.network_element_type == "UMF"

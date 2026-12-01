@@ -10,9 +10,9 @@ import hashlib
 from typing import Annotated
 
 from fastapi import Depends, File, Header, Response, UploadFile
-from sqlalchemy.orm import Session
 
 from app.api.kpi_v7.dependencies import (
+    DatabaseSession,
     build_v7_router,
     csv_request_fingerprint,
     error_responses,
@@ -47,7 +47,7 @@ async def create_kpi_import(
         Header(alias="Idempotency-Key", pattern=_IDEMPOTENCY_KEY_PATTERN),
     ] = None,
     _auth: AuthSession = Depends(require_admin),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiImportResultV7:
     content = await file.read(MAX_IMPORT_BYTES + 1)
     filename = normalize_filename(file.filename or "")

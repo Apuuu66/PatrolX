@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import Depends, Header, Query, Response
-from sqlalchemy.orm import Session
 
 from app.api.kpi_v7.dependencies import (
+    DatabaseSession,
     build_v7_router,
     error_responses,
     get_db_session,
@@ -44,7 +44,7 @@ def list_kpi_tags(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiTagPageV7:
     """查询附加标签字典。"""
     items, total = repository.list_tags(
@@ -72,7 +72,7 @@ def create_kpi_tag(
         Header(alias="Idempotency-Key", pattern=_IDEMPOTENCY_KEY_PATTERN),
     ] = None,
     _auth: AuthSession = Depends(require_admin),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiTagV7:
     """创建附加标签；同一 Idempotency-Key 与指纹重放返回同一标签。"""
     try:
@@ -102,7 +102,7 @@ def update_kpi_tag(
     tag_id: str,
     patch: KpiTagPatchV7,
     _auth: AuthSession = Depends(require_admin),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiTagV7:
     """更新标签名称、说明、颜色或状态。"""
     try:
@@ -130,7 +130,7 @@ def update_kpi_tag(
 def delete_kpi_tag(
     tag_id: str,
     _auth: AuthSession = Depends(require_admin),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> None:
     """删除未使用的附加标签。"""
     try:

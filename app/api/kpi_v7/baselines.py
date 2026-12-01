@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from fastapi import Depends, Query
-from sqlalchemy.orm import Session
 
 from app.api.kpi_v7.dependencies import (
+    DatabaseSession,
     build_v7_router,
     error_responses,
     get_db_session,
@@ -46,7 +46,7 @@ def list_kpi_baselines(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiBaselinePageV7:
     """查询基线列表。"""
     items, total = repository.list_baselines(
@@ -71,7 +71,7 @@ def list_kpi_baseline_versions(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiBaselineVersionPageV7:
     """查询基线版本聚合。"""
     rows, total = repository.list_baseline_versions(session, page=page, page_size=page_size)
@@ -89,7 +89,7 @@ def get_kpi_baseline(
     baseline_id: str,
     task_id: str = None,
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiBaselineV7:
     """查询基线详情。"""
     dto = repository.get_baseline(session, baseline_id)
@@ -108,7 +108,7 @@ def update_kpi_baseline(
     baseline_id: str,
     patch: KpiBaselinePatchV7,
     _auth: AuthSession = Depends(require_admin),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiBaselineV7:
     """更新基线值；传空值原子进入 no_baseline。"""
     try:

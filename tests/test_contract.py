@@ -5,8 +5,6 @@ G-04（生成客户端零漂移）由 CI 门禁以 git diff 校验，不在 pyte
 """
 
 import copy
-import hashlib
-import json
 import re
 from functools import cache
 from pathlib import Path
@@ -219,39 +217,6 @@ def _resolve_contract_ref(contract: dict[str, Any], ref: str) -> dict[str, Any]:
         current = current[part.replace("~1", "/").replace("~0", "~")]
     assert isinstance(current, dict), ref
     return current
-
-
-def _v5_kpi_semantic_surface(contract: dict[str, Any]) -> dict[str, Any]:
-    """生成 v5 KPI 契约的语义表面，忽略可原地更新的文档字段。"""
-    operations = _strip_contract_documentation(
-        {path: item for path, item in contract["paths"].items() if path.startswith("/api/v5/kpi/")}
-    )
-    pending = _contract_refs(operations)
-    seen: set[str] = set()
-    components: dict[str, Any] = {}
-    while pending:
-        ref = pending.pop()
-        if ref in seen or not ref.startswith("#/components/"):
-            continue
-        seen.add(ref)
-        component = _strip_contract_documentation(_resolve_contract_ref(contract, ref))
-        components[ref.removeprefix("#/")] = component
-        pending.extend(_contract_refs(component))
-    return {
-        "operations": operations,
-        "components": dict(sorted(components.items())),
-    }
-
-
-def _canonical_contract_json(value: Any) -> str:
-    """返回规范化 JSON 的 SHA-256，供冻结契约语义使用。"""
-    serialized = json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
 def test_operation_ids_unique_and_non_empty() -> None:
@@ -552,53 +517,6 @@ def test_task_product_package_kind_contract_matches_schema_and_client() -> None:
     assert _client_enum_values(client, "TaskCreateErrorCode") == expected_create_errors
     assert _client_enum_values(client, "TaskConflictCode") == expected_conflicts
     assert re.search(r"product\?: string \| null;", client)
-
-
-def test_v5_kpi_contract_semantics_are_frozen() -> None:
-    """FR-034：v5 KPI 请求/响应字段语义不得原地变化。"""
-    semantic_surface = _v5_kpi_semantic_surface(_load_contract())
-
-    assert _canonical_contract_json(semantic_surface) == (
-        "04c99b623ebe1ef4f7d8b3b862ad67db196ed6f9bf4c55a79edd6951b173fdde"
-    )
-    assert set(semantic_surface["operations"]) == {
-        "/api/v5/kpi/measurement-units/import",
-        "/api/v5/kpi/measurement-units",
-        "/api/v5/kpi/measurement-units/{resource_id}",
-        "/api/v5/kpi/measurement-bindings",
-        "/api/v5/kpi/measurement-bindings/batch-confirm",
-        "/api/v5/kpi/measurement-bindings/{binding_id}",
-        "/api/v5/kpi/measurement-resources",
-        "/api/v5/kpi/metric-maintenance-configs",
-        "/api/v5/kpi/metric-maintenance-configs/{measurement_unit_id}/{metric_resource_id}",
-        "/api/v5/kpi/metric-maintenance-configs/{measurement_unit_id}/{metric_resource_id}/audits",
-        "/api/v5/kpi/measurement-bindings/{binding_id}/register-metric",
-        "/api/v5/kpi/measurement-resources/{resource_id}",
-        "/api/v5/kpi/measurement-derived",
-        "/api/v5/kpi/measurement-derived/{derived_id}",
-    }
-
-
-def test_v6_frontend_requests_use_generated_client_paths() -> None:
-    """FR-034：v6 页面不得直连 URL，适配层路径必须来自生成契约。"""
-    root = Path(__file__).resolve().parents[1] / "web" / "src"
-    generated = (root / "api" / "client.ts").read_text(encoding="utf-8")
-    adapter_path = root / "api" / "http.ts"
-    adapter = adapter_path.read_text(encoding="utf-8")
-
-    generated_v6_paths = set(re.findall(r'^    "(/api/v6/[^"]+)": \{', generated, re.MULTILINE))
-    adapter_v6_paths = set(re.findall(r'"(/api/v6/[^"]+)"', adapter))
-    assert generated_v6_paths
-    assert adapter_v6_paths == generated_v6_paths
-    assert 'import type { components, operations, paths } from "./client";' in adapter
-    assert "satisfies Record<string, V6PathKey>" in adapter
-
-    direct_violations: list[str] = []
-    for path in sorted((root / "pages").rglob("*.ts*")) + sorted((root / "components").rglob("*.ts*")):
-        source = path.read_text(encoding="utf-8")
-        if "/api/v6" in source:
-            direct_violations.append(str(path.relative_to(root)))
-    assert direct_violations == []
 
 
 def _empty_pending_manifest() -> dict[str, object]:

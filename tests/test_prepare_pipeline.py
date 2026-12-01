@@ -314,7 +314,8 @@ def test_prepare_failure_and_missing_input_skip_owner_without_spread(tmp_path: P
     assert results["rule.failed"].status == RuleStatus.SKIP
     assert results["rule.failed"].skip_reason == "预处理未就绪"
     assert results["rule.missing"].status == RuleStatus.SKIP
-    assert "未发现匹配源文件" in (results["rule.missing"].skip_reason or "")
+    assert results["rule.missing"].skip_reason == "no_matching_files"
+    assert "未发现匹配源文件" in (results["rule.missing"].summary or "")
     assert results["rule.ok"].status == RuleStatus.PASS
     assert not (ctx.prepared_dir / "rule.failed" / ".prepare.sha256").exists()
     assert executor_prepare_states(ctx) == {

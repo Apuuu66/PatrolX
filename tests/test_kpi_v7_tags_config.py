@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from app.models.db import (
     KpiV7ConfigAudit,
@@ -210,11 +210,8 @@ def test_rename_keeps_tag_identity_and_assignments(isolated_db: Path) -> None:
     assert _assignments() == [("metric-cpu", "tag_team_focus")]
 
 
-def test_team_focus_is_derived_from_tag_code_without_legacy_table(isolated_db: Path) -> None:
+def test_team_focus_is_derived_from_tag_code(isolated_db: Path) -> None:
     _seed()
-    with session_factory() as session:
-        legacy_items_before = session.execute(text("SELECT COUNT(*) FROM kpi_team_focus_items")).scalar_one()
-        legacy_revisions_before = session.execute(text("SELECT COUNT(*) FROM kpi_team_focus_revisions")).scalar_one()
     _assign(0, ["tag_team_focus"])
     snapshot = _snapshot()
     result = evaluator.evaluate_snapshot(snapshot, _parsed()).results[0]
@@ -225,12 +222,6 @@ def test_team_focus_is_derived_from_tag_code_without_legacy_table(isolated_db: P
     result = evaluator.evaluate_snapshot(snapshot, _parsed()).results[0]
     assert result.is_team_focus is False
     assert result.additional_tags == ()
-
-    with session_factory() as session:
-        legacy_items = session.execute(text("SELECT COUNT(*) FROM kpi_team_focus_items")).scalar_one()
-        legacy_revisions = session.execute(text("SELECT COUNT(*) FROM kpi_team_focus_revisions")).scalar_one()
-    assert int(legacy_items) == int(legacy_items_before)
-    assert int(legacy_revisions) == int(legacy_revisions_before)
 
 
 def test_combined_primary_behavior_and_tags_survive_snapshot(isolated_db: Path) -> None:

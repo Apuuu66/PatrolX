@@ -17,6 +17,7 @@ from tests.baseline_helpers import (
     load_rule,
     load_task,
     setup_env,
+    strip_volatile,
     upload_package,
     wait_for_task,
 )
@@ -121,8 +122,7 @@ def test_single_rule_rerun_reports_kpi_skip_without_kpi_sources(tmp_path: Path, 
 
     target = load_rule(env, task_id, "kpi.measurement_units")
     assert target["status"] == "skip"
-    assert target["skip_reason"].startswith("source_patterns 未匹配到文件")
-    assert "profile=UMF" in target["skip_reason"]
+    assert target["skip_reason"] == "no_matching_files"
 
 
 def test_kpi_measurement_rerun_without_prepare_and_deterministically(tmp_path: Path, monkeypatch) -> None:
@@ -137,9 +137,7 @@ def test_kpi_measurement_rerun_without_prepare_and_deterministically(tmp_path: P
     target = load_rule(env, task_id, "kpi.measurement_units")
 
     assert target["status"] == "skip"
-    assert {key: value for key, value in target.items() if key not in ("executed_at", "duration_ms")} == {
-        key: value for key, value in before.items() if key not in ("executed_at", "duration_ms")
-    }
+    assert strip_volatile(target) == strip_volatile(before)
 
 
 def test_single_rule_rerun_reuses_valid_manifest(tmp_path: Path, monkeypatch) -> None:

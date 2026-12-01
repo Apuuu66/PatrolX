@@ -7,9 +7,9 @@
 from __future__ import annotations
 
 from fastapi import Depends, Query
-from sqlalchemy.orm import Session
 
 from app.api.kpi_v7.dependencies import (
+    DatabaseSession,
     build_v7_router,
     error_responses,
     get_db_session,
@@ -58,7 +58,7 @@ def list_kpi_measurement_units(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMeasurementUnitPageV7:
     """查询测量单元。"""
     items, total = repository.list_units(
@@ -81,7 +81,7 @@ def list_kpi_measurement_units(
 def get_kpi_measurement_unit(
     measurement_unit_id: str,
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMeasurementUnitV7:
     """查询测量单元详情。"""
     dto = repository.get_unit(session, measurement_unit_id)
@@ -100,7 +100,7 @@ def update_kpi_measurement_unit(
     measurement_unit_id: str,
     patch: KpiMeasurementUnitPatchV7,
     _auth: AuthSession = Depends(require_admin),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMeasurementUnitV7:
     """更新测量单元名称或巡检开关。"""
     try:
@@ -133,7 +133,7 @@ def list_kpi_measurement_objects(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMeasurementObjectPageV7:
     """查询测量单元对象。"""
     if repository.get_unit(session, measurement_unit_id) is None:
@@ -164,7 +164,7 @@ def list_kpi_metric_definitions(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMetricDefinitionPageV7:
     """查询指标定义。"""
     items, total = repository.list_metrics(
@@ -189,7 +189,7 @@ def list_kpi_metric_definitions(
 def get_kpi_metric_definition(
     metric_definition_id: str,
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMetricDefinitionV7:
     """查询指标定义详情。"""
     dto = repository.get_metric(session, metric_definition_id)
@@ -208,7 +208,7 @@ def update_kpi_metric_definition(
     metric_definition_id: str,
     patch: KpiMetricDefinitionPatchV7,
     _auth: AuthSession = Depends(require_admin),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMetricDefinitionV7:
     """更新指标定义主行为、附加标签或生命周期。"""
     try:
@@ -241,7 +241,7 @@ def list_kpi_measurement_bindings(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMeasurementBindingPageV7:
     """查询测量绑定。"""
     items, total = repository.list_bindings(
@@ -266,7 +266,7 @@ def list_kpi_measurement_bindings(
 def get_kpi_measurement_binding(
     binding_id: str,
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMeasurementBindingV7:
     """查询测量绑定详情。"""
     dto = repository.get_binding(session, binding_id)
@@ -285,7 +285,7 @@ def resolve_kpi_measurement_binding(
     binding_id: str,
     patch: KpiMeasurementBindingPatchV7,
     _auth: AuthSession = Depends(require_admin),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiMeasurementBindingV7:
     """确认或忽略测量绑定。"""
     try:

@@ -225,7 +225,7 @@ def test_task_delete_failure_still_removes_snapshot_and_keeps_retryable_purge_jo
         del args, kwargs
         raise OSError(39, "The directory is not empty")
 
-    monkeypatch.setattr("app.services.kpi_point_publish.shutil.rmtree", failed_rmtree)
+    monkeypatch.setattr("app.services.task_data_purge.shutil.rmtree", failed_rmtree)
 
     assert task_service.delete(task_id) == DeleteResult.DELETED
 

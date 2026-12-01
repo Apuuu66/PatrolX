@@ -74,7 +74,7 @@ def test_delete_retries_transient_windows_directory_not_empty(tmp_path: Path, mo
             raise exc
         return real_rmtree(path, *args, **kwargs)
 
-    monkeypatch.setattr("app.services.kpi_point_publish.shutil.rmtree", flaky_rmtree)
+    monkeypatch.setattr("app.services.task_data_purge.shutil.rmtree", flaky_rmtree)
 
     assert client.delete(f"/api/v2/tasks/{task_id}").status_code == 204
     assert not task_dir.exists()

@@ -40,7 +40,7 @@ from app.models.schemas import (
     TaskSummary,
     TaskTrigger,
 )
-from app.services import kpi_point_publish, preparation, retention, store, task_db
+from app.services import preparation, retention, store, task_data_purge, task_db
 from app.services.extraction.layout import PathLimitPolicy
 from app.services.inventory.ledger import load_evidence, publish_inventory_ledger
 from app.services.rule_scope import RuleScopeError, RuleScopeResolver
@@ -430,14 +430,9 @@ class TaskService:
         log_detail: dict[str, object],
     ) -> bool:
         """在独立 staging 现场执行全量重建，成功后才原子替换正式输出。"""
-        product = customer.get("product")
-        kpi_network_element_type = (
-            str(product).strip().upper() if (package_kind == PackageKind.INSPECTION and product) else None
-        )
         scope = resolve_task_execution_scope(
             task_id=task_id,
             rule_network_element_type=rule_network_element_type,
-            kpi_network_element_type=kpi_network_element_type,
             trigger=trigger.value,
             source="task_service_rebuild" if mode == TaskMode.ONLINE else "cli_rebuild",
             now=NOW(UTC),
@@ -446,10 +441,6 @@ class TaskService:
         previous_rule_snapshot = task_db.get_rule_scope_snapshot(
             task_id,
             network_element_type=rule_network_element_type,
-        )
-        previous_kpi_snapshot = task_db.get_kpi_scope_snapshot(
-            task_id,
-            network_element_type=kpi_network_element_type,
         )
         package_checksum = sha256_file(package)
         settings.output.parent.mkdir(parents=True, exist_ok=True)
@@ -511,7 +502,6 @@ class TaskService:
                     backup_task_dir=backup_task_dir,
                     old_task=old_task,
                     previous_rule_snapshot=previous_rule_snapshot,
-                    previous_kpi_snapshot=previous_kpi_snapshot,
                 )
                 backup_task_dir = None
                 return False
@@ -556,16 +546,12 @@ class TaskService:
         backup_task_dir: Path | None,
         old_task: InspectionTask | None,
         previous_rule_snapshot: task_db.RuleScopeSnapshotData | None,
-        previous_kpi_snapshot: task_db.KpiScopeSnapshotData | None,
     ) -> None:
         """尽力恢复发布失败前的文件与 SQLite 快照。"""
         if backup_task_dir is not None:
             self._restore_task_output(final_task_dir, backup_task_dir)
-        if previous_rule_snapshot is not None and previous_kpi_snapshot is not None:
-            task_db.save_task_scope_snapshots(
-                rule_snapshot=previous_rule_snapshot,
-                kpi_snapshot=previous_kpi_snapshot,
-            )
+        if previous_rule_snapshot is not None:
+            task_db.save_task_scope_snapshots(rule_snapshot=previous_rule_snapshot)
         if old_task is not None and final_task_dir.is_dir():
             try:
                 task_db.publish_from_scene(old_task, output=settings.output)
@@ -929,7 +915,7 @@ class TaskService:
                     if record is None and not output_dir.exists() and not upload_dir.exists():
                         return DeleteResult.NOT_FOUND
 
-                    job = kpi_point_publish.enqueue_purge_job(
+                    job = task_data_purge.enqueue_purge_job(
                         task_id,
                         job_kind="task_data",
                         paths=(f"output:{task_id}", f"uploads:{task_id}"),
@@ -941,9 +927,9 @@ class TaskService:
 
                 # 逻辑删除已经提交。物理清理失败时仍返回成功，保留 failed job 供重试。
                 try:
-                    claimed = kpi_point_publish.claim_purge_job(job.job_id)
+                    claimed = task_data_purge.claim_purge_job(job.job_id)
                     if claimed is not None:
-                        purge_result = kpi_point_publish.run_purge_job(
+                        purge_result = task_data_purge.run_purge_job(
                             job.job_id,
                             root=settings.output,
                             uploads_root=settings.uploads,

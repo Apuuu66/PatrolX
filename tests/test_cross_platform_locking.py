@@ -12,7 +12,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_kpi_lock_modules_import_when_fcntl_is_unavailable_on_windows() -> None:
+def test_task_purge_lock_modules_import_when_fcntl_is_unavailable_on_windows() -> None:
     script = """
 import os
 import sys
@@ -39,8 +39,7 @@ class BlockUnixOnlyModules:
         return None
 
 sys.meta_path.insert(0, BlockUnixOnlyModules())
-import app.services.kpi_point_migration
-import app.services.kpi_point_publish
+import app.services.task_data_purge
 print("OK")
 """
     env = {**os.environ, "PYTHONPATH": str(REPO_ROOT)}

@@ -5,9 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 
 from fastapi import Depends, Query
-from sqlalchemy.orm import Session
 
-from app.api.kpi_v7.dependencies import build_v7_router, get_db_session, require_viewer
+from app.api.kpi_v7.dependencies import DatabaseSession, build_v7_router, get_db_session, require_viewer
 from app.models.kpi_v7 import (
     KpiAuditActionV7,
     KpiAuditEntityTypeV7,
@@ -34,7 +33,7 @@ def list_kpi_audits(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     _auth: AuthSession = Depends(require_viewer),
-    session: Session = Depends(get_db_session),
+    session: DatabaseSession = Depends(get_db_session),
 ) -> KpiAuditPageV7:
     """分页查询追加写配置审计。"""
     items, total = repository.list_audits(

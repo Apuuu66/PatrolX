@@ -9,20 +9,17 @@ from dataclasses import asdict
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import inspect as sa_inspect
 
 from app.cli import run_incremental_rebuild, run_task
 from app.inspectors.base import Inspector
 from app.inspectors.registry import registry
-from app.main import app
 from app.models import kpi_v6 as kpi_schemas
 from app.models.db import (
     InventoryChangeAudit,
     InventoryDevice,
     InventoryObservation,
     InventoryParseResult,
-    TaskKpiScopeSnapshot,
     session_factory,
 )
 from app.models.schemas import (
@@ -36,7 +33,6 @@ from app.models.schemas import (
 )
 from app.services import rule_network_assignments, task_db
 from app.services.auth import AuthSession
-from app.services.kpi_point_store import load_point_generation
 from app.services.rule_scope import RuleScopeError
 from app.services.tasks import RebuildPlan, TaskRebuildError, task_service
 from tests.baseline_helpers import SAMPLE, setup_env
@@ -73,11 +69,9 @@ def _tree_digest(root: Path) -> str:
 
 def _scope_snapshot_payload(task_id: str) -> str:
     rule_snapshot = task_db.get_rule_scope_snapshot(task_id, network_element_type="UMF")
-    kpi_snapshot = task_db.get_kpi_scope_snapshot(task_id, network_element_type="UMF")
     return json.dumps(
         {
             "rule": asdict(rule_snapshot) if rule_snapshot is not None else None,
-            "kpi": asdict(kpi_snapshot) if kpi_snapshot is not None else None,
         },
         default=str,
         sort_keys=True,
@@ -244,48 +238,6 @@ def test_full_rebuild_keeps_task_id_refreshes_scope_output_and_preserves_package
     assert hashlib.sha256(SAMPLE.read_bytes()).hexdigest() == package_before
 
 
-def test_full_rebuild_republishes_kpi_point_generation_from_staging(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    output, task_id = _setup_task(tmp_path, monkeypatch)
-    history_index = output / task_id / "kpi" / "history" / "index.jsonl"
-    assert not history_index.exists()
-    active_before = task_db.get_active_kpi_point_generation_v6(
-        task_id,
-        network_element_type="UMF",
-        source_rule_code="kpi.measurement_units",
-    )
-    assert active_before is not None
-    assert (output / task_id / active_before.manifest_path).is_file()
-
-    succeeded = task_service._execute_rebuild(
-        task_id,
-        RebuildPlan(mode=RebuildMode.FULL, trigger_source="ui"),
-        package=SAMPLE,
-        customer={"product": "UMF"},
-        version=None,
-        name="历史索引重建",
-        mode=TaskMode.LOCAL,
-        trigger=TaskTrigger.CLI,
-    )
-
-    assert succeeded is True
-    assert not history_index.exists(), "043 后不得重新生成 JSONL KPI 历史索引"
-    active_after = task_db.get_active_kpi_point_generation_v6(
-        task_id,
-        network_element_type="UMF",
-        source_rule_code="kpi.measurement_units",
-    )
-    assert active_after is not None
-    generation = load_point_generation(output / task_id, active_after.generation_id)
-    assert generation.manifest_digest == active_after.manifest_digest
-    assert generation.file_count == active_after.file_count == 0
-    assert generation.point_count == active_after.point_count == 0
-    assert (output / task_id / generation.manifest_path).is_file()
-    assert generation.files == ()
-
-
 def _inventory_rows(model) -> list[dict[str, object]]:
     columns = [column.key for column in sa_inspect(model).columns]
     with session_factory() as session:
@@ -333,18 +285,6 @@ def test_full_rebuild_staging_keeps_inventory_ledger_unpublished_until_output_sw
     assert succeeded is False
     assert evidence_file.read_bytes() == evidence_before
     assert _inventory_ledger_snapshot() == ledger_before
-
-
-def test_legacy_task_without_v6_snapshot_requires_rebuild(kpi_v6_seed) -> None:
-    with session_factory() as session:
-        session.query(TaskKpiScopeSnapshot).filter(TaskKpiScopeSnapshot.task_id == kpi_v6_seed.umf.task_id).delete()
-        session.commit()
-
-    client = TestClient(app)
-    response = client.get(f"/api/v6/kpi/tasks/{kpi_v6_seed.umf.task_id}/summary")
-
-    assert response.status_code == 409, response.text
-    assert response.json()["code"] == "task_result_requires_rebuild"
 
 
 def test_full_rebuild_package_missing_keeps_existing_output_unchanged(

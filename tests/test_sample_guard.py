@@ -1,9 +1,9 @@
 """真实样例包规则覆盖看护：防止规则因真实数据缺失被静默跳过。"""
 
 from app.inspectors.registry import registry
-from app.services.kpi_measurement_units import import_resource_csv, io
 from tests.baseline_helpers import load_rule, setup_env
-from tests.fixtures.make_real_package import build_real_package
+from tests.fixtures.make_real_package import build_kpi_v7_fixture, build_real_package
+from tests.kpi_v7_helpers import seed_kpi_v7_fixture_config
 
 ACTIVE_RULES = {"alarm.active_state", "alarm.recurrence", "kpi.measurement_units"}
 
@@ -13,18 +13,20 @@ def test_real_package_covers_app_scene_rules(tmp_path, monkeypatch) -> None:
     env = setup_env(tmp_path, monkeypatch, assign_rules_to="UMF")
     from app.cli import run_task
 
-    import_resource_csv(io.StringIO("资源id,中文描述,英文描述\nMU_CALL,呼叫会话统计,Call Session API Statistics\n"))
     registry.load_all()
     expected_codes = set(registry.inspect_plan())
     assert expected_codes, "普通规则计划不能为空"
     assert ACTIVE_RULES == expected_codes
+
+    kpi_package = build_kpi_v7_fixture(env.uploads)
+    seed_kpi_v7_fixture_config(env.sqlite, kpi_package)
 
     package = build_real_package(env.uploads, representative_kpi=True)
     task = run_task(package, name=package.stem, customer={"product": "UMF"})
     actual_results = {result.code: result for result in task.system.rules}
     assert task.status.value == "completed"
     assert set(actual_results) == expected_codes
-    assert actual_results["kpi.measurement_units"].status.value != "skip"
+    assert actual_results["kpi.measurement_units"].skip_reason == "no_matching_files"
     active_rule = load_rule(env, task.task_id, "alarm.active_state")
     recurrence_rule = load_rule(env, task.task_id, "alarm.recurrence")
     active_metadata = active_rule["metadata"]["alarm_active"]
@@ -59,3 +61,9 @@ def test_real_package_covers_app_scene_rules(tmp_path, monkeypatch) -> None:
         assert (env.task_dir(task.task_id) / category).is_dir(), category
     assert not (env.rules_dir(task.task_id) / "alarm.flapping.json").exists()
     assert load_rule(env, task.task_id, "kpi.measurement_units")["code"] == "kpi.measurement_units"
+
+    kpi_package = build_kpi_v7_fixture(env.uploads)
+    kpi_task = run_task(kpi_package, name=kpi_package.stem, customer={"product": "UMF"})
+    kpi_result = next(result for result in kpi_task.system.rules if result.code == "kpi.measurement_units")
+    assert kpi_result.status.value != "skip"
+    assert kpi_result.metrics

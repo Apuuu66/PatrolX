@@ -63,21 +63,22 @@ FILES: dict[str, str] = {
         "1002,2026-09-01 10:00:04,2026-09-01 10:00:30,SCTP_LINK_DOWN,HIGH,处理中,app-node-01,SCTP链路中断\n"
         "1003,2026-09-01 10:02:11,,CPU_USAGE_HIGH,MEDIUM,未处理,pod-app-1,CPU使用率偏高\n"
     ),
-    f"{BASE}/Alarm Information/alarm_summary_202609010101137101.json": json.dumps({
-        "scene_id": "333",
-        "scene_name": "app Problem scene",
-        "begin_time": "2026-09-01T10:00:00Z",
-        "end_time": "2026-09-01T10:10:00Z",
-        "total": 3,
-        "unhandled": 2,
-        "severity_distribution": {"CRITICAL": 1, "HIGH": 1, "MEDIUM": 1},
-    }, ensure_ascii=False),
+    f"{BASE}/Alarm Information/alarm_summary_202609010101137101.json": json.dumps(
+        {
+            "scene_id": "333",
+            "scene_name": "app Problem scene",
+            "begin_time": "2026-09-01T10:00:00Z",
+            "end_time": "2026-09-01T10:10:00Z",
+            "total": 3,
+            "unhandled": 2,
+            "severity_distribution": {"CRITICAL": 1, "HIGH": 1, "MEDIUM": 1},
+        },
+        ensure_ascii=False,
+    ),
     f"{BASE}/Basic Information/system_info.ini": (
         "[app]\nname=app\nlog_level=INFO\n\n[system]\nnode_id=app-node-01\nregion=gd\ncollect_time=2026-09-01T10:00:00Z\n"
     ),
-    f"{BASE}/Basic Information/version.ini": (
-        "[version]\nproduct=app\nrelease=R24.1\npatch=SP03\nbuild=20260901.01\n"
-    ),
+    f"{BASE}/Basic Information/version.ini": ("[version]\nproduct=app\nrelease=R24.1\npatch=SP03\nbuild=20260901.01\n"),
     f"{BASE}/KPI/kpi_202609010101137101.csv": (
         "metric,value,unit,timestamp\n"
         "call_success_rate,93.6,%,2026-09-01T10:00:00Z\n"
@@ -85,13 +86,9 @@ FILES: dict[str, str] = {
         "setup_success_rate,95.2,%,2026-09-01T10:00:00Z\n"
     ),
     f"{BASE}/Resource/pod_cpu_mem_202609010101137101.txt": (
-        "pod-app-1 cpu 890m mem 768Mi\n"
-        "pod-app-2 cpu 430m mem 1200Mi\n"
-        "pod-aaa-1 cpu 210m mem 512Mi\n"
+        "pod-app-1 cpu 890m mem 768Mi\npod-app-2 cpu 430m mem 1200Mi\npod-aaa-1 cpu 210m mem 512Mi\n"
     ),
-    f"{BASE}/Traffic/call_stat_202609010101137101.txt": (
-        "total_calls 12345\nanswer_rate 93.8\n"
-    ),
+    f"{BASE}/Traffic/call_stat_202609010101137101.txt": ("total_calls 12345\nanswer_rate 93.8\n"),
 }
 
 AAA_CURRENT = (
@@ -207,10 +204,13 @@ def test_log_filter_builds_service_index_for_service_log_layout(tmp_path: Path) 
         "        at com.patrolx.app.DbPool.acquire(DbPool.java:88)\n"
     )
     aaa = "2026-09-01T10:05:00Z ERROR aaa auth failure count 3\n"
-    ctx = _ctx(tmp_path, {
-        "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_20260901011314.log": app,
-        "log/ServiceLog_20260901011314/AAAService/logs/paas-192.168.2.2/aaa_service_20260901011314.log.gz": aaa,
-    })
+    ctx = _ctx(
+        tmp_path,
+        {
+            "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_20260901011314.log": app,
+            "log/ServiceLog_20260901011314/AAAService/logs/paas-192.168.2.2/aaa_service_20260901011314.log.gz": aaa,
+        },
+    )
 
     result = _run_rule("log.filter", ctx)
     root = Path(ctx.artifacts.get("log.filter.artifacts.filtered_logs").path)
@@ -238,9 +238,12 @@ def test_log_filter_keeps_python_traceback_after_error(tmp_path: Path) -> None:
         "    call_remote()\n"
         "ConnectionError: remote unavailable\n"
     )
-    ctx = _ctx(tmp_path, {
-        "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_error_20260901011314.log": plain,
-    })
+    ctx = _ctx(
+        tmp_path,
+        {
+            "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_error_20260901011314.log": plain,
+        },
+    )
 
     result = _run_rule("log.filter", ctx)
     root = Path(ctx.artifacts.get("log.filter.artifacts.filtered_logs").path)
@@ -377,20 +380,26 @@ def _process_file(ctx, logs_dir, path, out_log, out_jsonl) -> tuple[str, str, di
         out_log.write(record["message"] + "\n")
 
     counts = Counter(record["level"] for record in records)
-    return service, node, {
-        "files": [{
-            "service": service,
-            "node": node,
-            "source_file": source_file,
+    return (
+        service,
+        node,
+        {
+            "files": [
+                {
+                    "service": service,
+                    "node": node,
+                    "source_file": source_file,
+                    "total_lines": total,
+                    "kept_lines": len(records),
+                }
+            ],
             "total_lines": total,
             "kept_lines": len(records),
-        }],
-        "total_lines": total,
-        "kept_lines": len(records),
-        "levels": dict(counts),
-        "error_count": counts["ERROR"] + counts["FATAL"] + counts["CRITICAL"],
-        "warn_count": counts["WARN"] + counts["WARNING"],
-    }
+            "levels": dict(counts),
+            "error_count": counts["ERROR"] + counts["FATAL"] + counts["CRITICAL"],
+            "warn_count": counts["WARN"] + counts["WARNING"],
+        },
+    )
 ```
 
 Run and build a merged index:
@@ -411,15 +420,19 @@ def _run(ctx: RuleContext) -> object:
     logs_dir = ctx.data_dir / RuleCategory.LOG.value
     files = [path for path in sorted(logs_dir.rglob("*")) if path.is_file() and _is_log_file(path)]
     if not files:
-        return make_result(inspector, status=RuleStatus.SKIP, summary="未发现日志类文件", skip_reason="未发现日志类文件")
+        return make_result(
+            inspector, status=RuleStatus.SKIP, summary="未发现日志类文件", skip_reason="未发现日志类文件"
+        )
 
     out_root = ctx.rule_artifact_path(inspector.code, inspector.outputs_artifacts[0])
     out_root.mkdir(parents=True, exist_ok=True)
     services = {}
     total_lines = kept_lines = 0
 
-    with (out_root / "filtered.log").open("w", encoding="utf-8") as out_log, \
-         (out_root / "filtered.jsonl").open("w", encoding="utf-8") as out_jsonl:
+    with (
+        (out_root / "filtered.log").open("w", encoding="utf-8") as out_log,
+        (out_root / "filtered.jsonl").open("w", encoding="utf-8") as out_jsonl,
+    ):
         for path in files:
             try:
                 service, node, result = _process_file(ctx, logs_dir, path, out_log, out_jsonl)
@@ -447,7 +460,12 @@ def _run(ctx: RuleContext) -> object:
         inspector,
         status=RuleStatus.PASS,
         summary=f"日志过滤完成：{len(services)} 个服务，{len(files)} 个文件，保留 {kept_lines}/{total_lines} 行",
-        metadata={"files": len(files), "service_count": len(services), "kept_lines": kept_lines, "total_lines": total_lines},
+        metadata={
+            "files": len(files),
+            "service_count": len(services),
+            "kept_lines": kept_lines,
+            "total_lines": total_lines,
+        },
     )
 
 
@@ -496,13 +514,19 @@ def _load_filter_artifact(ctx) -> None:
 
 
 def test_service_errors_warn_on_hot_service(tmp_path: Path) -> None:
-    lines = [f"2026-09-01T10:00:{second:02d}Z ERROR app db connection pool exhausted retry={second}" for second in range(1, 7)]
+    lines = [
+        f"2026-09-01T10:00:{second:02d}Z ERROR app db connection pool exhausted retry={second}"
+        for second in range(1, 7)
+    ]
     plain = "\n".join(lines) + "\n"
     aaa = "2026-09-01T10:05:00Z ERROR aaa auth failure count 1\n"
-    ctx = _ctx(tmp_path, {
-        "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_20260901011314.log": plain,
-        "log/ServiceLog_20260901011314/AAAService/logs/paas-192.168.2.2/aaa_service_20260901011314.log": aaa,
-    })
+    ctx = _ctx(
+        tmp_path,
+        {
+            "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_20260901011314.log": plain,
+            "log/ServiceLog_20260901011314/AAAService/logs/paas-192.168.2.2/aaa_service_20260901011314.log": aaa,
+        },
+    )
     _run_rule("log.filter", ctx)
     _load_filter_artifact(ctx)
 
@@ -603,14 +627,16 @@ def _run(ctx: RuleContext) -> object:
     findings = []
     if status != RuleStatus.PASS:
         first = services[max_service]["first"]
-        findings = [Finding(
-            finding_id=f"{inspector.code}-f001",
-            title=f"{max_service} 服务错误集中",
-            severity=Severity.MEDIUM,
-            source_file=first["source_file"],
-            evidence=first["message"],
-            recommendation=inspector.recommendation,
-        )]
+        findings = [
+            Finding(
+                finding_id=f"{inspector.code}-f001",
+                title=f"{max_service} 服务错误集中",
+                severity=Severity.MEDIUM,
+                source_file=first["source_file"],
+                evidence=first["message"],
+                recommendation=inspector.recommendation,
+            )
+        ]
 
     return make_result(
         inspector,
@@ -683,10 +709,13 @@ def test_fault_pattern_matches_real_operational_cases(tmp_path: Path) -> None:
         "2026-09-01T10:00:04Z ERROR app sctp reconnect failed\n"
     )
     aaa = "2026-09-01T10:05:00Z ERROR aaa auth failure count 1\n"
-    ctx = _ctx(tmp_path, {
-        "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_20260901011314.log": app,
-        "log/ServiceLog_20260901011314/AAAService/logs/paas-192.168.2.2/aaa_service_20260901011314.log": aaa,
-    })
+    ctx = _ctx(
+        tmp_path,
+        {
+            "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_20260901011314.log": app,
+            "log/ServiceLog_20260901011314/AAAService/logs/paas-192.168.2.2/aaa_service_20260901011314.log": aaa,
+        },
+    )
     _run_rule("log.filter", ctx)
     _load_filter_artifact(ctx)
 
@@ -826,8 +855,7 @@ def _run(ctx: RuleContext) -> object:
                     group["records"].append(record)
 
     high_pattern_count = sum(
-        1 for pattern in PATTERNS
-        if pattern["severity"] == Severity.HIGH and pattern_counts[pattern["key"]] > 0
+        1 for pattern in PATTERNS if pattern["severity"] == Severity.HIGH and pattern_counts[pattern["key"]] > 0
     )
     max_count = max(pattern_counts.values(), default=0)
 
@@ -842,16 +870,22 @@ def _run(ctx: RuleContext) -> object:
     for (service, pattern_key), group in sorted(groups.items()):
         pattern = group["pattern"]
         first = group["records"][0]
-        findings.append(Finding(
-            finding_id=f"{inspector.code}-{service}-{pattern_key}".lower(),
-            title=f"{service} {pattern['name']}",
-            severity=pattern["severity"],
-            source_file=first["source_file"],
-            evidence="\n".join(record["message"] for record in group["records"])[:4096],
-            recommendation=pattern["recommendation"],
-        ))
+        findings.append(
+            Finding(
+                finding_id=f"{inspector.code}-{service}-{pattern_key}".lower(),
+                title=f"{service} {pattern['name']}",
+                severity=pattern["severity"],
+                source_file=first["source_file"],
+                evidence="\n".join(record["message"] for record in group["records"])[:4096],
+                recommendation=pattern["recommendation"],
+            )
+        )
 
-    summary = "未命中已知故障模式" if not pattern_counts else f"命中 {len(pattern_counts)} 类故障模式，影响 {len(service_counts)} 个服务"
+    summary = (
+        "未命中已知故障模式"
+        if not pattern_counts
+        else f"命中 {len(pattern_counts)} 类故障模式，影响 {len(service_counts)} 个服务"
+    )
     return make_result(
         inspector,
         status=status,
@@ -916,10 +950,18 @@ Append to `tests/test_rules.py`:
 
 ```python
 def test_repeat_error_detects_database_pool_storm(tmp_path: Path) -> None:
-    lines = [f"2026-09-01T10:00:{second:02d}Z ERROR app db connection pool exhausted id={second}" for second in range(1, 9)]
-    ctx = _ctx(tmp_path, {
-        "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_20260901011314.log": "\n".join(lines) + "\n",
-    })
+    lines = [
+        f"2026-09-01T10:00:{second:02d}Z ERROR app db connection pool exhausted id={second}" for second in range(1, 9)
+    ]
+    ctx = _ctx(
+        tmp_path,
+        {
+            "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_20260901011314.log": "\n".join(
+                lines
+            )
+            + "\n",
+        },
+    )
     _run_rule("log.filter", ctx)
     _load_filter_artifact(ctx)
 
@@ -1026,14 +1068,16 @@ def _run(ctx: RuleContext) -> object:
     findings = []
     for (service, normalized), count in sorted(repeated.items(), key=lambda item: (-item[1], item[0])):
         group = groups[(service, normalized)]
-        findings.append(Finding(
-            finding_id=f"{inspector.code}-{service}-{len(findings) + 1:03d}".lower(),
-            title=f"{service} 重复错误：{normalized[:120]}",
-            severity=Severity.HIGH if count > FAIL_REPEAT else Severity.MEDIUM,
-            source_file=group["first"]["source_file"],
-            evidence="\n".join(group["evidence"])[:4096],
-            recommendation=inspector.recommendation,
-        ))
+        findings.append(
+            Finding(
+                finding_id=f"{inspector.code}-{service}-{len(findings) + 1:03d}".lower(),
+                title=f"{service} 重复错误：{normalized[:120]}",
+                severity=Severity.HIGH if count > FAIL_REPEAT else Severity.MEDIUM,
+                source_file=group["first"]["source_file"],
+                evidence="\n".join(group["evidence"])[:4096],
+                recommendation=inspector.recommendation,
+            )
+        )
 
     summary = f"发现 {len(repeated)} 个高频重复错误，最大重复 {max_count} 次" if repeated else "未发现高频重复错误"
     return make_result(
@@ -1112,10 +1156,13 @@ def test_stacktrace_groups_by_service_and_type(tmp_path: Path) -> None:
         "Traceback (most recent call last):\n"
         "OutOfMemoryError: Java heap space\n"
     )
-    ctx = _ctx(tmp_path, {
-        "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_error_20260901011314.log": app,
-        "log/ServiceLog_20260901011314/AAAService/logs/paas-192.168.2.2/aaa_service_error_20260901011314.log": aaa,
-    })
+    ctx = _ctx(
+        tmp_path,
+        {
+            "log/ServiceLog_20260901011314/AppService/logs/paas-192.168.2.2/app_service_error_20260901011314.log": app,
+            "log/ServiceLog_20260901011314/AAAService/logs/paas-192.168.2.2/aaa_service_error_20260901011314.log": aaa,
+        },
+    )
     _run_rule("log.filter", ctx)
     _load_filter_artifact(ctx)
 
@@ -1155,9 +1202,7 @@ from app.inspectors.registry import registry
 from app.models.schemas import Finding, Priority, RuleCategory, RuleStatus, Severity
 from app.services.executor import RuleContext, make_result
 
-EXCEPTION_RE = re.compile(
-    r"\b([A-Z][A-Za-z0-9_]*(?:Exception|Error)|OutOfMemoryError|StackOverflowError)\b"
-)
+EXCEPTION_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*(?:Exception|Error)|OutOfMemoryError|StackOverflowError)\b")
 
 inspector = Inspector(
     code="log.stacktrace",
@@ -1233,14 +1278,16 @@ def _run(ctx: RuleContext) -> object:
     findings = []
     for (service, exception_type), group in sorted(groups.items()):
         first = group["records"][0]
-        findings.append(Finding(
-            finding_id=f"{inspector.code}-{service}-{exception_type}".lower().replace("_", "-"),
-            title=f"{service} 出现 {exception_type}",
-            severity=Severity.HIGH if total_occurrences > 5 else Severity.MEDIUM,
-            source_file=first["source_file"],
-            evidence="\n".join(record["message"] for record in group["records"])[:4096],
-            recommendation=inspector.recommendation,
-        ))
+        findings.append(
+            Finding(
+                finding_id=f"{inspector.code}-{service}-{exception_type}".lower().replace("_", "-"),
+                title=f"{service} 出现 {exception_type}",
+                severity=Severity.HIGH if total_occurrences > 5 else Severity.MEDIUM,
+                source_file=first["source_file"],
+                evidence="\n".join(record["message"] for record in group["records"])[:4096],
+                recommendation=inspector.recommendation,
+            )
+        )
 
     return make_result(
         inspector,

@@ -18,6 +18,7 @@ from app.services.tasks import task_service
 
 SAMPLE = Path(__file__).resolve().parent / "fixtures" / "sample" / "sample.zip"
 VOLATILE_KEYS = {"executed_at", "duration_ms"}
+VOLATILE_METADATA_KEYS = {"generation_id"}
 TEST_ADMIN = AuthSession(token="baseline-test-admin", username="baseline-test-admin", role="admin")
 
 
@@ -213,7 +214,10 @@ def load_logs(env: Env, task_id: str) -> list[dict[str, Any]]:
 def strip_volatile(data: Any) -> Any:
     """剥离执行时间、耗时等运行态字段，用于双模式一致性比较。"""
     if isinstance(data, dict):
-        return {k: strip_volatile(v) for k, v in data.items() if k not in VOLATILE_KEYS}
+        cleaned = {k: strip_volatile(v) for k, v in data.items() if k not in VOLATILE_KEYS}
+        if isinstance(cleaned.get("metadata"), dict):
+            cleaned["metadata"] = {k: v for k, v in cleaned["metadata"].items() if k not in VOLATILE_METADATA_KEYS}
+        return cleaned
     if isinstance(data, list):
         return [strip_volatile(item) for item in data]
     return data

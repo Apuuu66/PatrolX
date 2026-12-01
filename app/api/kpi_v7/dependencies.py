@@ -10,25 +10,17 @@ import hashlib
 import json
 import unicodedata
 import uuid
-from collections.abc import Iterator
 from typing import Any, NoReturn
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session
 
 from app.api.errors import AppError, validation_detail
-from app.models.db import session_factory
+from app.core.db_session import DatabaseSession, get_db_session
 from app.models.schemas import Error
 from app.services.auth import AuthError, AuthSession, get_current_user
 from app.services.kpi_v7.errors import KpiConfigError
-
-
-def get_db_session() -> Iterator[Session]:
-    """为单次请求提供事务边界；异常时由调用方显式回滚。"""
-    with session_factory() as session:
-        yield session
 
 
 def require_viewer(user: AuthSession = Depends(get_current_user)) -> AuthSession:
@@ -148,6 +140,7 @@ __all__ = [
     "KpiV7Router",
     "build_v7_router",
     "csv_request_fingerprint",
+    "DatabaseSession",
     "error_responses",
     "get_db_session",
     "install_v7_error_handlers",

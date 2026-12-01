@@ -206,10 +206,7 @@ class TestAuthAPI:
 
     def test_write_endpoint_requires_auth(self, client: TestClient) -> None:
         # Try to classify without token → 401
-        resp = client.post(
-            "/api/v5/kpi/measurement-units/import",
-            files={"file": ("resources.csv", "资源id,中文描述,英文描述\n", "text/csv")},
-        )
+        resp = client.post("/api/v7/kpi/tags", json={"name": "auth-check"})
         assert resp.status_code == 401
 
     def test_write_endpoint_admin_required(self, client: TestClient) -> None:
@@ -217,12 +214,12 @@ class TestAuthAPI:
         create_user("viewonly", "pass", role="viewer")
         result = login("viewonly", "pass")
         resp = client.post(
-            "/api/v5/kpi/measurement-units/import",
-            files={"file": ("resources.csv", "资源id,中文描述,英文描述\n", "text/csv")},
+            "/api/v7/kpi/tags",
+            json={"name": "auth-check"},
             headers={"Authorization": f"Bearer {result['token']}"},
         )
         assert resp.status_code == 403
-        assert resp.json()["code"] == "forbidden"
+        assert resp.json()["code"] == "kpi_write_forbidden"
 
     def test_write_endpoint_admin_can_write(self, client: TestClient) -> None:
         # Admin can write (may fail for other reasons like metric not found, but not 401/403)

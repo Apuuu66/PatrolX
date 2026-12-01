@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from app.models.db import TaskKpiPointFile, TaskKpiPointGeneration, TaskRecord, TaskRuleResult, session_factory
+from app.models.db import TaskRecord, TaskRuleResult, session_factory
 from app.models.schemas import InspectionTask, RuleResult, RuleStatus, Summary, SystemInspection, TaskStats
 from app.services import store, task_db
 from tests.baseline_helpers import setup_env
@@ -72,15 +72,6 @@ def _write_scene(env, task: InspectionTask, rules: list[RuleResult], *, legacy_j
         index.write_text('{"task_id": "legacy", "value": 1}\n', encoding="utf-8")
 
 
-def _point_store_counts(task_id: str) -> tuple[int, int]:
-    with session_factory() as session:
-        generation_rows = (
-            session.query(TaskKpiPointGeneration).filter(TaskKpiPointGeneration.task_id == task_id).count()
-        )
-        file_rows = session.query(TaskKpiPointFile).filter(TaskKpiPointFile.task_id == task_id).count()
-    return generation_rows, file_rows
-
-
 def _rule_count(task_id: str) -> int:
     with session_factory() as session:
         return int(session.query(TaskRuleResult).filter(TaskRuleResult.task_id == task_id).count())
@@ -105,10 +96,7 @@ def test_backfill_imports_scene_task_with_rules_and_ignores_legacy_jsonl(tmp_pat
     assert summary.last_run_at == CREATED_AT
     assert summary.duration_ms == 240_000
     assert [result.code for result in task_db.list_rule_results(task_id)] == [HIDDEN_CODE, KPI_CODE]
-    assert _point_store_counts(task_id) == (0, 0)
     assert task_db.get_run_fields(task_id) == (CREATED_AT, 240_000, "c" * 64)
-    assert not hasattr(task_db, "list_kpi_points")
-    assert not hasattr(task_db, "list_kpi_points_for_metric")
 
 
 def test_backfill_skips_already_indexed_task(tmp_path, monkeypatch) -> None:
@@ -126,7 +114,6 @@ def test_backfill_skips_already_indexed_task(tmp_path, monkeypatch) -> None:
     assert summary is not None
     assert summary.status.value == "completed"
     assert [result.code for result in task_db.list_rule_results(task_id)] == [KPI_CODE]
-    assert _point_store_counts(task_id) == (0, 0)
 
 
 def test_backfill_skips_broken_files_without_interrupting(tmp_path, monkeypatch) -> None:
@@ -159,10 +146,9 @@ def test_backfill_is_idempotent(tmp_path, monkeypatch) -> None:
     _write_scene(env, task, rules=[_rule()])
 
     assert task_db.backfill_from_output(env.output) == 1
-    first_rows = (_rule_count(task_id), *_point_store_counts(task_id))
     assert task_db.backfill_from_output(env.output) == 0
     assert task_db.backfill_from_output(env.output) == 0
-    assert (_rule_count(task_id), *_point_store_counts(task_id)) == first_rows == (1, 0, 0)
+    assert _rule_count(task_id) == 1
 
 
 def test_backfill_recovers_terminal_scene_without_task_json(tmp_path, monkeypatch) -> None:
@@ -210,8 +196,6 @@ def test_backfill_recovers_terminal_scene_without_task_json(tmp_path, monkeypatc
     assert summary.completed_at == COMPLETED_AT
     assert summary.duration_ms == 240_000
     assert [result.code for result in task_db.list_rule_results(task_id)] == [KPI_CODE]
-    assert _point_store_counts(task_id) == (0, 0)
-    assert not hasattr(task_db, "list_kpi_points")
     saved = json.loads((env.task_dir(task_id) / "task.json").read_text(encoding="utf-8"))
     assert saved["status"] == "completed"
     assert task_db.backfill_from_output(env.output) == 0

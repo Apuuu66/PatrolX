@@ -458,11 +458,8 @@ def run_task(
     customer_values = customer or {}
     base = output_root or settings.output
     product_value = customer_values.get("product")
-    kpi_network_element_type = (
-        str(product_value).strip().upper() if (package_kind == PackageKind.INSPECTION and product_value) else None
-    )
     if package_kind == PackageKind.INSPECTION:
-        resolved_rule_network_element_type = kpi_network_element_type
+        resolved_rule_network_element_type = str(product_value).strip().upper() if product_value else None
     else:
         resolved_rule_network_element_type = (
             str(getattr(rule_network_element_type, "value", rule_network_element_type)).strip().upper()
@@ -484,7 +481,6 @@ def run_task(
     scope = execution_scope or freeze_task_execution_scope(
         task_id=task_id,
         rule_network_element_type=resolved_rule_network_element_type,
-        kpi_network_element_type=kpi_network_element_type,
         trigger=trigger.value,
         source="task_service" if mode == TaskMode.ONLINE else "cli",
         now=run_started_at,

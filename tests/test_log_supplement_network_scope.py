@@ -100,10 +100,6 @@ def test_log_supplement_selected_type_only_freezes_matching_rules_and_never_kpi_
     rule_snapshot = task_db.get_rule_scope_snapshot(task_id, network_element_type="UMF")
     assert rule_snapshot is not None
     assert [item.rule_code for item in rule_snapshot.items] == [umf_rule]
-    kpi_snapshot = task_db.get_kpi_scope_snapshot(task_id, network_element_type=None)
-    assert kpi_snapshot is not None
-    assert kpi_snapshot.network_element_type is None
-    assert kpi_snapshot.items == ()
 
     assert (env.rules_dir(task_id) / "pkg.extract.main.json").is_file()
     assert (env.rules_dir(task_id) / "pkg.extract.classification.json").is_file()
@@ -162,10 +158,6 @@ def test_log_supplement_without_rule_type_runs_only_hidden_technical_units(
     assert rule_snapshot is not None
     assert rule_snapshot.network_element_type is None
     assert rule_snapshot.items == ()
-    kpi_snapshot = task_db.get_kpi_scope_snapshot(task_id, network_element_type=None)
-    assert kpi_snapshot is not None
-    assert kpi_snapshot.network_element_type is None
-    assert kpi_snapshot.items == ()
     assert (env.rules_dir(task_id) / "pkg.extract.main.json").is_file()
     assert (env.rules_dir(task_id) / "pkg.extract.classification.json").is_file()
 
