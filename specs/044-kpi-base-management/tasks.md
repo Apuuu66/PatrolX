@@ -136,7 +136,7 @@
 - [x] T040 [US4] 在 `web/src/pages/BaselineManagementPage.tsx`、`web/src/pages/BaselineManagementPage.test.tsx` 实现按版本/测量单元/对象/指标查看、编辑和清空基线值；失败测试：新增身份、编辑唯一键、内存出现基线、viewer 可编辑时失败；证据：页面 Vitest 通过。T040 依赖 T039、T018A1。
 - [x] T041 [P] [US4] 在 `tests/test_kpi_v7_baselines_config.py` 覆盖清空基线、revision 冲突、并发写和审计同事务；失败测试：`no_baseline`、revision、最近编辑人或审计任一缺失时失败；证据：服务层并发/事务测试通过。T041 依赖 T006、T010、T039。
 - [x] T042 [P] [US4] 在 `tests/test_kpi_v7_config_snapshot_freeze.py` 覆盖任务 A/B 基线冻结隔离和配置变化不影响已发布快照；发布恢复与在线/CLI 终态分别由 T011A、T014 唯一负责，T042 不重复实现或断言；失败测试：修改基线改变已发布结果、当前任务被重算或依赖页面时失败；证据：A/B 冻结测试通过。T042 依赖 T006、T010，不依赖 T040。
-- [ ] T043 [P] [US4] 在 `web/e2e/kpi-v7-baseline.spec.ts` 完成任务 A 发布、编辑/清空基线、任务 B 发布的用户路径；失败测试：A 结果变化、B 未使用新值或清空后误判为超基线时失败；证据：Playwright trace 与两任务结果快照。T043 依赖 T039、T040、T042、T018B 和 T004A1。
+- [x] T043 [P] [US4] 在 `web/e2e/kpi-v7-baseline.spec.ts` 完成任务 A 发布、编辑/清空基线、任务 B 发布的用户路径；失败测试：A 结果变化、B 未使用新值或清空后误判为超基线时失败；证据：Playwright trace 与两任务结果快照。T043 依赖 T039、T040、T042、T018B 和 T004A1。
 
 **检查点 6**：US4 可独立验收，历史任务结果保持可解释。
 
