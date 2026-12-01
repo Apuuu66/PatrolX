@@ -117,7 +117,7 @@
 - [x] T034 [US3] 在 `web/src/pages/MeasurementUnitsPage.tsx`、`web/src/pages/MeasurementUnitsPage.test.tsx` 实现固定测量单元、对象列表、启停和 discovery 候选/冲突视图；失败测试：创建第三类测量单元、viewer 可编辑、对象状态派生错误时失败；证据：页面 Vitest 通过。T034 依赖 T033、T018A1。
 - [x] T035 [US3] 在 `web/src/pages/MetricsLabelsPage.tsx`、`web/src/pages/MetricsLabelsPage.test.tsx` 及私有编辑抽屉实现指标主行为单选、附加标签多选、标签颜色展示和绑定确认；失败测试：修改主行为定义、猜测未知指标标签、编辑后当前任务重算时失败；证据：页面与交互测试通过。T035 依赖 T033、T018A1。
 - [x] T036 [P] [US3] 在 `tests/test_kpi_v7_discovery_config.py` 补充 discovery 正常、冲突、未知指标、未知测量单元和已确认绑定保护场景；失败测试：候选覆盖 confirmed、未知指标未先建定义、范围外 CSV 被发现时失败；证据：服务测试和 fixture 场景映射通过。T036 依赖 T008B、T005B、T006。
-- [ ] T037 [P] [US3] 在 `web/e2e/kpi-v7-config.spec.ts` 只覆盖 US3 测量单元、指标标签、viewer/admin 权限、指标标签编辑和候选确认页面路径；失败测试：入口不可达、只读用户可保存、当前任务被重算或误覆盖其他用户故事时失败；证据：Playwright trace 与断言截图。T037 依赖 T034、T035、T018B 和 T004A1；完整八入口由 T050 覆盖。
+- [x] T037 [P] [US3] 在 `web/e2e/kpi-v7-config.spec.ts` 只覆盖 US3 测量单元、指标标签、viewer/admin 权限、指标标签编辑和候选确认页面路径；失败测试：入口不可达、只读用户可保存、当前任务被重算或误覆盖其他用户故事时失败；证据：Playwright trace 与断言截图。T037 依赖 T034、T035、T018B 和 T004A1；完整八入口由 T050 覆盖。
 
 **检查点 5**：US3 可独立维护配置，执行链只消费已确认绑定。
 
