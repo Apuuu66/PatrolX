@@ -234,8 +234,9 @@ def validate_inherited_run_lock(root: Path | None = None) -> RunLockHandle:
         inherited_path = Path(path_raw).resolve()
     except OSError as exc:
         raise RunLockError("继承的运行锁路径无效") from exc
-    if inherited_path != expected_path:
-        raise RunLockError(f"继承的运行锁路径不匹配: {inherited_path} != {expected_path}")
+    expected_resolved = expected_path.resolve()
+    if inherited_path != expected_resolved:
+        raise RunLockError(f"继承的运行锁路径不匹配: {inherited_path} != {expected_resolved}")
 
     try:
         fd_stat = os.fstat(fd)

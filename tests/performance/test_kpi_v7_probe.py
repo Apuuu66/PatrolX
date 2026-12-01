@@ -374,6 +374,24 @@ def test_require_out_of_scope_zero_fails_closed_when_event_sequence_is_incomplet
     assert exc_info.value.code == "event_log_sequence_gap"
 
 
+def test_event_log_reader_accepts_worker_patch_evidence(
+    synthetic_kpi_v7_site: SyntheticKpiV7Site,
+    tmp_path: Path,
+) -> None:
+    """父进程读取 worker 事件日志时，不得因自身未打补丁而误判计数不可观测。"""
+    event_log = tmp_path / "worker-events.jsonl"
+    worker_probe = synthetic_kpi_v7_site.make_probe(event_log_path=event_log, run_id="worker-run")
+    worker_probe.start()
+    synthetic_kpi_v7_site.out_of_scope_path.read_text(encoding="utf-8")
+    worker_probe.stop()
+
+    reader = synthetic_kpi_v7_site.make_probe(event_log_path=event_log, run_id="worker-run")
+    snapshot = reader.snapshot()
+
+    assert not [name for name in snapshot["missing"] if name.startswith("counter:")]
+    assert snapshot["patch_status"] == {"open": True, "stat": True, "hash": True, "read": True, "csv": True}
+
+
 def test_probe_rejects_real_data_without_synthetic_marker(tmp_path: Path) -> None:
     data_dir = tmp_path / "real" / "output" / "task"
     csv_path = data_dir / "kpi" / "real.csv"
@@ -514,3 +532,107 @@ def test_subprocess_worker_events_are_aggregated(
     counters = _counters(snapshot)
     assert counters["out_of_scope_csv_read"] >= 1
     assert snapshot["worker_pids"]
+
+
+def test_require_out_of_scope_zero_supports_completed_scope_phase(
+    synthetic_kpi_v7_site: SyntheticKpiV7Site,
+) -> None:
+    """scope phase 外的访问不参与 KPI 范围外门禁，phase 内违规仍必须拒绝。"""
+    probe = synthetic_kpi_v7_site.make_probe()
+    probe.start()
+    try:
+        with synthetic_kpi_v7_site.out_of_scope_path.open("rb"):
+            pass
+        probe.begin_phase("kpi_scope")
+        try:
+            synthetic_kpi_v7_site.selected_path.read_text(encoding="utf-8")
+        finally:
+            probe.end_phase("kpi_scope")
+        with synthetic_kpi_v7_site.out_of_scope_path.open("rb"):
+            pass
+    finally:
+        probe.stop()
+
+    snapshot = probe.require_out_of_scope_csv_zero(phase="kpi_scope")
+    assert snapshot["scope_phase"] == {
+        "name": "kpi_scope",
+        "started": True,
+        "completed": True,
+    }
+
+
+def test_require_out_of_scope_zero_fails_closed_without_completed_scope_phase(
+    synthetic_kpi_v7_site: SyntheticKpiV7Site,
+) -> None:
+    probe = synthetic_kpi_v7_site.make_probe()
+    probe.start()
+    try:
+        with pytest.raises(ProbeObservationError) as exc_info:
+            probe.require_out_of_scope_csv_zero(phase="kpi_scope")
+        assert exc_info.value.code == "scope_phase_not_observed"
+    finally:
+        probe.stop()
+
+
+def test_require_out_of_scope_zero_detects_violation_inside_scope_phase(
+    synthetic_kpi_v7_site: SyntheticKpiV7Site,
+) -> None:
+    probe = synthetic_kpi_v7_site.make_probe()
+    probe.start()
+    try:
+        probe.begin_phase("kpi_scope")
+        try:
+            os.stat(synthetic_kpi_v7_site.out_of_scope_path)
+        finally:
+            probe.end_phase("kpi_scope")
+        with pytest.raises(ProbeViolation) as exc_info:
+            probe.require_out_of_scope_csv_zero(phase="kpi_scope")
+        assert exc_info.value.code == "out_of_scope_csv_access"
+        assert exc_info.value.detail["counters"] == {"out_of_scope_csv_stat": 1}
+    finally:
+        probe.stop()
+
+
+def test_hash_of_buffer_read_before_scope_phase_is_not_attributed_to_phase(
+    synthetic_kpi_v7_site: SyntheticKpiV7Site,
+) -> None:
+    """缓冲内容在 phase 前读取、phase 内补算摘要时，不产生新的文件访问。"""
+    probe = synthetic_kpi_v7_site.make_probe()
+    probe.start()
+    try:
+        with synthetic_kpi_v7_site.out_of_scope_path.open("rb") as handle:
+            payload = handle.read()
+        probe.begin_phase("kpi_scope")
+        try:
+            hashlib.sha256(payload)
+        finally:
+            probe.end_phase("kpi_scope")
+    finally:
+        probe.stop()
+
+    snapshot = probe.require_out_of_scope_csv_zero(phase="kpi_scope")
+    assert snapshot["scope_phase"] == {
+        "name": "kpi_scope",
+        "started": True,
+        "completed": True,
+    }
+
+
+def test_discovery_can_be_refreshed_after_files_are_created(
+    synthetic_kpi_v7_site: SyntheticKpiV7Site,
+) -> None:
+    """worker 在目录创建前启动时，门禁仍必须在文件落地后获得可验证 discovery。"""
+    probe = synthetic_kpi_v7_site.make_probe()
+    for path in synthetic_kpi_v7_site.data_dir.rglob("*.csv"):
+        path.unlink()
+    probe.start()
+    try:
+        assert probe.snapshot()["missing"]
+    finally:
+        probe.stop()
+
+    synthetic_kpi_v7_site.selected_path.write_text("x\n", encoding="utf-8")
+    probe.discover_csv()
+
+    assert "csv_discovery" not in probe.snapshot()["missing"]
+    assert synthetic_kpi_v7_site.selected_rel in probe.snapshot()["discovered_csv_paths"]

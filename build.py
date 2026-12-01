@@ -648,6 +648,7 @@ def _require_perf_flag() -> None:
 
 def cmd_perf_backend(context: BuildContext) -> int:
     _require_perf_flag()
+    require_evidence_root(context.root)
     python = ensure_backend(context)
     with _held_run_lock(context):
         return context.run(

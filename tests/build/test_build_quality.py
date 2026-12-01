@@ -289,11 +289,15 @@ def test_perf_backend_holds_lock_and_runs_backend_gate(
 ) -> None:
     _clear_run_lock_env(monkeypatch)
     monkeypatch.setenv(build.PERF_FLAG_ENV, "1")
+    evidence_root = _outside_evidence_root(tmp_path)
+    monkeypatch.setenv("PATROLX_EVIDENCE_ROOT", str(evidence_root))
     seen: dict[str, str | None] = {}
     runner = FakeRunner(callback=_token_probe(seen))
     context = make_context(tmp_path, runner)
 
     assert build.cmd_perf_backend(context) == 0
+
+    assert seen["evidence_root"] == str(evidence_root.resolve())
 
     assert seen["token"] and len(seen["token"]) == 64
     assert runner.commands() == [

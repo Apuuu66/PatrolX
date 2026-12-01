@@ -230,7 +230,10 @@ class Executor:
             )
             return plan
 
-        plan.matched_bytes = self._matched_bytes(ctx, matched)
+        # KPI 范围由 selector 在快照冻结后收敛；prepare 规划不得为并行阈值
+        # 触盘 source_patterns 覆盖的范围外 CSV。
+        if owner.code != KPI_RULE_CODE:
+            plan.matched_bytes = self._matched_bytes(ctx, matched)
         marker = marker_path(ctx, owner.code)
         expected_sha256 = rule_file_sha256(owner)
         if not force_rebuild and marker.exists() and marker.read_text(encoding="utf-8") == expected_sha256:
@@ -329,7 +332,10 @@ class Executor:
             )
             return plan
 
-        plan.matched_bytes = self._matched_bytes(ctx, matched)
+        # KPI 范围由 selector 在快照冻结后收敛；inspect 规划不得为并行阈值
+        # 触盘 source_patterns 覆盖的范围外 CSV。
+        if code != KPI_RULE_CODE:
+            plan.matched_bytes = self._matched_bytes(ctx, matched)
         plan.logs.append(
             log_entry(
                 "info",

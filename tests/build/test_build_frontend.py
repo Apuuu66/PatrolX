@@ -25,6 +25,7 @@ def test_find_node_tool_prefers_windows_cmd(
 
 def test_web_commands_use_argument_lists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(build, "find_node_tool", lambda name: name)
+    monkeypatch.setenv("PATROLX_EVIDENCE_ROOT", str(tmp_path.parent / f"patrolx-evidence-{tmp_path.name}"))
     runner = FakeRunner()
     context = make_context(tmp_path, runner)
     assert build.cmd_web_install(context) == 0

@@ -126,6 +126,7 @@ class SyntheticFixtureError(ProbeError):
 class _PathInfo:
     rel: str
     kind: str
+    phase: str | None = None
 
 
 @dataclass(frozen=True)
@@ -592,6 +593,7 @@ class KpiV7Probe:
         self._counters: dict[str, int] = {}
         self._first_screen_active = False
         self._first_screen_evidence_paths: set[str] = set()
+        self._scope_phase_name: str | None = None
         self._full_parse_counts: dict[str, int] = {}
         self._fd_paths: dict[int, _PathInfo] = {}
         self._bytes_cache: OrderedDict[int, tuple[object, _PathInfo]] = OrderedDict()
@@ -740,7 +742,7 @@ class KpiV7Probe:
         parts = pure.parts
         if suffix == ".csv":
             kind = "selected_csv" if rel in self._selected_rels else "out_of_scope_csv"
-            return _PathInfo(rel=rel, kind=kind)
+            return _PathInfo(rel=rel, kind=kind, phase=self._scope_phase_name)
         if suffix in _RAW_POINT_SUFFIXES:
             return _PathInfo(rel=rel, kind="raw_point")
         if "evidence" in parts[:-1]:
@@ -913,7 +915,9 @@ class KpiV7Probe:
                 "seq": self._event_seq,
                 "counter": counter,
                 "path": path,
-                "phase": phase if phase is not None else ("first_screen" if self._first_screen_active else "task"),
+                "phase": phase
+                if phase is not None
+                else ("first_screen" if self._first_screen_active else self._scope_phase_name or "task"),
                 "ts": datetime.now(UTC).isoformat(),
             }
             self._events.append(event)
@@ -1001,10 +1005,16 @@ class KpiV7Probe:
         with self._lock:
             self._fd_paths.pop(fd, None)
 
-    def _increment(self, counter: str, info: _PathInfo | None = None) -> None:
+    def _increment(
+        self,
+        counter: str,
+        info: _PathInfo | None = None,
+        *,
+        phase: str | None = None,
+    ) -> None:
         with self._lock:
             self._counters[counter] = self._counters.get(counter, 0) + 1
-        self._emit(counter, path=info.rel if info is not None else None)
+        self._emit(counter, path=info.rel if info is not None else None, phase=phase)
 
     def _record_open(self, info: _PathInfo) -> None:
         if info.kind == "out_of_scope_csv":
@@ -1044,7 +1054,7 @@ class KpiV7Probe:
 
     def _record_hash(self, info: _PathInfo) -> None:
         if info.kind == "out_of_scope_csv":
-            self._increment("out_of_scope_csv_hash", info)
+            self._increment("out_of_scope_csv_hash", info, phase=info.phase or "task")
         elif info.kind == "selected_csv":
             self._increment("selected_csv_hash", info)
         elif info.kind == "evidence":
@@ -1146,6 +1156,30 @@ class KpiV7Probe:
 
     # -- 公共观测接口 -----------------------------------------------------
 
+    def begin_phase(self, name: str) -> None:
+        """标记一个可门禁的业务阶段；阶段外访问不参与该阶段断言。"""
+        if not self._started:
+            raise ProbeObservationError("probe_not_started", "探针未启动，无法开始业务阶段")
+        if self._scope_phase_name is not None or self._first_screen_active:
+            raise ProbeObservationError("phase_already_active", "当前已有活动观测阶段")
+        self._scope_phase_name = name
+        self._emit("phase_begin", phase=name)
+
+    def end_phase(self, name: str) -> None:
+        """结束业务阶段；未开始或名称不一致都必须 fail-closed。"""
+        if not self._started:
+            raise ProbeObservationError("probe_not_started", "探针未启动，无法结束业务阶段")
+        if self._scope_phase_name is None:
+            raise ProbeObservationError("phase_not_active", "业务阶段尚未开始")
+        if self._scope_phase_name != name:
+            raise ProbeObservationError("phase_name_mismatch", "业务阶段结束名称不一致")
+        self._emit("phase_end", phase=name)
+        self._scope_phase_name = None
+
+    def discover_csv(self) -> None:
+        """任务目录晚于探针启动创建时，在门禁前重新发现 CSV。"""
+        self._discover_csv()
+
     def begin_first_screen(self) -> None:
         if not self._started:
             raise ProbeObservationError("probe_not_started", "探针未启动，无法开始首屏阶段")
@@ -1215,8 +1249,13 @@ class KpiV7Probe:
             missing.append("csv_selection")
         if event_gaps:
             missing.append("event_sequence")
+        patch_status = dict(self._patch_status)
+        if started and not self._ever_started:
+            # 事件日志读取进程自身不需要安装观测补丁；worker 的 started
+            # 事件已经证明补丁安装成功，父进程只负责校验其事件序列。
+            patch_status = dict.fromkeys(_PATCH_GROUPS, True)
         for group, names in _COUNTER_GROUPS.items():
-            if not self._patch_status.get(group, False):
+            if not patch_status.get(group, False):
                 missing.extend(f"counter:{name}" for name in names)
 
         first_screen: dict[str, object] = {
@@ -1258,7 +1297,7 @@ class KpiV7Probe:
             "started": started,
             "stopped": stopped,
             "patched": self._ever_patched,
-            "patch_status": dict(self._patch_status),
+            "patch_status": patch_status,
             "event_log": {
                 "path": self._event_log_path,
                 "readable": event_log_error is None,
@@ -1342,6 +1381,41 @@ class KpiV7Probe:
 
     # -- fail-closed 断言 -------------------------------------------------
 
+    @staticmethod
+    def _phase_observation(events: list[dict[str, object]], phase: str) -> dict[str, object]:
+        counters: dict[str, int] = {name: 0 for name in COUNTER_NAMES}
+        full_parse_counts: dict[str, int] = {}
+        phase_started = False
+        phase_completed = False
+
+        for event in events:
+            if event.get("phase") != phase:
+                continue
+            counter = event.get("counter")
+            if counter == "phase_begin":
+                phase_started = True
+                continue
+            if counter == "phase_end":
+                phase_completed = True
+                continue
+            if not isinstance(counter, str):
+                continue
+            if counter == "csv_full_parse":
+                path = event.get("path")
+                if isinstance(path, str):
+                    full_parse_counts[path] = full_parse_counts.get(path, 0) + 1
+                continue
+            if counter in counters:
+                counters[counter] += 1
+
+        return {
+            "name": phase,
+            "started": phase_started,
+            "completed": phase_completed,
+            "counters": counters,
+            "csv_full_parse": full_parse_counts,
+        }
+
     def _snapshot_for_gate(self) -> dict[str, object]:
         snapshot = self.snapshot()
         event_log = snapshot["event_log"]
@@ -1366,7 +1440,7 @@ class KpiV7Probe:
             )
         return snapshot
 
-    def require_out_of_scope_csv_zero(self) -> dict[str, object]:
+    def require_out_of_scope_csv_zero(self, *, phase: str | None = None) -> dict[str, object]:
         snapshot = self._snapshot_for_gate()
         missing = snapshot["missing"]
         assert isinstance(missing, list)
@@ -1382,6 +1456,26 @@ class KpiV7Probe:
             "out_of_scope_csv_hash",
             "out_of_scope_csv_read",
         )
+        if phase is None:
+            counters = snapshot["counters"]
+        else:
+            events, event_log_error = self._read_event_log()
+            if event_log_error is not None:
+                raise ProbeObservationError(
+                    "event_log_unreadable",
+                    "性能探针事件日志不可读",
+                    {"event_log": snapshot["event_log"], "missing": missing},
+                )
+            phase_info = self._phase_observation(events, phase)
+            if not phase_info["started"] or not phase_info["completed"]:
+                raise ProbeObservationError(
+                    "scope_phase_not_observed",
+                    "未观测到完整业务阶段",
+                    {"scope_phase": phase_info, "missing": missing},
+                )
+            counters = phase_info["counters"]
+            snapshot["scope_phase"] = {key: phase_info[key] for key in ("name", "started", "completed")}
+        assert isinstance(counters, dict)
         counter_missing = [f"counter:{name}" for name in names if f"counter:{name}" in missing]
         if counter_missing:
             raise ProbeObservationError(
@@ -1389,8 +1483,6 @@ class KpiV7Probe:
                 "范围外 CSV 访问计数不可观测",
                 {"counters": counter_missing, "missing": missing},
             )
-        counters = snapshot["counters"]
-        assert isinstance(counters, dict)
         violations = {name: int(counters.get(name, 0)) for name in names if int(counters.get(name, 0)) != 0}
         if violations:
             raise ProbeViolation(

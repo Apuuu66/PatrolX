@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -317,3 +318,38 @@ def test_kpi_verify_one_path_forces_prepare_rebuild(tmp_path: Path, monkeypatch:
     assert calls == ["prepare", "inspect"]
     assert ctx.prepare_states["kpi.measurement_units"] == PREPARE_REBUILT
     assert not marker.exists()
+
+
+def test_kpi_prepare_does_not_stat_out_of_scope_csv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """KPI prepare 规划不得为并行阈值触盘范围外 CSV；selector 只校验选中文件。"""
+    files = {
+        "kpi/pod_metric_unit_15_0_202609180000.csv": b"pod-15",
+        "kpi/pod_metric_unit_30_0_202609180000.csv": b"pod-30",
+        "kpi/node_metric_unit_15_0_202609180000.csv": b"node",
+    }
+    root = tmp_path / "output" / TASK_ID
+    prepared = root / "prepared" / "kpi.measurement_units"
+    prepared.mkdir(parents=True)
+    (prepared / "config-snapshot.json").write_bytes(json.dumps(_config_snapshot()).encode("utf-8"))
+    catalog = _catalog(root, files)
+    csv_stats: list[str] = []
+    original_stat = Path.stat
+
+    def record_stat(path: Path, *args: object, **kwargs: object):
+        if path.suffix == ".csv":
+            rel = path.relative_to(catalog.root).as_posix()
+            csv_stats.append(rel)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", record_stat)
+    calls: list[list[Path]] = []
+    registry = RuleRegistry()
+    rule = _make_kpi_prepare_rule(registry, calls := calls)
+    registry.register(rule)
+
+    ctx = RuleContext(task_id=TASK_ID, data_dir=root, log=lambda *_: None)
+    ctx.catalog = catalog
+    Executor(registry).run_all(ctx)
+
+    assert "kpi/node_metric_unit_15_0_202609180000.csv" not in csv_stats
+    assert "kpi/pod_metric_unit_30_0_202609180000.csv" not in csv_stats
