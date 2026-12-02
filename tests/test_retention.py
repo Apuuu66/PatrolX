@@ -113,7 +113,7 @@ def test_retention_purges_only_kpi_directory_and_preserves_boundary_assets(
     unit_count = 0
     with session_factory() as session:
         unit_count = session.query(KpiV7MeasurementUnit).count()
-        assert unit_count == 2
+        assert unit_count == 3
 
     result = retention.cleanup()
 

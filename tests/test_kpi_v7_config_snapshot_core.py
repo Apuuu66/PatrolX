@@ -190,7 +190,11 @@ def test_snapshot_freezes_confirmed_bindings_tags_and_baselines(isolated_db: Pat
         "volume": 0,
     }
     units = snapshot["measurement_units"]
-    assert [unit["measurement_unit_id"] for unit in units] == ["pod_metric_unit", "container_metric_unit"]
+    assert [unit["measurement_unit_id"] for unit in units] == [
+        "pod_metric_unit",
+        "container_metric_unit",
+        "call_session_api_statistics",
+    ]
     pod = units[0]
     assert pod["inspection_enabled"] is True
     assert pod["objects"] == [{"object_key": "pod-a", "display_name": "Pod A", "revision": 3}]

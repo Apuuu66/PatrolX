@@ -44,6 +44,7 @@ from app.models.kpi_v7 import (
 _UNIT_TYPE_MAP = {
     "POD": MeasurementUnitTypeV7.POD_METRIC_UNIT,
     "CONTAINER": MeasurementUnitTypeV7.CONTAINER_METRIC_UNIT,
+    "CALL": MeasurementUnitTypeV7.CALL_SESSION_API,
 }
 
 

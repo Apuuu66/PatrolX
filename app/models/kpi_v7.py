@@ -24,6 +24,7 @@ ColorHexOrNull = Annotated[str | None, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
 class MeasurementUnitTypeV7(StrEnum):
     POD_METRIC_UNIT = "pod_metric_unit"
     CONTAINER_METRIC_UNIT = "container_metric_unit"
+    CALL_SESSION_API = "call_session_api_statistics"
 
 
 class KpiPrimaryBehaviorV7(StrEnum):
@@ -73,6 +74,7 @@ class KpiBaselineStatusV7(StrEnum):
 
 
 class KpiSourceV7(StrEnum):
+    SYSTEM = "system"
     PRESET = "preset"
     IMPORT = "import"
     DISCOVERED = "discovered"
@@ -90,6 +92,7 @@ class KpiStateReasonV7(StrEnum):
     NO_MATCHING_FILES = "no_matching_files"
     NO_EFFECTIVE_POINTS = "no_effective_points"
     NO_VALID_START_TIME = "no_valid_start_time"
+    NO_CONFIRMED_BINDINGS = "no_confirmed_bindings"
     PARTIAL_SOURCE_ERRORS = "partial_source_errors"
     CONFIGURATION_CONFLICT = "configuration_conflict"
 

@@ -29,7 +29,11 @@ import {
   type MeasurementUnitTypeV7,
 } from "../api/kpiV7";
 
-const FIXED_UNIT_TYPES: MeasurementUnitTypeV7[] = ["pod_metric_unit", "container_metric_unit"];
+const FIXED_UNIT_TYPES: MeasurementUnitTypeV7[] = [
+  "pod_metric_unit",
+  "container_metric_unit",
+  "call_session_api_statistics",
+];
 
 const UNIT_TYPE_META: Record<MeasurementUnitTypeV7, { short: string; description: string }> = {
   pod_metric_unit: {
@@ -39,6 +43,10 @@ const UNIT_TYPE_META: Record<MeasurementUnitTypeV7, { short: string; description
   container_metric_unit: {
     short: "Container",
     description: "容器级 CPU、内存与媒体业务指标的统一看护范围",
+  },
+  call_session_api_statistics: {
+    short: "Call",
+    description: "呼叫会话 API 统计指标看护范围",
   },
 };
 

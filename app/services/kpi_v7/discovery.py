@@ -41,7 +41,7 @@ _METADATA_COLUMNS: frozenset[str] = frozenset(
 )
 _NON_ALNUM = re.compile(r"[^0-9a-z]+")
 _SELECTED_CSV_NAME = re.compile(
-    r"^(?:[^_/]+_)?(?P<unit>pod_metric_unit|container_metric_unit)_(?P<period>\d+)_(?P<volume>0)_\d{12}\.csv$",
+    r"^(?:[^_/]+_)?(?P<unit>pod_metric_unit|container_metric_unit|call_session_api_statistics)_(?P<period>\d+)_(?P<volume>0)_\d{12}\.csv$",
     re.IGNORECASE,
 )
 

@@ -42,6 +42,7 @@ const LIFECYCLE_OPTIONS: Array<{ label: string; value: KpiLifecycleStateV7 }> = 
 ];
 
 const SOURCE_LABEL: Record<KpiMetricDefinitionV7["source"], string> = {
+  system: "系统",
   preset: "预置",
   import: "导入",
   discovered: "发现",

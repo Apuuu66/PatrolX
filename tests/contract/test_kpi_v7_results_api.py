@@ -255,6 +255,7 @@ def test_summary_returns_exactly_openapi_fields_from_snapshot(
     assert [unit["measurement_unit_id"] for unit in body["units"]] == [
         "pod_metric_unit",
         "container_metric_unit",
+        "call_session_api_statistics",
     ]
     assert body["published_at"]
 

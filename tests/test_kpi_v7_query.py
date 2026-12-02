@@ -241,6 +241,7 @@ def test_summary_projects_current_and_summary(isolated_db: Path, tmp_path: Path)
     assert [unit.measurement_unit_id for unit in result.units] == [
         "pod_metric_unit",
         "container_metric_unit",
+        "call_session_api_statistics",
     ]
 
 

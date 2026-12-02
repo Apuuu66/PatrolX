@@ -102,6 +102,13 @@ def _snapshot() -> dict:
                 "bindings": [],
                 "baselines": [],
             },
+            {
+                "measurement_unit_id": "call_session_api_statistics",
+                "objects": [],
+                "metrics": [],
+                "bindings": [],
+                "baselines": [],
+            },
         ],
     }
 

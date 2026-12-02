@@ -199,16 +199,20 @@ def object_key_for(measurement_unit_id: str, namespace: str, pod_name: str, cont
     namespace = namespace.strip() or "default"
     pod_name = pod_name.strip()
     container_name = container_name.strip()
+    if measurement_unit_id == "call_session_api_statistics":
+        return pod_name
     if measurement_unit_id == "container_metric_unit" and container_name:
         return f"{namespace}/{pod_name}/{container_name}"
     return f"{namespace}/{pod_name}"
 
 
 def _object_key(measurement_unit_id: str, values: dict[str, str]) -> str:
+    column = "Service Name" if measurement_unit_id == "call_session_api_statistics" else "Pod Name"
+    pod_name = values.get(column, "")
     return object_key_for(
         measurement_unit_id,
         values.get("Namespace", ""),
-        values.get("Pod Name", ""),
+        pod_name,
         values.get("Container Name", ""),
     )
 
@@ -264,6 +268,10 @@ def parse_csv_bytes(
         missing.discard("Namespace")
         if measurement_unit_id == "container_metric_unit" and "Container Name" in columns:
             missing.discard("Pod Name")
+        if measurement_unit_id == "call_session_api_statistics":
+            missing.discard("Pod Name")
+            if "Service Name" not in columns:
+                raise ValueError("CSV 缺少必需列: Service Name")
         if missing:
             raise ValueError(f"CSV 缺少必需列: {','.join(sorted(missing))}")
 
@@ -288,7 +296,11 @@ def parse_csv_bytes(
                     measurement_unit_id=measurement_unit_id,
                     object_key=_object_key(measurement_unit_id, values),
                     namespace=values.get("Namespace", "").strip() or "default",
-                    pod_name=values.get("Pod Name", "").strip(),
+                    pod_name=(
+                        values.get("Service Name", "").strip()
+                        if measurement_unit_id == "call_session_api_statistics"
+                        else values.get("Pod Name", "").strip()
+                    ),
                     container_name=values.get("Container Name", "").strip(),
                     start_at=start_at,
                     end_at=end_at,

@@ -229,11 +229,18 @@ def ensure_kpi_v7_schema(engine: Engine) -> None:
     ]
     Base.metadata.create_all(engine, tables=v7_tables)
     _ensure_task_data_purge_v7_columns(engine)
+    _ensure_kpi_v7_call_unit_constraints(engine)
     now = datetime.now(UTC)
     with Session(bind=engine) as session:
         for unit_id, unit_type, name_zh, name_en in (
             ("pod_metric_unit", "POD", "Pod 指标测量单元", "Pod Metric Unit"),
             ("container_metric_unit", "CONTAINER", "Container 指标测量单元", "Container Metric Unit"),
+            (
+                "call_session_api_statistics",
+                "CALL",
+                "呼叫会话 API 测量单元",
+                "Call Session API Metric Unit",
+            ),
         ):
             if session.get(KpiV7MeasurementUnit, unit_id) is None:
                 session.add(
@@ -272,6 +279,52 @@ def ensure_kpi_v7_schema(engine: Engine) -> None:
                     )
                 )
         session.commit()
+
+    from app.services.kpi_v7.call_metrics import ensure_call_session_metrics
+
+    ensure_call_session_metrics(engine)
+
+
+def _ensure_kpi_v7_call_unit_constraints(engine: Engine) -> None:
+    """旧库测量单元约束只支持两单元时，按新模型重建并保留既有配置。"""
+
+    inspector = inspect(engine)
+    if not inspector.has_table(KpiV7MeasurementUnit.__tablename__):
+        return
+    rows = inspector.get_check_constraints(KpiV7MeasurementUnit.__tablename__)
+    constraints = {str(item["name"]): str(item.get("sql") or "") for item in rows}
+    old_unit_id = constraints.get("ck_kpi_v7_unit_id", "")
+    old_unit_type = constraints.get("ck_kpi_v7_unit_type", "")
+    old_unit_pair = constraints.get("ck_kpi_v7_unit_pair", "")
+    needs_rebuild = (
+        "call_session_api_statistics" not in old_unit_id
+        or "CALL" not in old_unit_type
+        or "call_session_api_statistics" not in old_unit_pair
+    )
+    if needs_rebuild:
+        _rebuild_kpi_v7_measurement_unit_table(engine)
+
+
+def _rebuild_kpi_v7_measurement_unit_table(engine: Engine) -> None:
+    """按新约束重建测量单元表；保留子表外键指向原表名。"""
+
+    table_name = KpiV7MeasurementUnit.__tablename__
+    with engine.connect() as connection:
+        connection.execute(text("PRAGMA foreign_keys=OFF"))
+        connection.execute(text("PRAGMA legacy_alter_table=ON"))
+        connection.commit()
+        connection.execute(text(f"DROP TABLE IF EXISTS {table_name}_legacy"))
+        connection.execute(text(f"ALTER TABLE {table_name} RENAME TO {table_name}_legacy"))
+
+    KpiV7MeasurementUnit.__table__.create(engine)
+    legacy_columns = {column["name"] for column in inspect(engine).get_columns(f"{table_name}_legacy")}
+    columns = [name for name in KpiV7MeasurementUnit.__table__.columns.keys() if name in legacy_columns]
+    names = ", ".join(columns)
+    with engine.begin() as connection:
+        connection.execute(text(f"INSERT INTO {table_name} ({names}) SELECT {names} FROM {table_name}_legacy"))
+        connection.execute(text(f"DROP TABLE {table_name}_legacy"))
+        connection.execute(text("PRAGMA legacy_alter_table=OFF"))
+        connection.execute(text("PRAGMA foreign_keys=ON"))
 
 
 def _ensure_task_data_purge_v7_columns(engine: Engine) -> None:
@@ -634,11 +687,15 @@ class TaskDataPurgeJob(Base):
 class KpiV7MeasurementUnit(Base):
     __tablename__ = "kpi_v7_measurement_units"
     __table_args__ = (
-        CheckConstraint("measurement_unit_id IN ('pod_metric_unit','container_metric_unit')", name="ck_kpi_v7_unit_id"),
-        CheckConstraint("unit_type IN ('POD','CONTAINER')", name="ck_kpi_v7_unit_type"),
+        CheckConstraint(
+            "measurement_unit_id IN ('pod_metric_unit','container_metric_unit','call_session_api_statistics')",
+            name="ck_kpi_v7_unit_id",
+        ),
+        CheckConstraint("unit_type IN ('POD','CONTAINER','CALL')", name="ck_kpi_v7_unit_type"),
         CheckConstraint(
             "(measurement_unit_id = 'pod_metric_unit' AND unit_type = 'POD') OR "
-            "(measurement_unit_id = 'container_metric_unit' AND unit_type = 'CONTAINER')",
+            "(measurement_unit_id = 'container_metric_unit' AND unit_type = 'CONTAINER') OR "
+            "(measurement_unit_id = 'call_session_api_statistics' AND unit_type = 'CALL')",
             name="ck_kpi_v7_unit_pair",
         ),
     )

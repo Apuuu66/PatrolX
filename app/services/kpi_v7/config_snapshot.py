@@ -37,7 +37,11 @@ WINDOW_ANCHOR = "latest_valid_star_at"
 PERIOD_PRIORITY_MINUTES: tuple[int, ...] = (15, 30, 60, 5)
 EXCLUDED_PERIOD_MINUTES: tuple[int, ...] = (1440,)
 VOLUME = 0
-FIXED_UNIT_IDS: tuple[str, ...] = ("pod_metric_unit", "container_metric_unit")
+FIXED_UNIT_IDS: tuple[str, ...] = (
+    "pod_metric_unit",
+    "container_metric_unit",
+    "call_session_api_statistics",
+)
 DEFAULT_VERSION_KEY = "UNVERSIONED"
 VALID_UNIT_CODES: tuple[str, ...] = ("percent", "count", "bytes", "millicores", "unknown")
 _TAG_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")

@@ -29,6 +29,7 @@ interface KpiResultViewsProps {
 const UNIT_TYPE_LABELS: Record<MeasurementUnitTypeV7, string> = {
   pod_metric_unit: "Pod",
   container_metric_unit: "Container",
+  call_session_api_statistics: "Call",
 };
 
 const UNIT_RUN_STATUS_LABELS: Record<KpiMeasurementUnitRunStatusV7, string> = {

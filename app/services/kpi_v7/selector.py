@@ -24,7 +24,7 @@ from app.services.kpi_v7.config_snapshot import (
 from app.services.scanning.catalog import TaskFileCatalog
 
 _CSV_NAME = re.compile(
-    r"^(?:[^_/]+_)?(?P<unit>pod_metric_unit|container_metric_unit)_(?P<period>\d+)_(?P<volume>\d+)_(?P<stamp>\d{12})\.csv$",
+    r"^(?:[^_/]+_)?(?P<unit>pod_metric_unit|container_metric_unit|call_session_api_statistics)_(?P<period>\d+)_(?P<volume>\d+)_(?P<stamp>\d{12})\.csv$",
     re.IGNORECASE,
 )
 
@@ -179,9 +179,9 @@ def select_measurement_units(
     *,
     task_id: str,
 ) -> dict[str, MeasurementUnitSelection]:
-    """按冻结配置为两个固定测量单元选择目标 CSV。
+    """按冻结配置为固定测量单元选择目标 CSV。
 
-    返回的字典按 ``pod_metric_unit``、``container_metric_unit`` 固定顺序；
+    返回的字典按 ``pod_metric_unit``、``container_metric_unit`` 和呼叫单元固定顺序；
     未选中的单元带稳定 ``skip_reason``。
     """
 

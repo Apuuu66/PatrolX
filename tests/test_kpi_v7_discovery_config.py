@@ -84,6 +84,13 @@ def _snapshot() -> dict:
                 "bindings": [],
                 "baselines": [],
             },
+            {
+                "measurement_unit_id": "call_session_api_statistics",
+                "objects": [],
+                "metrics": [],
+                "bindings": [],
+                "baselines": [],
+            },
         ],
     }
 
@@ -191,8 +198,12 @@ def test_unknown_measurement_unit_conflict_records_path_without_writes(isolated_
     assert result.bindings_created == ()
     assert result.baselines_created == ()
     with session_factory() as session:
-        assert session.scalars(select(KpiV7MeasurementBinding)).all() == []
-        assert session.scalars(select(KpiV7MetricDefinition)).all() == []
+        bindings = session.scalars(select(KpiV7MeasurementBinding)).all()
+        assert all(binding.source == "system" for binding in bindings)
+        assert len(bindings) == 32
+        metrics = session.scalars(select(KpiV7MetricDefinition)).all()
+        assert all(metric.source == "system" for metric in metrics)
+        assert len(metrics) == 32
 
 
 def test_out_of_scope_csv_is_rejected_without_writes(isolated_db: Path) -> None:

@@ -143,7 +143,11 @@ def test_bootstrap_is_idempotent_and_fixed_units_only(isolated_db: Path) -> None
             connection.execute("SELECT measurement_unit_id, unit_type FROM kpi_v7_measurement_units ORDER BY 1")
         )
         tags = list(connection.execute("SELECT tag_id, tag_code FROM kpi_v7_tag_definitions ORDER BY sort_order"))
-    assert units == [("container_metric_unit", "CONTAINER"), ("pod_metric_unit", "POD")]
+    assert units == [
+        ("call_session_api_statistics", "CALL"),
+        ("container_metric_unit", "CONTAINER"),
+        ("pod_metric_unit", "POD"),
+    ]
     assert [row[1] for row in tags] == ["team_focus", "media", "core_metric", "on_call"]
 
 

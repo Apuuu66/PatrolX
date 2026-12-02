@@ -33,7 +33,7 @@ from tests.fixtures.make_real_package import (
 from tests.manifest_helpers import write_catalog_manifest
 
 # 由 T002 生成器冻结的代表性包哈希；生成器任何内容变化都必须同步更新该常量。
-EXPECTED_PACKAGE_SHA256 = "54c57589f6315b4bd1cc59e497445657b38ae0abd5bec18c43cb42efc79dd9a6"
+EXPECTED_PACKAGE_SHA256 = "84e7ce4f7ff6d4307471aae08af8d613b1fcb6ba39ef7ede7ac3efe5cb868fde"
 
 EXPECTED_SCENARIOS = {
     "boundary-1440m-excluded",
@@ -68,6 +68,7 @@ EXPECTED_SCENARIOS = {
 EXPECTED_MEMBER_NAMES = [
     "pod_metric_unit_15_0_202609180000.csv",
     "container_metric_unit_15_0_202609180000.csv",
+    "ne333_Call_Session_API_Statistics_15_0_202609180000.csv",
     "pod_metric_unit_30_0_202609180000.csv",
     "pod_metric_unit_60_0_202609180000.csv",
     "pod_metric_unit_5_0_202609180000.csv",
@@ -85,6 +86,7 @@ EXPECTED_MEMBER_NAMES = [
 
 POD_SELECTED = "pod_metric_unit_15_0_202609180000.csv"
 CONTAINER_SELECTED = "container_metric_unit_15_0_202609180000.csv"
+CALL_SELECTED = "ne333_Call_Session_API_Statistics_15_0_202609180000.csv"
 ANCHOR_DAY = "2026-09-18"
 
 
@@ -151,6 +153,8 @@ def test_kpi_v7_fixture_is_deterministic_with_fixed_identity_and_timestamps(tmp_
     assert manifest["synthetic"] is True
     assert manifest["git_allowed"] is False
     assert manifest["real_data"] is False
+    assert manifest["call_session_metric_count"] == 32
+    assert manifest["call_session_team_focus_count"] == 32
 
 
 def test_kpi_v7_fixture_covers_all_sc_012_scenarios_and_boundaries(tmp_path: Path) -> None:
@@ -167,6 +171,21 @@ def test_kpi_v7_fixture_covers_all_sc_012_scenarios_and_boundaries(tmp_path: Pat
         "anchor_start_time": KPI_V7_FIXTURE_ANCHOR_TIME,
     }
     assert KPI_V7_FIXTURE_MISSING_FILE not in files
+
+    call_rows = files[CALL_SELECTED]
+    call_metric_columns = set(call_rows[0]) - {
+        "Service Name",
+        "Reliability",
+        "Cause",
+        "StarTime",
+        "EndTime",
+        "Period(Minute)",
+    }
+    assert len(call_metric_columns) == 32
+    assert "Media Resource Creation Success Rate(%)" in call_metric_columns
+    assert "DC Resource Update Success Rate(%)" in call_metric_columns
+    assert {row["Service Name"] for row in call_rows} == {"UMF_Basic_KPI(Basic service indicators for new calling)"}
+    assert all(row["Reliability"] == "Reliable" and not row["Cause"] for row in call_rows)
 
     pod_rows = files[POD_SELECTED]
     container_rows = files[CONTAINER_SELECTED]
@@ -316,4 +335,6 @@ def test_kpi_v7_fixture_contains_no_real_data_paths(tmp_path: Path) -> None:
         assert forbidden not in text
     assert re.search(r"[A-Za-z]:\\", text) is None
     assert manifest["real_data"] is False
+    assert manifest["call_session_metric_count"] == 32
+    assert manifest["call_session_team_focus_count"] == 32
     assert all(not Path(name).is_absolute() and ".." not in Path(name).parts for name in files)

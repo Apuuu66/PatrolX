@@ -78,6 +78,7 @@ STATE_REASONS = frozenset(
         "no_matching_files",
         "no_effective_points",
         "no_valid_start_time",
+        "no_confirmed_bindings",
         "partial_source_errors",
         "configuration_conflict",
     }

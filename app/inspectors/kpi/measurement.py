@@ -481,7 +481,10 @@ def _run(ctx: RuleContext) -> object:
         )
 
     evaluation = evaluator.evaluate_snapshot(frozen_config, parsed)
-    if not evaluation.results:
+    evaluated_results = tuple(
+        result for result in evaluation.results if selection_by_unit[result.measurement_unit_id].selection.source_files
+    )
+    if not evaluated_results:
         metadata = _base_metadata(frozen_config["generation_id"], source_error_count)
         metadata["state_reason"] = "no_effective_points"
         return make_result(
@@ -496,7 +499,7 @@ def _run(ctx: RuleContext) -> object:
     generation_id = str(frozen_config["generation_id"])
     rows: list[dict[str, Any]] = []
     evidences: dict[str, dict[str, Any]] = {}
-    for result in evaluation.results:
+    for result in evaluated_results:
         row, evidence = _result_and_evidence(
             result,
             parsed,

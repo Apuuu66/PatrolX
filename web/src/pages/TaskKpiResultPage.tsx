@@ -71,6 +71,7 @@ const STATE_REASON_COPY: Record<KpiStateReasonV7, string> = {
   no_matching_files: "任务范围内没有匹配的 KPI 文件",
   no_effective_points: "任务范围内没有有效 KPI 数据点",
   no_valid_start_time: "没有可用的有效开始时间",
+  no_confirmed_bindings: "没有已确认的指标绑定，请先完成 KPI 配置",
   partial_source_errors: "部分数据源解析失败，已发布结果不包含失败文件",
   configuration_conflict: "测量单元配置存在冲突，请先完成配置核对",
 };

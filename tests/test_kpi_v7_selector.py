@@ -18,7 +18,7 @@ TASK_ID = "task_20260918_001"
 
 def _snapshot(patterns_by_unit: dict[str, list[str]]) -> dict[str, object]:
     units: list[dict[str, object]] = []
-    for unit_id in ("pod_metric_unit", "container_metric_unit"):
+    for unit_id in ("pod_metric_unit", "container_metric_unit", "call_session_api_statistics"):
         patterns = patterns_by_unit.get(unit_id, [])
         units.append(
             {

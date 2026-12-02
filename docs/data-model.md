@@ -374,15 +374,16 @@ output/<task_id>/prepared/<owner_code>/
 ## 12. KPI v7 配置、任务快照与结果工作台
 
 KPI v7 把长期配置与任务结果分离：SQLite 只保存可变配置与发布元数据；任务结果只写入
-`output/<task_id>/kpi/` 文件现场。测量范围固定为 `pod_metric_unit` / `container_metric_unit`
-两类测量单元，不再按网元类型隔离测量单元、指标或团队关注。
+`output/<task_id>/kpi/` 文件现场。测量范围固定为 `pod_metric_unit` /
+`container_metric_unit` / `call_session_api_statistics` 三类测量单元，不再按网元类型隔离测量单元、
+指标或团队关注。
 
 ### 12.1 v7 表族
 
 | 表 | 用途 |
 | --- | --- |
-| `kpi_v7_measurement_units` | 两个固定测量单元（Pod/Container）及唯一巡检开关 `inspection_enabled`、revision |
-| `kpi_v7_measurement_objects` | 测量对象（Pod/Container）身份、展示名、来源与最近出现时间 |
+| `kpi_v7_measurement_units` | 三个固定测量单元（Pod/Container/呼叫会话）及唯一巡检开关 `inspection_enabled`、revision |
+| `kpi_v7_measurement_objects` | 测量对象（Pod/Container/呼叫服务）身份、展示名、来源与最近出现时间 |
 | `kpi_v7_metric_definitions` | 指标定义、`unit_code`、`primary_behavior` 与 `lifecycle_state` |
 | `kpi_v7_metric_bindings` | 原始指标列到指标定义的绑定；`candidate` / `confirmed` / `conflict` / `ignored` |
 | `kpi_v7_tag_definitions` | 附加标签字典：`tag_code`、名称、说明、颜色、状态、排序与 revision |
@@ -397,8 +398,9 @@ KPI v7 把长期配置与任务结果分离：SQLite 只保存可变配置与发
 
 ### 12.2 身份与作用域不变量
 
-- 测量单元身份固定为 `pod_metric_unit`（`unit_type=POD`）或 `container_metric_unit`
-  （`unit_type=CONTAINER`），数据库 CHECK 约束二者必须成对匹配。
+- 测量单元身份固定为 `pod_metric_unit`（`unit_type=POD`）、`container_metric_unit`
+  （`unit_type=CONTAINER`）或 `call_session_api_statistics`（`unit_type=CALL`），数据库 CHECK 约束
+  身份与类型必须成对匹配。
 - `metric_definition_id` 全局唯一；`metric_id` 也唯一。`primary_behavior` 取
   `display_only` / `success_rate` / `failure_count` / `cpu_guard` / `memory_guard`，
   `unit_code` 取 `percent` / `count` / `bytes` / `millicores` / `unknown`。

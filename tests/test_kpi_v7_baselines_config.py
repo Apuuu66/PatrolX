@@ -86,7 +86,14 @@ def _counts() -> tuple[int, int, int]:
                 )
                 or 0
             ),
-            int(session.scalar(select(func.count()).select_from(KpiV7MetricDefinition)) or 0),
+            int(
+                session.scalar(
+                    select(func.count())
+                    .select_from(KpiV7MetricDefinition)
+                    .where(KpiV7MetricDefinition.metric_id == "CPU")
+                )
+                or 0
+            ),
         )
 
 

@@ -93,10 +93,11 @@ def test_list_units_is_readable_by_viewer(config_client: TestClient) -> None:
     payload = response.json()
     assert payload["page"] == 1
     assert payload["page_size"] == 50
-    assert payload["total"] == 2
+    assert payload["total"] == 3
     assert {item["measurement_unit_id"] for item in payload["items"]} == {
         "pod_metric_unit",
         "container_metric_unit",
+        "call_session_api_statistics",
     }
 
 
@@ -189,7 +190,8 @@ def test_metric_update_assigns_tags_and_rejects_unknown_tag(config_client: TestC
     assert bad.status_code == 404
     assert bad.json()["code"] == "kpi_tag_not_found"
     with session_factory() as session:
-        assert [row.tag_id for row in session.scalars(select(KpiV7MetricTag))] == ["tag_media"]
+        cpu_tags = session.scalars(select(KpiV7MetricTag).where(KpiV7MetricTag.metric_definition_id == "metric-cpu"))
+        assert [row.tag_id for row in cpu_tags] == ["tag_media"]
 
 
 def test_resolve_candidate_binding_increments_revision(config_client: TestClient) -> None:

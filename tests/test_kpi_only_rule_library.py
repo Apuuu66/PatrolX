@@ -35,7 +35,9 @@ def test_sample_task_runs_only_kpi_and_preserves_package(tmp_path: Path, monkeyp
     result = load_rule(env, task.task_id, "kpi.measurement_units")
     assert result["code"] == "kpi.measurement_units"
     assert result["status"] == "skip"
-    assert result["skip_reason"] == "no_matching_files"
+    # 旧样例中的呼叫 CSV 使用 v6 中文表头；加入 v7 呼叫单元后按命名可选中，
+    # 但无法解析 StarTime，因此稳定返回 no_valid_start_time。
+    assert result["skip_reason"] == "no_valid_start_time"
     assert not (env.rules_dir(task.task_id) / "log.error_density.json").exists()
     manifest = json.loads((env.task_dir(task.task_id) / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["version"] == 5

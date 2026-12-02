@@ -143,7 +143,9 @@ def _assignments() -> list[tuple[str, str]]:
         return [
             (row.metric_definition_id, row.tag_id)
             for row in session.scalars(
-                select(KpiV7MetricTag).order_by(KpiV7MetricTag.metric_definition_id, KpiV7MetricTag.tag_id)
+                select(KpiV7MetricTag)
+                .where(KpiV7MetricTag.metric_definition_id == "metric-cpu")
+                .order_by(KpiV7MetricTag.metric_definition_id, KpiV7MetricTag.tag_id)
             )
         ]
 

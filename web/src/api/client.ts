@@ -4763,12 +4763,12 @@ export interface components {
          * KpiSourceV7
          * @enum {string}
          */
-        KpiSourceV7: "preset" | "import" | "discovered" | "manual";
+        KpiSourceV7: "system" | "preset" | "import" | "discovered" | "manual";
         /**
          * KpiStateReasonV7
          * @enum {string}
          */
-        KpiStateReasonV7: "no_matching_files" | "no_effective_points" | "no_valid_start_time" | "partial_source_errors" | "configuration_conflict";
+        KpiStateReasonV7: "no_matching_files" | "no_effective_points" | "no_valid_start_time" | "no_confirmed_bindings" | "partial_source_errors" | "configuration_conflict";
         /** KpiSummaryCountsV7 */
         KpiSummaryCountsV7: {
             /** Measurement Units Total */
@@ -5079,7 +5079,7 @@ export interface components {
          * MeasurementUnitTypeV7
          * @enum {string}
          */
-        MeasurementUnitTypeV7: "pod_metric_unit" | "container_metric_unit";
+        MeasurementUnitTypeV7: "pod_metric_unit" | "container_metric_unit" | "call_session_api_statistics";
     };
     responses: {
         /** @description 关注差异为空、重叠、重复或加入项不属于当前任务可关注范围 */

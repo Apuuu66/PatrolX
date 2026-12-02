@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from app.services.kpi_v7.call_metrics import CALL_METRIC_COLUMNS
+
 PACKAGE_NAME = "ZZapp01BCN_app_Problem_scene_333.zip"
 NO_KPI_PACKAGE_NAME = "ZZapp01BCN_app_Problem_scene_333_without_kpi.zip"
 REPRESENTATIVE_KPI_PACKAGE_NAME = "ZZapp01BCN_app_Problem_scene_333_representative_kpi.zip"
@@ -1147,6 +1149,8 @@ KPI_V7_FIXTURE_WINDOW_START = "2026-09-16"
 KPI_V7_FIXTURE_WINDOW_END = "2026-09-18"
 KPI_V7_FIXTURE_ANCHOR_TIME = "2026-09-18 09:00:00"
 KPI_V7_FIXTURE_MISSING_FILE = "pod_metric_unit_15_0_missing_202609180000.csv"
+KPI_V7_CALL_OBJECT_KEY = "UMF_Basic_KPI(Basic service indicators for new calling)"
+KPI_V7_CALL_SELECTED_FILE = "ne333_Call_Session_API_Statistics_15_0_202609180000.csv"
 
 KPI_V7_CSV_COLUMNS = (
     "Namespace",
@@ -1201,6 +1205,7 @@ KPI_V7_FIXTURE_SCENARIOS = (
 _KPI_V7_FILES: tuple[tuple[str, str, int, int, str, bool], ...] = (
     ("pod_metric_unit_15_0_202609180000.csv", "pod_metric_unit", 15, 0, "selected", True),
     ("container_metric_unit_15_0_202609180000.csv", "container_metric_unit", 15, 0, "selected", True),
+    (KPI_V7_CALL_SELECTED_FILE, "call_session_api_statistics", 15, 0, "selected", True),
     ("pod_metric_unit_30_0_202609180000.csv", "pod_metric_unit", 30, 0, "period_candidate", True),
     ("pod_metric_unit_60_0_202609180000.csv", "pod_metric_unit", 60, 0, "period_candidate", True),
     ("pod_metric_unit_5_0_202609180000.csv", "pod_metric_unit", 5, 0, "period_candidate", True),
@@ -1616,6 +1621,8 @@ def _kpi_v7_manifest() -> dict[str, object]:
         "synthetic": True,
         "git_allowed": False,
         "real_data": False,
+        "call_session_metric_count": len(CALL_METRIC_COLUMNS),
+        "call_session_team_focus_count": len(CALL_METRIC_COLUMNS),
         "data_date": KPI_V7_FIXTURE_DATA_DATE,
         "window": {
             "start_date": KPI_V7_FIXTURE_WINDOW_START,
@@ -1799,6 +1806,8 @@ def _kpi_v7_member_content(name: str, unit_id: str, role: str) -> bytes:
         return _kpi_v7_csv([row for spec in _KPI_V7_POD_SPECS for row in _kpi_v7_object_rows(spec)])
     if name == "container_metric_unit_15_0_202609180000.csv":
         return _kpi_v7_csv([row for spec in _KPI_V7_CONTAINER_SPECS for row in _kpi_v7_object_rows(spec)])
+    if name == KPI_V7_CALL_SELECTED_FILE:
+        return _kpi_v7_call_csv()
 
     container = "container-cpu-high" if unit_id == "container_metric_unit" else ""
     pod = "pod-container" if container else "pod-cpu-high"
@@ -1828,6 +1837,37 @@ def build_kpi_v7_fixture(directory: Path) -> Path:
             json.dumps(_kpi_v7_manifest(), ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8"),
         )
     return output
+
+
+def _kpi_v7_call_csv() -> bytes:
+    """生成覆盖 32 个系统呼叫指标的固定样例；全部指标属于团队关注标签。"""
+    fieldnames = [
+        "Service Name",
+        "Reliability",
+        "Cause",
+        "StarTime",
+        "EndTime",
+        "Period(Minute)",
+        *CALL_METRIC_COLUMNS,
+    ]
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=fieldnames, lineterminator="\n")
+    writer.writeheader()
+    for day_offset in (0, 1, 2):
+        start = datetime(2026, 9, 16 + day_offset, 8, 0, 0)
+        end = start + timedelta(minutes=15)
+        row: dict[str, str] = {
+            "Service Name": KPI_V7_CALL_OBJECT_KEY,
+            "Reliability": "Reliable",
+            "Cause": "",
+            "StarTime": start.strftime("%Y-%m-%d %H:%M:%S"),
+            "EndTime": end.strftime("%Y-%m-%d %H:%M:%S"),
+            "Period(Minute)": "15",
+        }
+        for column in CALL_METRIC_COLUMNS:
+            row[column] = "100.000" if "(%)" in column else "0"
+        writer.writerow(row)
+    return buffer.getvalue().encode("utf-8")
 
 
 def _kpi_v6_workbench_source_file(network_element_type: str) -> str:

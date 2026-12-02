@@ -322,9 +322,10 @@ GET /api/v2/inspectors   调用 registry.all(include_hidden=...) 返回规则元
 
 ### 目标设计
 
-KPI v7 以固定 Pod/Container 测量单元为范围，以任务私有文件快照解释结果：
+KPI v7 以固定 Pod/Container/呼叫会话测量单元为范围，以任务私有文件快照解释结果：
 
-1. 测量范围固定为 `pod_metric_unit` 与 `container_metric_unit`；selector 只按路径粗筛，不读取 CSV。
+1. 测量范围固定为 `pod_metric_unit`、`container_metric_unit` 与 `call_session_api_statistics`；
+   selector 只按路径粗筛，不读取 CSV。
 2. 长期配置保存在 SQLite v7 表族，任务计算前冻结为 `config-snapshot.json`。
 3. 任务结果只写入 `output/<task_id>/kpi/`，不向数据库写入任务级指标结果、日聚合或原始点。
 4. 团队关注由 `team_focus` 标签推导，只影响查看，不改变执行计划或结果判定。
@@ -335,13 +336,14 @@ KPI v7 以固定 Pod/Container 测量单元为范围，以任务私有文件快�
 #### selector 与 parser
 
 - 规则 `kpi.measurement_units`（`rule_version=7.0.1`）只接受
-  `{measurement_unit_id}_{period}_0_{12位}.csv`，且 `measurement_unit_id` 必须是两个固定单元之一；
+  `{measurement_unit_id}_{period}_0_{12位}.csv`，且 `measurement_unit_id` 必须是三个固定单元之一；
   其他文件记录 `out_of_scope_csv` 并跳过。
 - selector 只使用冻结配置、manifest 路径和路径中已知的单元/周期/分卷信息做粗筛，不 `open`、`stat`、
   hash 或读取 CSV 内容。
 - parser 对每个最终选中 CSV 完整解析一次；全部解析完成后，只以范围内、分卷 0、冻结周期内且
   `Reliability == "Reliable"`、`Cause.strip() == ""` 的最新有效 `StarTime` 确定
   `Asia/Shanghai` 自然日窗口，并取该日与前两日作为三天窗口，不得为求窗口重新打开 CSV。
+- 呼叫会话 CSV 以 `Service Name` 作为对象键；32 个系统预置呼叫指标默认分配 `team_focus` 标签。
 - 单个 CSV 解析失败只产生该单元的 `data_error` 或 `skip`，不中断任务。
 
 #### 配置、发现与冻结

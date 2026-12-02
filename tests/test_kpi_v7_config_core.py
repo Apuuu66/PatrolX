@@ -238,7 +238,7 @@ def test_import_creates_definitions_tags_audit_and_idempotency(isolated_db: Path
     assert is_replay is True
     assert replayed.import_id == dto.import_id
     with session_factory() as session:
-        assert session.scalar(select(func.count()).select_from(KpiV7MetricDefinition)) == 2
+        assert session.scalar(select(func.count()).select_from(KpiV7MetricDefinition)) == 34
 
 
 def test_import_same_key_different_fingerprint_conflicts(isolated_db: Path) -> None:
@@ -285,7 +285,7 @@ def test_import_invalid_header_leaves_no_assets_or_key(isolated_db: Path) -> Non
         assert exc.value.code == "kpi_import_invalid"
         session.rollback()
     with session_factory() as session:
-        assert session.scalar(select(func.count()).select_from(KpiV7MetricDefinition)) == 0
+        assert session.scalar(select(func.count()).select_from(KpiV7MetricDefinition)) == 32
         assert session.get(KpiV7IdempotencyRecord, ("admin", "createKpiImportV7", "bad-key")) is None
         assert session.scalar(select(func.count()).select_from(KpiV7ConfigAudit)) == 0
 
@@ -306,7 +306,7 @@ def test_import_rejects_conflicting_duplicate_resource(isolated_db: Path) -> Non
         assert exc.value.code == "kpi_import_conflict"
         session.rollback()
     with session_factory() as session:
-        assert session.scalar(select(func.count()).select_from(KpiV7MetricDefinition)) == 0
+        assert session.scalar(select(func.count()).select_from(KpiV7MetricDefinition)) == 32
 
 
 def test_import_rejects_unknown_tag_without_partial_write(isolated_db: Path) -> None:
@@ -324,4 +324,4 @@ def test_import_rejects_unknown_tag_without_partial_write(isolated_db: Path) -> 
         assert exc.value.status_code == 409
         session.rollback()
     with session_factory() as session:
-        assert session.scalar(select(func.count()).select_from(KpiV7MetricDefinition)) == 0
+        assert session.scalar(select(func.count()).select_from(KpiV7MetricDefinition)) == 32

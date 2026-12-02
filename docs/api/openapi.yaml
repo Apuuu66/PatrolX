@@ -11131,6 +11131,7 @@ components:
       type: object
     KpiSourceV7:
       enum:
+      - system
       - preset
       - import
       - discovered
@@ -11142,6 +11143,7 @@ components:
       - no_matching_files
       - no_effective_points
       - no_valid_start_time
+      - no_confirmed_bindings
       - partial_source_errors
       - configuration_conflict
       title: KpiStateReasonV7
@@ -11729,6 +11731,7 @@ components:
       enum:
       - pod_metric_unit
       - container_metric_unit
+      - call_session_api_statistics
       title: MeasurementUnitTypeV7
       type: string
   securitySchemes:

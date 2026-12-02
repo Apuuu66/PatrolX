@@ -131,7 +131,7 @@ def test_unit_projection_counts_bindings_and_revision(isolated_db: Path) -> None
     _seed()
     with session_factory() as session:
         units, total = repository.list_units(session)
-        assert total == 2
+        assert total == 3
         pod = next(item for item in units if item.measurement_unit_id == "pod_metric_unit")
         assert pod.measurement_unit_type.value == "pod_metric_unit"
         assert pod.metric_binding_count == 2
@@ -156,10 +156,10 @@ def test_metric_projection_aggregates_units_and_tags(isolated_db: Path) -> None:
 def test_binding_list_separates_states_and_projects_metric(isolated_db: Path) -> None:
     _seed()
     with session_factory() as session:
-        confirmed, total = repository.list_bindings(session, state="confirmed")
-        assert total == 1
-        assert confirmed[0].metric_id == "CPU"
-        assert confirmed[0].measurement_unit_name == "Pod 指标测量单元"
+        confirmed, total = repository.list_bindings(session, state="confirmed", page_size=100)
+        assert total == 33
+        confirmed_cpu = next(item for item in confirmed if item.metric_id == "CPU")
+        assert confirmed_cpu.measurement_unit_name == "Pod 指标测量单元"
         candidates, candidate_total = repository.list_bindings(session, state="candidate")
         assert candidate_total == 1
         assert candidates[0].metric_definition_id == "metric-unknown"
