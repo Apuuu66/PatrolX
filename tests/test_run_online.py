@@ -196,3 +196,41 @@ def test_main_starts_backend_with_venv_python(tmp_path: Path, monkeypatch) -> No
         port=8000,
         reload=False,
     )
+
+
+def test_main_installs_web_dependencies_when_package_is_missing_or_lock_changes(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    import run_online
+
+    _write_standard_venv(tmp_path)
+    web_dir = tmp_path / "web"
+    web_dir.mkdir()
+    (web_dir / "node_modules").mkdir()
+    (web_dir / "package.json").write_text(
+        json.dumps({"dependencies": {"openapi-fetch": "^0.17.0"}}),
+        encoding="utf-8",
+    )
+    (web_dir / "package-lock.json").write_text("{}", encoding="utf-8")
+
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str], **kwargs: object) -> int:
+        commands.append(command)
+        (web_dir / "node_modules" / "openapi-fetch").mkdir(exist_ok=True)
+        return 0
+
+    monkeypatch.setattr(run_online, "ROOT", tmp_path)
+    monkeypatch.setattr(run_online, "_find_npm", lambda: "npm")
+    monkeypatch.setattr(run_online.subprocess, "run", fake_run)
+    monkeypatch.setattr(run_online.subprocess, "Popen", lambda *args, **kwargs: _FakeProcess())
+    monkeypatch.setattr(run_online, "_wait_any", lambda processes: 0)
+
+    assert run_online.main(["--no-reload", "--dev-web"]) == 0
+    assert run_online.main(["--no-reload", "--dev-web"]) == 0
+    assert commands == [["npm", "install"]]
+
+    (web_dir / "package-lock.json").write_text('{"lockfileVersion": 3}', encoding="utf-8")
+    assert run_online.main(["--no-reload", "--dev-web"]) == 0
+    assert commands == [["npm", "install"], ["npm", "install"]]

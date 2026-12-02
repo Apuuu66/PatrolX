@@ -15,6 +15,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -79,12 +81,55 @@ def _find_npm() -> str:
     return shutil.which("npm") or ""
 
 
+def _web_dependency_fingerprint(web_dir: Path) -> str:
+    """计算前端依赖清单指纹，识别 package.json 与 package-lock.json 变化。"""
+    hasher = hashlib.sha256()
+    for name in ("package.json", "package-lock.json"):
+        path = web_dir / name
+        if path.exists():
+            hasher.update(name.encode("utf-8"))
+            hasher.update(b"\0")
+            hasher.update(path.read_bytes())
+    return hasher.hexdigest()
+
+
+def _has_missing_direct_dependency(web_dir: Path) -> bool:
+    """检查 package.json 声明的直接依赖是否已安装到 node_modules。"""
+    package_path = web_dir / "package.json"
+    package = json.loads(package_path.read_text(encoding="utf-8"))
+    node_modules = web_dir / "node_modules"
+    dependencies = package.get("dependencies", {})
+    dev_dependencies = package.get("devDependencies", {})
+    return any(not (node_modules / name).exists() for name in (*dependencies, *dev_dependencies))
+
+
+def _web_dependencies_need_install(web_dir: Path) -> bool:
+    """返回前端依赖目录是否缺失、清单变化或直接依赖缺失。"""
+    node_modules = web_dir / "node_modules"
+    if not node_modules.exists():
+        return True
+    marker = node_modules / ".patrolx-dependencies.json"
+    try:
+        state = json.loads(marker.read_text(encoding="utf-8"))
+        fingerprint_matches = state.get("fingerprint") == _web_dependency_fingerprint(web_dir)
+    except (OSError, json.JSONDecodeError, TypeError):
+        fingerprint_matches = False
+    return not fingerprint_matches or _has_missing_direct_dependency(web_dir)
+
+
 def _prepare_web(root: Path, npm: str) -> None:
     web_dir = root / "web"
-    if (web_dir / "node_modules").exists():
+    if not _web_dependencies_need_install(web_dir):
         return
     print("[PatrolX] 安装前端依赖...")
     subprocess.run([npm, "install"], cwd=web_dir, check=True)
+    node_modules = web_dir / "node_modules"
+    node_modules.mkdir(parents=True, exist_ok=True)
+    marker = node_modules / ".patrolx-dependencies.json"
+    marker.write_text(
+        json.dumps({"fingerprint": _web_dependency_fingerprint(web_dir)}) + "\n",
+        encoding="utf-8",
+    )
 
 
 def _stop(processes: list[subprocess.Popen[bytes]]) -> None:
