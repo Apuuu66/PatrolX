@@ -198,6 +198,26 @@ def test_main_starts_backend_with_venv_python(tmp_path: Path, monkeypatch) -> No
     )
 
 
+def test_main_sets_frontend_api_proxy_to_backend_port(tmp_path: Path, monkeypatch) -> None:
+    import run_online
+
+    _write_standard_venv(tmp_path)
+    popen_kwargs: list[dict[str, object]] = []
+
+    def _popen(command: list[str], **kwargs: object) -> _FakeProcess:
+        popen_kwargs.append(kwargs)
+        return _FakeProcess()
+
+    monkeypatch.setattr(run_online, "ROOT", tmp_path)
+    monkeypatch.setattr(run_online, "_find_npm", lambda: "npm")
+    monkeypatch.setattr(run_online, "_prepare_web", lambda root, npm: None)
+    monkeypatch.setattr(run_online.subprocess, "Popen", _popen)
+    monkeypatch.setattr(run_online, "_wait_any", lambda processes: 0)
+
+    assert run_online.main(["--no-reload", "--dev-web", "--port", "18020"]) == 0
+    assert popen_kwargs[1]["env"]["VITE_API_PROXY"] == "http://127.0.0.1:18020"
+
+
 def test_main_installs_web_dependencies_when_package_is_missing_or_lock_changes(
     tmp_path: Path,
     monkeypatch,

@@ -189,6 +189,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("[PatrolX] 前端生产构建失败，请检查构建日志", file=sys.stderr)
             return 1
 
+    frontend_env = os.environ.copy()
+    frontend_env["VITE_API_PROXY"] = f"http://{args.host}:{args.port}"
+
     backend = subprocess.Popen(
         backend_command(
             python=python,
@@ -201,6 +204,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     frontend = subprocess.Popen(
         web_command(npm=npm, host=args.web_host, port=args.web_port, dev=args.dev_web),
         cwd=ROOT / "web",
+        env=frontend_env,
     )
     processes = [backend, frontend]
 
