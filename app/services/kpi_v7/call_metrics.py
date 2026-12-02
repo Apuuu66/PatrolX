@@ -141,7 +141,8 @@ def _ensure_call_session_metrics(session: Session) -> None:
             metric_definition_id = metric.metric_definition_id
 
         binding_id = _stable_id("bind", f"{CALL_UNIT_ID}\0{CALL_OBJECT_KEY}\0{metric_definition_id}")
-        if session.get(KpiV7MeasurementBinding, binding_id) is None:
+        binding = session.get(KpiV7MeasurementBinding, binding_id)
+        if binding is None:
             session.add(
                 KpiV7MeasurementBinding(
                     binding_id=binding_id,
@@ -160,6 +161,10 @@ def _ensure_call_session_metrics(session: Session) -> None:
                     updated_at=now,
                 )
             )
+        else:
+            # 兼容旧版本系统预置数据；不要覆盖用户导入或发现的模式。
+            binding.source_path_patterns = [CALL_SOURCE_PATH_PATTERN]
+            binding.updated_at = now
         if session.get(KpiV7MetricTag, (metric_definition_id, "tag_team_focus")) is None:
             session.add(
                 KpiV7MetricTag(

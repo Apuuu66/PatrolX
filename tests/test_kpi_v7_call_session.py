@@ -1,16 +1,16 @@
 import re
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.models.db import ensure_kpi_v7_schema
+from app.models.db import KpiV7MeasurementBinding, ensure_kpi_v7_schema
 from app.models.kpi_v7 import (
     KpiTaskMeasurementUnitSelectionV7,
     KpiTaskMeasurementUnitSummaryV7,
     KpiWindowV7,
 )
-from app.services.kpi_v7.call_metrics import CALL_SOURCE_PATH_PATTERN
+from app.services.kpi_v7.call_metrics import CALL_SOURCE_PATH_PATTERN, ensure_call_session_metrics
 from app.services.kpi_v7.config_snapshot import FIXED_UNIT_IDS, build_config_snapshot
 from app.services.kpi_v7.parser import parse_csv_bytes
 from app.services.kpi_v7.selector import parse_csv_relative_path
@@ -70,6 +70,38 @@ def test_call_session_metrics_seed_with_team_focus(tmp_path: Path) -> None:
     )
     assert len(call_unit["bindings"]) == 32
     assert all(metric["additional_tags"][0]["code"] == "team_focus" for metric in call_unit["metrics"])
+
+
+def test_call_session_seed_repairs_legacy_system_source_patterns(tmp_path: Path) -> None:
+    """旧版系统预置绑定的通配样式必须升级为可执行正则。"""
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'patrolx.db'}")
+    ensure_kpi_v7_schema(engine)
+    with Session(bind=engine) as session:
+        bindings = session.scalars(
+            select(KpiV7MeasurementBinding).where(
+                KpiV7MeasurementBinding.measurement_unit_id == "call_session_api_statistics",
+                KpiV7MeasurementBinding.source == "system",
+                KpiV7MeasurementBinding.state == "confirmed",
+            )
+        ).all()
+        assert bindings
+        for binding in bindings:
+            binding.source_path_patterns = ["kpi/*_Call_Session_API_Statistics_*_0_*.csv"]
+        session.commit()
+
+    ensure_call_session_metrics(engine)
+
+    with Session(bind=engine) as session:
+        bindings = session.scalars(
+            select(KpiV7MeasurementBinding).where(
+                KpiV7MeasurementBinding.measurement_unit_id == "call_session_api_statistics",
+                KpiV7MeasurementBinding.source == "system",
+                KpiV7MeasurementBinding.state == "confirmed",
+            )
+        ).all()
+        assert bindings
+        assert all(binding.source_path_patterns == [CALL_SOURCE_PATH_PATTERN] for binding in bindings)
 
 
 def test_call_session_csv_selector_and_parser() -> None:
