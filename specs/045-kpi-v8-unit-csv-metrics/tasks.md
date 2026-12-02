@@ -20,7 +20,7 @@
 ### 发现与快照（US2/US3）
 
 - [x] T020 实现 `app/services/kpi_v8/discovery.py`：片段词边界匹配 + CSV 内单元名交叉校验（不一致→冲突、缺失→标注）、周期/时间列结构特征判定（非 KPI→忽略清单）、全部候选表头并集、规范化碰撞/重复列冲突、资源匹配（英文名→中文→别名，0 命中→发现指标、多命中→冲突）、`Reliability` 维度定位与缺列错误、对象发现与冻结、数据质量计数、GB18030 回退与编码标注、评估文件选择含 1440m 降级判定（T022 只负责状态标注）；失败测试：US2/US3 验收场景 + 边界情况逐条失败；证据：单元测试全覆盖。
-- [ ] T021 实现 `app/services/kpi_v8/snapshot.py` 快照发布（复用 044 staging→fsync→rename 协议）：`snapshot.json` 冻结配置版本/列/对象/绑定(含忽略)/冲突/pending；失败测试：发布中断不留半成品、重跑幂等；证据：发布协议测试。
+- [x] T021 实现 `app/services/kpi_v8/snapshot.py` 快照发布（复用 044 staging→fsync→rename 协议）：`snapshot.json` 冻结配置版本/列/对象/绑定(含忽略)/冲突/pending；失败测试：发布中断不留半成品、重跑幂等；证据：发布协议测试。
 - [ ] T022 实现 `app/services/kpi_v8/evaluator.py`：有效点 `Reliability=="Reliable"&&Cause==""`、阈值/持续条件/严重级、默认预置（99.9%/5/3 点）、数据状态枚举（含"评估周期内无数据"）、分卷合并策略可配置并进配置快照（FR-037）、逐列×对象结果；失败测试：SC-011 判定矩阵、持续条件、状态枚举违反时失败；证据：判定单测。
 - [ ] T023 重写 `app/inspectors/kpi/measurement.py` 为 v8 语义（PREPARE=发现、INSPECT=评估、rule_version 升级、单文件失败不中断）；`kpi.call_metrics` 服务层退役不再被调度；失败测试：并行编排/verify-one 串行重跑/摘要更新回归；证据：`build.py verify` + `verify-one` 通过。
 - [ ] T024 扩展 CLI 与任务摘要：`kpi_v8/summary.json` 聚合进任务摘要与 API；失败测试：摘要与 snapshot 计数不一致时失败（SC-014）；证据：集成测试。
