@@ -17,6 +17,7 @@ from pydantic import BeforeValidator, ValidationError
 from app.api import kpi_v7, rule_network_assignments_v2
 from app.api.errors import AppError
 from app.api.kpi_v7 import audits, baselines, config, evidence, imports, results, tags
+from app.api.kpi_v8 import resources as kpi_v8_resources
 from app.cli import generate_task_id
 from app.core.checksum import sha256_file
 from app.core.config import settings
@@ -113,6 +114,7 @@ v7_router.include_router(audits.router)
 v7_router.include_router(baselines.router)
 v7_router.include_router(tags.router)
 v8_router = APIRouter(prefix="/api/v8")
+v8_router.include_router(kpi_v8_resources.router)
 DICT_NAMES = ("province", "operator", "product")
 SCENE_CLEANED_REPORT_MESSAGE = "报告已随磁盘现场清理，不可查看；任务详情、规则结果与 KPI 等核心数据仍可在界面查询"
 SCENE_CLEANED_LOG_MESSAGE = "执行日志不入库，已随磁盘现场清理，不可查看"

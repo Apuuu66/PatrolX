@@ -55,6 +55,24 @@ V8_OPERATIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/v8/kpi/pending/{item_id}/resolve"): "resolveKpiPendingItemV8",
 }
 
+IMPLEMENTED_V8_OPERATIONS: set[str] = {
+    "importKpiResourcesV8",
+    "getKpiImportEventV8",
+    "listKpiResourcesV8",
+}
+
+IMPLEMENTED_V8_SCHEMAS: set[str] = {
+    "KpiImportModeV8",
+    "KpiImportStatusV8",
+    "KpiResourceImportCountsV8",
+    "KpiResourceImportErrorV8",
+    "KpiResourceImportResultV8",
+    "KpiResourcePageV8",
+    "KpiResourceSourceV8",
+    "KpiResourceTypeV8",
+    "KpiResourceV8",
+}
+
 V8_SCHEMAS: tuple[str, ...] = (
     "KpiResourceTypeV8",
     "KpiResourceSourceV8",
@@ -396,8 +414,10 @@ def test_result_and_pending_dtos_are_frozen() -> None:
 def test_v8_pending_runtime_manifest_is_exact() -> None:
     spec = _spec()
     pending = json.loads(PENDING_PATH.read_text(encoding="utf-8"))
-    assert pending["operation_ids"] == sorted(V8_OPERATIONS.values())
-    assert pending["component_schemas"] == sorted(V8_SCHEMAS)
+    expected_operations = sorted(set(V8_OPERATIONS.values()) - IMPLEMENTED_V8_OPERATIONS)
+    expected_schemas = sorted(set(V8_SCHEMAS) - IMPLEMENTED_V8_SCHEMAS)
+    assert pending["operation_ids"] == expected_operations
+    assert pending["component_schemas"] == expected_schemas
     assert validate_pending_manifest(pending, spec, namespace="v8") == []
     assert pending["reason"]
     assert pending["cleared_by"]

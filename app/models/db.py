@@ -87,6 +87,11 @@ def session_factory() -> Session:
     return Session(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+def runtime_sqlite_engine() -> Engine:
+    """按当前运行配置创建统一参数的 SQLite 引擎。"""
+    return _create_sqlite_engine(_sqlite_path())
+
+
 def init_db() -> None:
     """初始化当前 v7 schema，并按固定 manifest 幂等清理旧 KPI 表。"""
     path = _sqlite_path()

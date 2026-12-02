@@ -19,13 +19,14 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.models.db import KpiV8ImportEvent, KpiV8Resource
+from app.models.db import KpiV8ImportEvent, KpiV8Resource, runtime_sqlite_engine
 from app.models.kpi_v8 import (
     KpiImportModeV8,
     KpiImportStatusV8,
     KpiResourceImportCountsV8,
     KpiResourceImportErrorV8,
     KpiResourceImportResultV8,
+    KpiResourcePageV8,
     KpiResourceSourceV8,
     KpiResourceTypeV8,
     KpiResourceV8,
@@ -58,6 +59,11 @@ class _ResourceDraft:
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def runtime_engine() -> Engine:
+    """按当前运行配置创建资源目录使用的 SQLite 引擎。"""
+    return runtime_sqlite_engine()
 
 
 def normalize_text_key(value: str) -> str:
@@ -111,12 +117,12 @@ def _parse_csv(payload: bytes) -> tuple[list[_ResourceDraft], list[KpiResourceIm
     missing = [field for field in _REQUIRED_FIELDS if field not in header_map]
     unknown = [name for name in reader.fieldnames if name not in set(header_map.values())]
     errors: list[KpiResourceImportErrorV8] = []
+    if unknown:
+        errors.append(_error(0, ",".join(unknown), None, "unexpected_column", f"CSV 包含未知列: {','.join(unknown)}"))
     if missing:
         errors.append(
             _error(0, ",".join(missing), None, "missing_required_field", f"CSV 缺少必填列: {','.join(missing)}")
         )
-    if unknown:
-        errors.append(_error(0, ",".join(unknown), None, "unexpected_column", f"CSV 包含未知列: {','.join(unknown)}"))
     if errors:
         return [], errors
     assert set(header_map) == set(_REQUIRED_FIELDS) or "uom_code" in header_map
@@ -422,6 +428,51 @@ def _last_committed_result(session: Session, file_sha256: str) -> KpiResourceImp
         except ValueError:
             return None
     return None
+
+
+def list_resources(
+    engine: Engine,
+    *,
+    page: int = 1,
+    page_size: int = 50,
+    resource_type: KpiResourceTypeV8 | None = None,
+    keyword: str | None = None,
+) -> KpiResourcePageV8:
+    """返回资源目录分页；当前数据量有限，先读全表后稳定过滤。"""
+    with Session(bind=engine) as session:
+        rows = repository.list_resources(session)
+    if resource_type is not None:
+        rows = [row for row in rows if row.resource_type == resource_type.value]
+    if keyword:
+        normalized = keyword.casefold()
+        rows = [
+            row
+            for row in rows
+            if normalized in row.resource_id.casefold()
+            or normalized in row.name_zh.casefold()
+            or normalized in row.name_en.casefold()
+            or normalized in row.semantic_key.casefold()
+        ]
+    start = (page - 1) * page_size
+    selected = rows[start : start + page_size]
+    return KpiResourcePageV8(
+        items=[_resource_dto(row) for row in selected],
+        page=page,
+        page_size=page_size,
+        total=len(rows),
+    )
+
+
+def get_import_result(engine: Engine, event_id: str) -> KpiResourceImportResultV8 | None:
+    """读取导入事件结果快照；不存在或旧库缺少快照时返回 None。"""
+    with Session(bind=engine) as session:
+        event = session.get(KpiV8ImportEvent, event_id)
+        if event is None or not isinstance(event.result, dict):
+            return None
+    try:
+        return KpiResourceImportResultV8.model_validate(event.result)
+    except ValueError:
+        return None
 
 
 def import_resources(
