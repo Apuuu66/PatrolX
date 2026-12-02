@@ -21,7 +21,7 @@ from sqlalchemy import (
     inspect,
     text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 from app.core.config import settings
 
@@ -1027,6 +1027,8 @@ class KpiV8Resource(Base):
         String(64), ForeignKey("kpi_v8_import_events.event_id", ondelete="SET NULL"), nullable=True
     )
     revision: Mapped[int] = mapped_column(Integer, default=0)
+
+    fragments: Mapped[list["KpiV8UnitFragment"]] = relationship(back_populates="resource")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -1044,6 +1046,8 @@ class KpiV8UnitFragment(Base):
         String(128), ForeignKey("kpi_v8_resources.resource_id", ondelete="CASCADE"), primary_key=True
     )
     fragment: Mapped[str] = mapped_column(String(256), primary_key=True)
+
+    resource: Mapped[KpiV8Resource] = relationship(back_populates="fragments")
     fragment_override: Mapped[bool] = mapped_column(Boolean, default=False)
     origin: Mapped[str] = mapped_column(String(16))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -1089,6 +1093,7 @@ class KpiV8ImportEvent(Base):
     file_sha256: Mapped[str] = mapped_column(String(64), index=True)
     counts: Mapped[dict] = mapped_column(JSON, default=dict)
     errors: Mapped[list] = mapped_column(JSON, default=list)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     actor: Mapped[str] = mapped_column(String(128))
     request_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -1142,3 +1147,16 @@ def ensure_kpi_v8_schema(engine: Engine) -> None:
         KpiV8Setting.__table__,
     ]
     Base.metadata.create_all(engine, tables=v8_tables)
+    _ensure_kpi_v8_import_event_result_column(engine)
+
+
+def _ensure_kpi_v8_import_event_result_column(engine: Engine) -> None:
+    """旧 v8 库补充导入结果快照列；T012 追加迁移。"""
+
+    inspector = inspect(engine)
+    if not inspector.has_table(KpiV8ImportEvent.__tablename__):
+        return
+    columns = {item["name"] for item in inspector.get_columns(KpiV8ImportEvent.__tablename__)}
+    if "result" not in columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE kpi_v8_import_events ADD COLUMN result JSON"))
