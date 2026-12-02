@@ -340,3 +340,18 @@ def test_representative_boundary_fixture_discovery(tmp_path: Path) -> None:
     assert units["MU_GBK_UNIT"].status == "matched"
     assert units["MU_CALL_SESSION"].status == "format_error"
     assert any(item.kind == "format_error" for item in result.pending)
+
+
+def test_treats_starttime_aliases_as_metadata_not_object_dimension(tmp_path: Path) -> None:
+    """StarTime 是真实包既有时间列写法，不得因规范化结果拼入对象身份。"""
+    _file(
+        tmp_path / "pod_metric_unit_15_0_202612030000.csv",
+        f"{_header()}\n{_rows()}\n",
+    )
+
+    result = discover_task(root=tmp_path, task_id="task-1", units=[_unit()])
+    unit = result.units["MU_POD_METRIC_UNIT"]
+
+    assert "startime" not in unit.dimensions
+    assert "starttime" not in unit.dimensions
+    assert result.units["MU_POD_METRIC_UNIT"].objects[0].object_key == "namespace=ns_a|pod_name=pod_a"

@@ -31,6 +31,7 @@ _META_KEYS = {
     "cause",
     "measurement_unit_name",
     "star_time",
+    "startime",
     "start_time",
     "starttime",
     "end_time",
@@ -49,7 +50,7 @@ _META_KEYS = {
     "原因",
 }
 _RELIABILITY_KEYS = {"reliability", "可靠性"}
-_TIME_KEYS = {"star_time", "start_time", "starttime", "end_time", "endtime", "测量开始时间", "测量结束时间"}
+_TIME_KEYS = {"star_time", "startime", "start_time", "starttime", "end_time", "endtime", "测量开始时间", "测量结束时间"}
 _PERIOD_KEYS = {"period", "period_minute", "period_minutes", "周期", "周期_分钟", "周期分钟"}
 
 
