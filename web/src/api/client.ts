@@ -613,7 +613,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 导入预置指标定义 */
+        /**
+         * 导入预置指标定义
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         post: operations["createKpiImportV7"];
         delete?: never;
         options?: never;
@@ -631,7 +635,7 @@ export interface paths {
         /**
          * 查询测量单元
          * @deprecated
-         * @description 旧版入口，已被 /api/v8/kpi/measurement-units 取代。
+         * @description 旧版入口，已被 /api/v8/kpi/measurement-units 取代。v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
          */
         get: operations["listKpiMeasurementUnitsV7"];
         put?: never;
@@ -649,14 +653,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询测量单元详情 */
+        /**
+         * 查询测量单元详情
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["getKpiMeasurementUnitV7"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** 更新测量单元 */
+        /**
+         * 更新测量单元
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         patch: operations["updateKpiMeasurementUnitV7"];
         trace?: never;
     };
@@ -667,7 +679,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询测量单元对象 */
+        /**
+         * 查询测量单元对象
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["listKpiMeasurementObjectsV7"];
         put?: never;
         post?: never;
@@ -684,7 +700,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询指标定义 */
+        /**
+         * 查询指标定义
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["listKpiMetricDefinitionsV7"];
         put?: never;
         post?: never;
@@ -701,14 +721,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询指标定义详情 */
+        /**
+         * 查询指标定义详情
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["getKpiMetricDefinitionV7"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** 更新指标定义 */
+        /**
+         * 更新指标定义
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         patch: operations["updateKpiMetricDefinitionV7"];
         trace?: never;
     };
@@ -719,7 +747,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询测量绑定 */
+        /**
+         * 查询测量绑定
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["listKpiMeasurementBindingsV7"];
         put?: never;
         post?: never;
@@ -736,14 +768,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询测量绑定详情 */
+        /**
+         * 查询测量绑定详情
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["getKpiMeasurementBindingV7"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** 确认或忽略测量绑定 */
+        /**
+         * 确认或忽略测量绑定
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         patch: operations["resolveKpiMeasurementBindingV7"];
         trace?: never;
     };
@@ -754,10 +794,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询标签字典 */
+        /**
+         * 查询标签字典
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["listKpiTagsV7"];
         put?: never;
-        /** 创建附加标签 */
+        /**
+         * 创建附加标签
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         post: operations["createKpiTagV7"];
         delete?: never;
         options?: never;
@@ -775,11 +823,19 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 删除附加标签 */
+        /**
+         * 删除附加标签
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         delete: operations["deleteKpiTagV7"];
         options?: never;
         head?: never;
-        /** 更新附加标签 */
+        /**
+         * 更新附加标签
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         patch: operations["updateKpiTagV7"];
         trace?: never;
     };
@@ -793,7 +849,7 @@ export interface paths {
         /**
          * 查询基线
          * @deprecated
-         * @description 旧版入口，已被 /api/v8/kpi/baselines 取代。
+         * @description 旧版入口，已被 /api/v8/kpi/baselines 取代。v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
          */
         get: operations["listKpiBaselinesV7"];
         put?: never;
@@ -811,7 +867,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询基线版本 */
+        /**
+         * 查询基线版本
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["listKpiBaselineVersionsV7"];
         put?: never;
         post?: never;
@@ -828,14 +888,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询基线详情 */
+        /**
+         * 查询基线详情
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["getKpiBaselineV7"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** 更新基线值 */
+        /**
+         * 更新基线值
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         patch: operations["updateKpiBaselineV7"];
         trace?: never;
     };
@@ -846,7 +914,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询配置审计 */
+        /**
+         * 查询配置审计
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["listKpiAuditsV7"];
         put?: never;
         post?: never;
@@ -863,7 +935,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询任务 KPI 摘要 */
+        /**
+         * 查询任务 KPI 摘要
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["getKpiTaskSummaryV7"];
         put?: never;
         post?: never;
@@ -880,7 +956,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询任务 KPI 指标结果 */
+        /**
+         * 查询任务 KPI 指标结果
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["listKpiTaskMetricsV7"];
         put?: never;
         post?: never;
@@ -897,7 +977,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查询单条指标证据 */
+        /**
+         * 查询单条指标证据
+         * @deprecated
+         * @description v7 冻结：仅历史任务只读兼容，请迁移 v8。；无替代入口，不适用；v7 冻结，仅历史任务只读兼容。
+         */
         get: operations["getKpiMetricEvidenceV7"];
         put?: never;
         post?: never;
@@ -916,6 +1000,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Import Kpi Resources V8
+         * @description 预览或提交资源目录 CSV 导入。
+         */
         post: operations["importKpiResourcesV8"];
         delete?: never;
         options?: never;
@@ -930,6 +1018,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Get Kpi Import Event V8
+         * @description 读取导入事件结果快照。
+         */
         get: operations["getKpiImportEventV8"];
         put?: never;
         post?: never;
@@ -946,6 +1038,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * List Kpi Resources V8
+         * @description 分页读取资源目录。
+         */
         get: operations["listKpiResourcesV8"];
         put?: never;
         post?: never;
@@ -962,8 +1058,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * List Kpi Measurement Units V8
+         * @description 返回预置、导入和人工新增的动态测量单元。
+         */
         get: operations["listKpiMeasurementUnitsV8"];
         put?: never;
+        /**
+         * Create Kpi Measurement Unit V8
+         * @description 管理员显式新增测量单元，前端可从待处理项预填字段。
+         */
         post: operations["createKpiMeasurementUnitV8"];
         delete?: never;
         options?: never;
@@ -978,12 +1082,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Get Kpi Measurement Unit V8
+         * @description 返回测量单元详情与最近任务观测列。
+         */
         get: operations["getKpiMeasurementUnitV8"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Update Kpi Measurement Unit V8
+         * @description 更新片段覆盖与单元启停；只影响后续任务。
+         */
         patch: operations["updateKpiMeasurementUnitV8"];
         trace?: never;
     };
@@ -995,8 +1107,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /**
+         * Ignore Kpi Unit Column V8
+         * @description 忽略一个测量单元观测列；后续任务持续生效。
+         */
         put: operations["ignoreKpiUnitColumnV8"];
         post?: never;
+        /**
+         * Restore Kpi Unit Column V8
+         * @description 恢复一个测量单元观测列参与后续判定。
+         */
         delete: operations["restoreKpiUnitColumnV8"];
         options?: never;
         head?: never;
@@ -1010,6 +1130,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * List Kpi Discovered Metrics V8
+         * @description 分页读取长期发现指标。
+         */
         get: operations["listKpiDiscoveredMetricsV8"];
         put?: never;
         post?: never;
@@ -1026,6 +1150,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Get Kpi Task Result V8
+         * @description 读取已发布的 KPI v8 任务结果；任务现场清理后保持 410 清理态。
+         */
         get: operations["getKpiTaskResultV8"];
         put?: never;
         post?: never;
@@ -1042,6 +1170,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Get Kpi Evidence V8
+         * @description 读取单个指标对象证据。
+         */
         get: operations["getKpiEvidenceV8"];
         put?: never;
         post?: never;
@@ -1058,7 +1190,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Get Kpi Thresholds V8
+         * @description 返回当前生效阈值配置；未托管时返回预置视图。
+         */
         get: operations["getKpiThresholdsV8"];
+        /**
+         * Put Kpi Thresholds V8
+         * @description 管理员整体保存阈值配置。
+         */
         put: operations["putKpiThresholdsV8"];
         post?: never;
         delete?: never;
@@ -1074,8 +1214,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * List Kpi Baselines V8
+         * @description 分页读取长期基线。
+         */
         get: operations["listKpiBaselinesV8"];
         put?: never;
+        /**
+         * Create Kpi Baseline V8
+         * @description 管理员创建或采纳基线。
+         */
         post: operations["createKpiBaselineV8"];
         delete?: never;
         options?: never;
@@ -1090,6 +1238,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * List Kpi Baseline Suggestions V8
+         * @description 读取最近任务导出的基线建议。
+         */
         get: operations["listKpiBaselineSuggestionsV8"];
         put?: never;
         post?: never;
@@ -1106,6 +1258,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * List Kpi Pending Items V8
+         * @description 分页读取跨任务去重后的待处理项。
+         */
         get: operations["listKpiPendingItemsV8"];
         put?: never;
         post?: never;
@@ -1124,7 +1280,95 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Resolve Kpi Pending Item V8
+         * @description 确认指标冲突或忽略可忽略的待处理项。
+         */
         post: operations["resolveKpiPendingItemV8"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v8/kpi/metrics/discovered/{source_column_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Kpi Discovered Metric V8
+         * @description 更新发现指标忽略状态或管理员显式主行为。
+         */
+        patch: operations["patchKpiDiscoveredMetricV8"];
+        trace?: never;
+    };
+    "/api/v8/kpi/upgrade-notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Kpi Upgrade Notice V8
+         * @description 读取 v8 一次性升级提示。
+         */
+        get: operations["getKpiUpgradeNoticeV8"];
+        put?: never;
+        /**
+         * Acknowledge Kpi Upgrade Notice V8
+         * @description 确认 v8 一次性升级提示；重复确认幂等。
+         */
+        post: operations["acknowledgeKpiUpgradeNoticeV8"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v8/kpi/tasks/{task_id}/result/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Kpi Task Result V8
+         * @description 导出 KPI 结果，行数与任务结果页面一致。
+         */
+        get: operations["exportKpiTaskResultV8"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v8/kpi/tasks/{task_id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare Kpi Task Results V8
+         * @description 按对象和指标读取保留任务快照，跨任务展示当天值和状态。
+         */
+        get: operations["compareKpiTaskResultsV8"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5320,15 +5564,14 @@ export interface components {
             unit_id: string;
             /** Column Key */
             column_key: string;
-            /**
-             * Object Selector
-             * @default null
-             */
-            object_selector: {
+            /** Object Selector */
+            object_selector?: {
                 [key: string]: string;
             } | null;
             /** Value */
             value: number;
+            /** Source Task Id */
+            source_task_id: string;
         };
         /** KpiBaselinePageV8 */
         KpiBaselinePageV8: {
@@ -5341,7 +5584,10 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** @enum {string} */
+        /**
+         * KpiBaselineSourceV8
+         * @enum {string}
+         */
         KpiBaselineSourceV8: "none" | "managed" | "task";
         /** KpiBaselineSuggestionPageV8 */
         KpiBaselineSuggestionPageV8: {
@@ -5379,11 +5625,8 @@ export interface components {
             unit_id: string;
             /** Column Key */
             column_key: string;
-            /**
-             * Object Selector
-             * @default null
-             */
-            object_selector: {
+            /** Object Selector */
+            object_selector?: {
                 [key: string]: string;
             } | null;
             /** Value */
@@ -5395,7 +5638,10 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
-        /** @enum {string} */
+        /**
+         * KpiDataStatusV8
+         * @enum {string}
+         */
         KpiDataStatusV8: "with_data" | "partial_data" | "no_data" | "undecidable" | "out_of_evaluated_period" | "config_conflict";
         /** KpiDiscoveredMetricPageV8 */
         KpiDiscoveredMetricPageV8: {
@@ -5431,18 +5677,12 @@ export interface components {
         KpiEvidencePointV8: {
             /** Timestamp */
             timestamp: string;
-            /**
-             * Value
-             * @default null
-             */
-            value: number | null;
+            /** Value */
+            value?: number | null;
             /** Reliability */
             reliability: string;
-            /**
-             * Cause
-             * @default null
-             */
-            cause: string | null;
+            /** Cause */
+            cause?: string | null;
         };
         /** KpiEvidenceV8 */
         KpiEvidenceV8: {
@@ -5461,11 +5701,20 @@ export interface components {
             /** Points */
             points: components["schemas"]["KpiEvidencePointV8"][];
         };
-        /** @enum {string} */
+        /**
+         * KpiImportModeV8
+         * @enum {string}
+         */
         KpiImportModeV8: "preview" | "commit";
-        /** @enum {string} */
+        /**
+         * KpiImportStatusV8
+         * @enum {string}
+         */
         KpiImportStatusV8: "preview" | "committed" | "failed";
-        /** @enum {string} */
+        /**
+         * KpiJudgmentStatusV8
+         * @enum {string}
+         */
         KpiJudgmentStatusV8: "pass" | "warn" | "fail" | "not_evaluated";
         /** KpiJudgmentV8 */
         KpiJudgmentV8: {
@@ -5479,7 +5728,10 @@ export interface components {
             /** Sustained Required */
             sustained_required: number;
         };
-        /** @enum {string} */
+        /**
+         * KpiMatchStateV8
+         * @enum {string}
+         */
         KpiMatchStateV8: "matched" | "discovered" | "conflict" | "ignored";
         /** KpiMeasurementUnitCreateV8 */
         KpiMeasurementUnitCreateV8: {
@@ -5510,21 +5762,12 @@ export interface components {
         };
         /** KpiMeasurementUnitPatchV8 */
         KpiMeasurementUnitPatchV8: {
-            /**
-             * Fragment
-             * @default null
-             */
-            fragment: string | null;
-            /**
-             * Fragment Override
-             * @default null
-             */
-            fragment_override: boolean | null;
-            /**
-             * Enabled
-             * @default null
-             */
-            enabled: boolean | null;
+            /** Fragment */
+            fragment?: string | null;
+            /** Fragment Override */
+            fragment_override?: boolean | null;
+            /** Enabled */
+            enabled?: boolean | null;
         };
         /** KpiMeasurementUnitV8 */
         KpiMeasurementUnitV8: {
@@ -5544,6 +5787,8 @@ export interface components {
             enabled: boolean;
             /** Observed Columns */
             observed_columns: components["schemas"]["KpiObservedColumnV8"][];
+            /** Last Matched File Count */
+            last_matched_file_count: number;
             /** Created At */
             created_at: string;
             /** Updated At */
@@ -5555,25 +5800,16 @@ export interface components {
             unit_id: string;
             /** Source Column Key */
             source_column_key: string;
-            /**
-             * Metric Resource Id
-             * @default null
-             */
-            metric_resource_id: string | null;
+            /** Metric Resource Id */
+            metric_resource_id?: string | null;
             /** Object Key */
             object_key: string;
             /** Object Name */
             object_name: string;
-            /**
-             * Value
-             * @default null
-             */
-            value: number | null;
-            /**
-             * Unit
-             * @default null
-             */
-            unit: string | null;
+            /** Value */
+            value?: number | null;
+            /** Unit */
+            unit?: string | null;
             /** Evaluated Period */
             evaluated_period: string;
             data_status: components["schemas"]["KpiDataStatusV8"];
@@ -5588,16 +5824,10 @@ export interface components {
             raw_header: string;
             /** Semantic Key */
             semantic_key: string;
-            /**
-             * Display Unit
-             * @default null
-             */
-            display_unit: string | null;
-            /**
-             * Matched Metric Resource Id
-             * @default null
-             */
-            matched_metric_resource_id: string | null;
+            /** Display Unit */
+            display_unit?: string | null;
+            /** Matched Metric Resource Id */
+            matched_metric_resource_id?: string | null;
             match_state: components["schemas"]["KpiMatchStateV8"];
             /** Ignored */
             ignored: boolean;
@@ -5605,25 +5835,22 @@ export interface components {
             source_files: string[];
             data_status: components["schemas"]["KpiDataStatusV8"];
         };
-        /** @enum {string} */
+        /**
+         * KpiPendingActionV8
+         * @enum {string}
+         */
         KpiPendingActionV8: "ignore" | "resolve";
         /** KpiPendingItemV8 */
         KpiPendingItemV8: {
             /** Item Id */
             item_id: string;
             kind: components["schemas"]["KpiPendingKindV8"];
-            /**
-             * Task Id
-             * @default null
-             */
-            task_id: string | null;
+            /** Task Id */
+            task_id?: string | null;
             /** Title */
             title: string;
-            /**
-             * Detail
-             * @default null
-             */
-            detail: string | null;
+            /** Detail */
+            detail?: string | null;
             /** Payload */
             payload: {
                 [key: string]: string;
@@ -5632,7 +5859,10 @@ export interface components {
             /** Created At */
             created_at: string;
         };
-        /** @enum {string} */
+        /**
+         * KpiPendingKindV8
+         * @enum {string}
+         */
         KpiPendingKindV8: "unrecognized_unit" | "metric_conflict" | "discovered_metric" | "format_error";
         /** KpiPendingPageV8 */
         KpiPendingPageV8: {
@@ -5648,18 +5878,15 @@ export interface components {
         /** KpiPendingResolveV8 */
         KpiPendingResolveV8: {
             action: components["schemas"]["KpiPendingActionV8"];
-            /**
-             * Target Resource Id
-             * @default null
-             */
-            target_resource_id: string | null;
-            /**
-             * Note
-             * @default null
-             */
-            note: string | null;
+            /** Target Resource Id */
+            target_resource_id?: string | null;
+            /** Note */
+            note?: string | null;
         };
-        /** @enum {string} */
+        /**
+         * KpiPendingStatusV8
+         * @enum {string}
+         */
         KpiPendingStatusV8: "open" | "resolved" | "ignored";
         /** KpiQualityV8 */
         KpiQualityV8: {
@@ -5689,16 +5916,10 @@ export interface components {
         KpiResourceImportErrorV8: {
             /** Row Number */
             row_number: number;
-            /**
-             * Column
-             * @default null
-             */
-            column: string | null;
-            /**
-             * Resource Id
-             * @default null
-             */
-            resource_id: string | null;
+            /** Column */
+            column?: string | null;
+            /** Resource Id */
+            resource_id?: string | null;
             /** Code */
             code: string;
             /** Message */
@@ -5729,9 +5950,15 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** @enum {string} */
+        /**
+         * KpiResourceSourceV8
+         * @enum {string}
+         */
         KpiResourceSourceV8: "preset" | "import" | "manual";
-        /** @enum {string} */
+        /**
+         * KpiResourceTypeV8
+         * @enum {string}
+         */
         KpiResourceTypeV8: "MU" | "ME" | "UNIT";
         /** KpiResourceV8 */
         KpiResourceV8: {
@@ -5746,18 +5973,18 @@ export interface components {
             name_en: string;
             /** Semantic Key */
             semantic_key: string;
-            /**
-             * Uom Code
-             * @default null
-             */
-            uom_code: string | null;
+            /** Uom Code */
+            uom_code?: string | null;
             source: components["schemas"]["KpiResourceSourceV8"];
             /** Created At */
             created_at: string;
             /** Updated At */
             updated_at: string;
         };
-        /** @enum {string} */
+        /**
+         * KpiSeverityV8
+         * @enum {string}
+         */
         KpiSeverityV8: "warn" | "fail";
         /** KpiTaskResultCountsV8 */
         KpiTaskResultCountsV8: {
@@ -5787,20 +6014,23 @@ export interface components {
             /** Config Version */
             config_version: string;
             status: components["schemas"]["KpiTaskStatusV8"];
-            /**
-             * State Reason
-             * @default null
-             */
-            state_reason: string | null;
+            /** State Reason */
+            state_reason?: string | null;
             /** Units */
             units: components["schemas"]["KpiUnitResultV8"][];
             counts: components["schemas"]["KpiTaskResultCountsV8"];
             /** Pending Total */
             pending_total: number;
         };
-        /** @enum {string} */
+        /**
+         * KpiTaskStatusV8
+         * @enum {string}
+         */
         KpiTaskStatusV8: "ready" | "partial" | "failed";
-        /** @enum {string} */
+        /**
+         * KpiThresholdSourceV8
+         * @enum {string}
+         */
         KpiThresholdSourceV8: "preset" | "managed" | "none";
         /** KpiThresholdV8 */
         KpiThresholdV8: {
@@ -5808,26 +6038,14 @@ export interface components {
             unit_id: string;
             /** Column Key */
             column_key: string;
-            /**
-             * Success Rate Warn Below
-             * @default null
-             */
-            success_rate_warn_below: number | null;
-            /**
-             * Success Rate Fail Below
-             * @default null
-             */
-            success_rate_fail_below: number | null;
-            /**
-             * Failure Count Warn Above
-             * @default null
-             */
-            failure_count_warn_above: number | null;
-            /**
-             * Failure Count Fail Above
-             * @default null
-             */
-            failure_count_fail_above: number | null;
+            /** Success Rate Warn Below */
+            success_rate_warn_below?: number | null;
+            /** Success Rate Fail Below */
+            success_rate_fail_below?: number | null;
+            /** Failure Count Warn Above */
+            failure_count_warn_above?: number | null;
+            /** Failure Count Fail Above */
+            failure_count_fail_above?: number | null;
             /** Sustained Points */
             sustained_points: number;
             severity: components["schemas"]["KpiSeverityV8"];
@@ -5862,6 +6080,63 @@ export interface components {
             object_count: number;
             /** Metrics */
             metrics: components["schemas"]["KpiMetricResultV8"][];
+        };
+        /** KpiComparisonItemV8 */
+        KpiComparisonItemV8: {
+            /** Task Id */
+            task_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "available" | "cleaned" | "not_found";
+            /** Generated At */
+            generated_at: string | null;
+            /** Value */
+            value: number | null;
+            /** Evaluated Period */
+            evaluated_period: string | null;
+            /** Data Status */
+            data_status: string | null;
+            /** Judgment Status */
+            judgment_status: string | null;
+            /** Need Action */
+            need_action: boolean | null;
+        };
+        /** KpiDiscoveredMetricPatchV8 */
+        KpiDiscoveredMetricPatchV8: {
+            /** Ignored */
+            ignored?: boolean | null;
+            primary_behavior?: components["schemas"]["KpiPrimaryBehaviorV8"] | null;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * KpiPrimaryBehaviorV8
+         * @enum {string}
+         */
+        KpiPrimaryBehaviorV8: "display_only" | "success_rate" | "failure_count" | "cpu_guard" | "memory_guard";
+        /** KpiTaskComparisonV8 */
+        KpiTaskComparisonV8: {
+            /** Task Id */
+            task_id: string;
+            /** Unit Id */
+            unit_id: string;
+            /** Source Column Key */
+            source_column_key: string;
+            /** Object Key */
+            object_key: string;
+            /** Items */
+            items: components["schemas"]["KpiComparisonItemV8"][];
+        };
+        /** KpiUpgradeNoticeV8 */
+        KpiUpgradeNoticeV8: {
+            /** Required */
+            required: boolean;
+            /** Message */
+            message: string;
+            /** Acknowledged At */
+            acknowledged_at?: string | null;
         };
     };
     responses: {
@@ -9165,6 +9440,15 @@ export interface operations {
                     "application/json": components["schemas"]["KpiMeasurementUnitPageV8"];
                 };
             };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description 未预期错误 */
             default: {
                 headers: {
@@ -9196,6 +9480,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KpiMeasurementUnitV8"];
+                };
+            };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要管理员权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description 测量单元编码或片段冲突 */
@@ -9238,7 +9540,16 @@ export interface operations {
                     "application/json": components["schemas"]["KpiMeasurementUnitV8"];
                 };
             };
-            /** @description 资源不存在 */
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 测量单元不存在 */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9282,7 +9593,25 @@ export interface operations {
                     "application/json": components["schemas"]["KpiMeasurementUnitV8"];
                 };
             };
-            /** @description 资源不存在 */
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要管理员权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 测量单元不存在 */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9291,7 +9620,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 测量单元片段冲突 */
+            /** @description 测量单元编码或片段冲突 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9323,7 +9652,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 指标列已忽略 */
+            /** @description 指标列治理已生效 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9332,7 +9661,25 @@ export interface operations {
                     "application/json": components["schemas"]["KpiMeasurementUnitV8"];
                 };
             };
-            /** @description 资源不存在 */
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要管理员权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 测量单元不存在 */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9373,7 +9720,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 指标列已恢复 */
+            /** @description 指标列治理已生效 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9382,8 +9729,35 @@ export interface operations {
                     "application/json": components["schemas"]["KpiMeasurementUnitV8"];
                 };
             };
-            /** @description 资源不存在 */
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要管理员权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 测量单元不存在 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 指标列配置冲突 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9423,6 +9797,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KpiDiscoveredMetricPageV8"];
+                };
+            };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description 未预期错误 */
@@ -9474,7 +9857,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 任务结果已清理 */
+            /** @description 任务 KPI 结果已清理 */
             410: {
                 headers: {
                     [name: string]: unknown;
@@ -9526,7 +9909,7 @@ export interface operations {
                     "application/json": components["schemas"]["KpiEvidenceV8"];
                 };
             };
-            /** @description 任务不存在 */
+            /** @description 任务 KPI 证据不存在 */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9535,7 +9918,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 任务结果未就绪或正在生成 */
+            /** @description 任务证据结构不兼容 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9544,7 +9927,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 任务结果已清理 */
+            /** @description 任务 KPI 结果已清理 */
             410: {
                 headers: {
                     [name: string]: unknown;
@@ -9591,6 +9974,15 @@ export interface operations {
                     "application/json": components["schemas"]["KpiThresholdsV8"];
                 };
             };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description 未预期错误 */
             default: {
                 headers: {
@@ -9622,6 +10014,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KpiThresholdsV8"];
+                };
+            };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要管理员权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description 阈值配置版本冲突 */
@@ -9667,6 +10077,15 @@ export interface operations {
                     "application/json": components["schemas"]["KpiBaselinePageV8"];
                 };
             };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description 未预期错误 */
             default: {
                 headers: {
@@ -9698,6 +10117,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KpiBaselineV8"];
+                };
+            };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要管理员权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description 基线身份冲突 */
@@ -9743,6 +10180,15 @@ export interface operations {
                     "application/json": components["schemas"]["KpiBaselineSuggestionPageV8"];
                 };
             };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description 未预期错误 */
             default: {
                 headers: {
@@ -9775,6 +10221,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KpiPendingPageV8"];
+                };
+            };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description 未预期错误 */
@@ -9812,7 +10267,34 @@ export interface operations {
                     "application/json": components["schemas"]["KpiPendingItemV8"];
                 };
             };
-            /** @description 资源不存在 */
+            /** @description 确认请求非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要管理员权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 待处理项不存在 */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9823,6 +10305,268 @@ export interface operations {
             };
             /** @description 待处理项已被处理 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未预期错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchKpiDiscoveredMetricV8: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_column_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiDiscoveredMetricPatchV8"];
+            };
+        };
+        responses: {
+            /** @description 发现指标已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiDiscoveredMetricV8"];
+                };
+            };
+            /** @description 发现指标治理请求无效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要管理员权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 发现指标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未预期错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getKpiUpgradeNoticeV8: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description v8 一次性升级提示状态 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiUpgradeNoticeV8"];
+                };
+            };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未预期错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    acknowledgeKpiUpgradeNoticeV8: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description v8 升级提示已确认 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiUpgradeNoticeV8"];
+                };
+            };
+            /** @description 认证失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 需要管理员权限 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未预期错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    exportKpiTaskResultV8: {
+        parameters: {
+            query?: {
+                format?: "csv" | "excel";
+            };
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description KPI 结果导出文件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description 任务不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 任务 KPI 结果已清理 */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未预期错误 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    compareKpiTaskResultsV8: {
+        parameters: {
+            query: {
+                unit_id: string;
+                source_column_key: string;
+                object_key: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 跨任务 KPI 对比 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiTaskComparisonV8"];
+                };
+            };
+            /** @description 任务不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 任务 KPI 结果已清理 */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -14,7 +14,7 @@ import {
   type TaskStats,
   type TaskSummary,
 } from "../api/http";
-import { getKpiTaskSummaryV7, type KpiTaskSummaryV7 } from "../api/kpiV7";
+import { getKpiTaskResultV8, type KpiTaskResultV8 } from "../api/kpiV8";
 import { AuthProvider } from "../auth/AuthContext";
 import { apiMe, setSession } from "../api/auth";
 import { TABLE_DENSITY_STORAGE_KEY } from "../hooks/useTableDensity";
@@ -46,6 +46,10 @@ vi.mock("../api/http", () => ({
 
 vi.mock("../api/kpiV7", () => ({
   getKpiTaskSummaryV7: vi.fn(),
+}));
+
+vi.mock("../api/kpiV8", () => ({
+  getKpiTaskResultV8: vi.fn(),
 }));
 
 vi.mock("../api/auth", async (importOriginal) => {
@@ -126,66 +130,21 @@ function makePreparation(items: PreparationItem[]): DataPreparation {
   };
 }
 
-function makeKpiSummary(overrides: Partial<KpiTaskSummaryV7> = {}): KpiTaskSummaryV7 {
+function makeKpiResultV8(): KpiTaskResultV8 {
   return {
     task_id: "task-001",
-    result_contract_version: "v7",
-    rule_version: "7.0.0",
-    generation_id: "g-1",
-    published_at: "2026-10-10T00:01:00.000Z",
-    result_state: "ready",
-    state_reason: null,
-    task_context: {
-      province: "江苏",
-      operator: "中国移动",
-      product: "路由器",
-      version: "V1",
-    },
+    status: "ready",
     counts: {
-      measurement_units_total: 2,
-      measurement_units_ready: 2,
-      measurement_units_empty: 0,
-      measurement_units_skipped: 0,
-      measurement_units_unjudgeable: 0,
-      measurement_units_configuration_conflict: 0,
-      measurement_units_data_error: 0,
+      units_total: 2,
+      metrics_total: 20,
       metric_results_total: 20,
-      needs_attention_total: 3,
-      team_focus_total: 10,
-      all_metrics_total: 20,
-      data_error_total: 0,
-      unjudgeable_total: 0,
-      no_baseline_total: 0,
-      evidence_available_total: 20,
+      needs_attention_total: 4,
+      no_data_total: 1,
+      conflict_total: 0,
+      ignored_columns_total: 0,
     },
-    primary_behavior_counts: {
-      display_only: 0,
-      success_rate: 0,
-      failure_count: 0,
-      cpu_guard: 0,
-      memory_guard: 0,
-    },
-    units: [
-      {
-        measurement_unit_id: "pod_metric_unit",
-        measurement_unit_name: "Pod Metric Unit",
-        measurement_unit_name_en: "Pod Metric Unit",
-        measurement_unit_type: "pod_metric_unit",
-        status: "ready",
-        status_reason: null,
-        window: {
-          anchor_date: "2026-10-10",
-          start_at: "2026-10-08T00:00:00.000Z",
-          end_at: "2026-10-10T23:59:59.000Z",
-          timezone: "Asia/Shanghai",
-        },
-        selection: { volume: 0, period_minutes: 15, source_files: [] },
-        metric_results_total: 20,
-        needs_attention_total: 3,
-      },
-    ],
-    ...overrides,
-  };
+    units: [],
+  } as unknown as KpiTaskResultV8;
 }
 
 function renderPage(taskId = "task-001") {
@@ -209,7 +168,7 @@ describe("TaskDetailPage", () => {
     vi.mocked(apiMe).mockResolvedValue({ username: "admin", role: "admin" });
     vi.mocked(api.listInspectors).mockResolvedValue([]);
     vi.mocked(api.getTaskLogs).mockResolvedValue({ task_id: "task-001", entries: [] });
-    vi.mocked(getKpiTaskSummaryV7).mockResolvedValue(makeKpiSummary());
+    vi.mocked(getKpiTaskResultV8).mockResolvedValue(makeKpiResultV8());
   });
 
   it("全通过任务首屏只保留结论 Hero 与全部规则，不出现重点关注提示条", async () => {
@@ -359,7 +318,7 @@ describe("TaskDetailPage", () => {
     expect(screen.getByText(/archive_corrupt/)).toBeDefined();
   });
 
-  it("已有 v7 KPI 结果时提供唯一工作台入口，不展示健康分、风险排序或旧关注页签", async () => {
+  it("使用 v8 结果提供任务详情唯一入口，不展示健康分、风险排序或旧关注页签", async () => {
     vi.mocked(api.getTask).mockResolvedValue(makeTask());
     vi.mocked(api.getSystem).mockResolvedValue(makeSystem());
     setSession("task-detail-test-token", { username: "admin", role: "admin" });
@@ -367,9 +326,9 @@ describe("TaskDetailPage", () => {
     renderPage();
 
     const entry = await screen.findByTestId("task-kpi-entry");
-    await waitFor(() => expect(getKpiTaskSummaryV7).toHaveBeenCalledWith("task-001"));
-    expect(entry.textContent ?? "").toContain("需要处理 3");
-    expect(entry.textContent ?? "").toContain("团队关注 10");
+    await waitFor(() => expect(getKpiTaskResultV8).toHaveBeenCalledWith("task-001"));
+    expect(entry.textContent ?? "").toContain("需要处理 4");
+    expect(entry.textContent ?? "").toContain("指标结果 20");
     expect(screen.getAllByTestId("task-kpi-entry")).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "查看 KPI 巡检结果" })).toHaveLength(1);
     expect(screen.queryByText("健康分")).toBeNull();
@@ -382,7 +341,7 @@ describe("TaskDetailPage", () => {
     expect(await screen.findByTestId("kpi-route")).toBeDefined();
   });
 
-  it("访客查看任务详情时不请求需要登录的 KPI 汇总", async () => {
+  it("访客查看任务详情时不请求需要登录的 KPI 结果", async () => {
     vi.mocked(api.getTask).mockResolvedValue(makeTask());
     vi.mocked(api.getSystem).mockResolvedValue(makeSystem());
 
@@ -391,14 +350,14 @@ describe("TaskDetailPage", () => {
     await waitFor(() => {
       expect(screen.getByTestId("conclusion-hero")).toBeDefined();
     });
-    expect(getKpiTaskSummaryV7).not.toHaveBeenCalled();
+    expect(getKpiTaskResultV8).not.toHaveBeenCalled();
   });
 
-  it("旧任务没有 v7 快照时只展示全量重建动作，不渲染 KPI 降级入口", async () => {
+  it("旧任务没有 v8 结果时只展示全量重建动作，不渲染 KPI 降级入口", async () => {
     vi.mocked(api.getTask).mockResolvedValue(makeTask());
     vi.mocked(api.getSystem).mockResolvedValue(makeSystem());
     setSession("task-detail-test-token", { username: "admin", role: "admin" });
-    vi.mocked(getKpiTaskSummaryV7).mockRejectedValue(
+    vi.mocked(getKpiTaskResultV8).mockRejectedValue(
       new ApiError("kpi_result_not_ready", "任务结果需要重建", 409),
     );
     vi.mocked(api.rebuildTask).mockResolvedValue({ task_id: "task-001" });
@@ -430,30 +389,20 @@ describe("TaskDetailPage", () => {
       makeTask({ stats: makeStats({ total: 0, pass: 0, systems: 1 }) }),
     );
     vi.mocked(api.getSystem).mockResolvedValue(makeSystem({ rules: [], summary: makeStats({ total: 0, pass: 0 }) }));
-    vi.mocked(getKpiTaskSummaryV7).mockResolvedValue(
-      makeKpiSummary({
-        result_state: "empty",
-        state_reason: "no_matching_files",
-        counts: {
-          measurement_units_total: 0,
-          measurement_units_ready: 0,
-          measurement_units_empty: 0,
-          measurement_units_skipped: 0,
-          measurement_units_unjudgeable: 0,
-          measurement_units_configuration_conflict: 0,
-          measurement_units_data_error: 0,
-          metric_results_total: 0,
-          needs_attention_total: 0,
-          team_focus_total: 0,
-          all_metrics_total: 0,
-          data_error_total: 0,
-          unjudgeable_total: 0,
-          no_baseline_total: 0,
-          evidence_available_total: 0,
-        },
-        units: [],
-      }),
-    );
+    vi.mocked(getKpiTaskResultV8).mockResolvedValue({
+      ...makeKpiResultV8(),
+      status: "partial",
+      counts: {
+        units_total: 0,
+        metrics_total: 0,
+        metric_results_total: 0,
+        needs_attention_total: 0,
+        no_data_total: 0,
+        conflict_total: 0,
+        ignored_columns_total: 0,
+      },
+      units: [],
+    });
     setSession("task-detail-test-token", { username: "admin", role: "admin" });
 
     renderPage();
@@ -461,8 +410,7 @@ describe("TaskDetailPage", () => {
     const entry = await screen.findByTestId("task-kpi-entry");
     expect(screen.getByText("规则范围未配置")).toBeTruthy();
     expect(screen.getByText("未选择规则适用网元类型")).toBeTruthy();
-    expect(entry.textContent ?? "").toContain("无结果");
-    expect(entry.textContent ?? "").toContain("任务范围内没有匹配的 KPI 文件");
+    expect(entry.textContent ?? "").toContain("部分结果");
     expect(screen.queryByText("全部通过")).toBeNull();
   });
 });

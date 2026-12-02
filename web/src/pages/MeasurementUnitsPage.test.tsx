@@ -1,20 +1,15 @@
 import { configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
-import {
-  makeMeasurementBindingV7,
-  makeMeasurementObjectV7,
-  makeMeasurementUnitV7,
-  type KpiMeasurementBindingV7,
-  type KpiMeasurementObjectV7,
-  type KpiMeasurementUnitV7,
-} from "../test/kpiV7Fixtures";
+import type {
+  KpiMeasurementUnitV8,
+  KpiObservedColumnV8,
+  KpiPendingItemV8,
+} from "../api/kpiV8";
 import { MeasurementUnitsPage } from "./MeasurementUnitsPage";
 
-// 全量并发运行时 antd 页面渲染较慢，默认 1s 的 findBy 超时会偶发误报。
 configure({ asyncUtilTimeout: 5000 });
 
 const authState = vi.hoisted(() => ({
@@ -31,349 +26,249 @@ vi.mock("../auth/AuthContext", () => ({
   }),
 }));
 
-const mocks = vi.hoisted(() => {
-  class ApiError extends Error {
-    code: string;
-    status: number;
-    detail?: unknown;
-
-    constructor(code: string, message: string, status = 400, detail?: unknown) {
-      super(message);
-      this.name = "ApiError";
-      this.code = code;
-      this.status = status;
-      this.detail = detail;
-    }
-  }
-
-  return { ApiError, get: vi.fn(), patch: vi.fn() };
-});
-
-vi.mock("../api/http", () => ({
-  ApiError: mocks.ApiError,
-  v7Client: { GET: mocks.get, PATCH: mocks.patch },
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  ignore: vi.fn(),
+  listPending: vi.fn(),
+  listUnits: vi.fn(),
+  resolve: vi.fn(),
+  restore: vi.fn(),
+  update: vi.fn(),
 }));
 
-interface GetInit {
-  params?: {
-    path?: Record<string, unknown>;
-    query?: Record<string, unknown>;
+vi.mock("../api/kpiV8", async () => {
+  const actual = await vi.importActual<typeof import("../api/kpiV8")>("../api/kpiV8");
+  return {
+    ...actual,
+    createKpiMeasurementUnitV8: mocks.create,
+    ignoreKpiUnitColumnV8: mocks.ignore,
+    listKpiMeasurementUnitsV8: mocks.listUnits,
+    listKpiPendingItemsV8: mocks.listPending,
+    resolveKpiPendingItemV8: mocks.resolve,
+    restoreKpiUnitColumnV8: mocks.restore,
+    updateKpiMeasurementUnitV8: mocks.update,
+  };
+});
+
+function makeColumn(values: Partial<KpiObservedColumnV8> = {}): KpiObservedColumnV8 {
+  return {
+    source_column_key: "cpu_util",
+    raw_header: "CPU_UTIL",
+    semantic_key: "cpu_util",
+    display_unit: "%",
+    matched_metric_resource_id: "ME_211",
+    match_state: "matched",
+    ignored: false,
+    source_files: ["kpi/pod_metric_unit_15m_0.csv"],
+    data_status: "with_data",
+    ...values,
   };
 }
 
-const podUnit = makeMeasurementUnitV7({
-  measurement_unit_id: "pod_metric_unit",
-  measurement_unit_type: "pod_metric_unit",
-  name_zh: "Pod 指标单元",
-  name_en: "Pod Metric Unit",
-  metric_binding_count: 4,
-  pending_binding_count: 1,
-  conflict_binding_count: 0,
-  revision: 3,
-});
+function makeUnit(values: Partial<KpiMeasurementUnitV8> = {}): KpiMeasurementUnitV8 {
+  return {
+    unit_id: "MU_POD_METRIC_UNIT",
+    code: "MU_POD_METRIC_UNIT",
+    name_zh: "Pod 指标单元",
+    name_en: "Pod Metric Unit",
+    fragment: "pod_metric_unit",
+    fragment_override: false,
+    enabled: true,
+    observed_columns: [makeColumn()],
+    last_matched_file_count: 4,
+    created_at: "2026-12-03T00:00:00Z",
+    updated_at: "2026-12-03T00:00:00Z",
+    ...values,
+  };
+}
 
-const containerUnit = makeMeasurementUnitV7({
-  measurement_unit_id: "container_metric_unit",
-  measurement_unit_type: "container_metric_unit",
+function makePending(values: Partial<KpiPendingItemV8> = {}): KpiPendingItemV8 {
+  return {
+    item_id: "pending-1",
+    kind: "metric_conflict",
+    task_id: "task-1",
+    title: "CPU_UTIL 存在多个资源命中",
+    detail: "请确认资源后再参与后续判定",
+    payload: { unit_id: "MU_POD_METRIC_UNIT" },
+    status: "open",
+    created_at: "2026-12-03T00:00:00Z",
+    ...values,
+  };
+}
+
+const podUnit = makeUnit({
+  observed_columns: [
+    makeColumn(),
+    makeColumn({
+      source_column_key: "NEW_COLUMN",
+      raw_header: "NEW_COLUMN",
+      semantic_key: "new_column",
+      matched_metric_resource_id: null,
+      match_state: "discovered",
+      display_unit: null,
+      ignored: false,
+    }),
+    makeColumn({
+      source_column_key: "NOISY",
+      raw_header: "NOISY",
+      semantic_key: "noisy",
+      matched_metric_resource_id: null,
+      match_state: "conflict",
+      display_unit: null,
+      ignored: false,
+    }),
+    makeColumn({
+      source_column_key: "DISABLED",
+      raw_header: "DISABLED",
+      semantic_key: "disabled",
+      matched_metric_resource_id: "ME_212",
+      match_state: "ignored",
+      ignored: true,
+    }),
+  ],
+});
+const containerUnit = makeUnit({
+  unit_id: "MU_CONTAINER_METRIC_UNIT",
+  code: "MU_CONTAINER_METRIC_UNIT",
   name_zh: "Container 指标单元",
   name_en: "Container Metric Unit",
-  metric_binding_count: 20,
-  pending_binding_count: 0,
-  conflict_binding_count: 1,
-  revision: 5,
+  fragment: "container_metric_unit",
+  enabled: false,
+  last_matched_file_count: 0,
+  observed_columns: [makeColumn({ source_column_key: "MEM", raw_header: "MEM_UTIL" })],
 });
 
-const outOfScopeUnit = makeMeasurementUnitV7({
-  measurement_unit_id: "node_metric_unit",
-  measurement_unit_type: "node_metric_unit" as never,
-  name_zh: "Node 指标单元",
-  name_en: "Node Metric Unit",
-  metric_binding_count: 9,
-  pending_binding_count: 0,
-  conflict_binding_count: 0,
-});
-
-const conflictObject = makeMeasurementObjectV7({
-  object_key: "lbc-pod-cspmshu",
-  display_name: "负载均衡 Pod",
-  binding_count: 3,
-  metric_count: 3,
-  lifecycle_state: "conflict",
-  origin_task_id: "task-1",
-  origin_file: "kpi/pod.csv",
-});
-
-const confirmedObject = makeMeasurementObjectV7({
-  object_key: "cache-pod-cspmshu",
-  display_name: "缓存服务 Pod",
-  binding_count: 0,
-  metric_count: 0,
-  lifecycle_state: "confirmed",
-  origin_task_id: "task-1",
-  origin_file: "kpi/pod.csv",
-});
-
-const pendingObject = makeMeasurementObjectV7({
-  object_key: "meshu-pod-cspmshu",
-  display_name: "网格 Pod",
-  binding_count: 2,
-  metric_count: 2,
-  lifecycle_state: "pending",
-});
-
-const containerObject = makeMeasurementObjectV7({
-  measurement_unit_id: "container_metric_unit",
-  object_key: "umf-container-cspmshu",
-  display_name: "缓存服务 Container",
-  lifecycle_state: "confirmed",
-  origin_file: "kpi/container.csv",
-});
-
-const candidateBinding = makeMeasurementBindingV7({
-  binding_id: "binding-candidate",
-  object_key: "lbc-pod-cspmshu",
-  metric_name_zh: "CPU Max Usage(%)",
-  source_column: "CPU Max Usage(%)",
-  state: "candidate",
-  origin_task_id: "task-1",
-  origin_file: "kpi/pod.csv",
-  diagnostic: "首次发现，待确认",
-});
-
-const conflictBinding = makeMeasurementBindingV7({
-  binding_id: "binding-conflict",
-  object_key: "cache-pod-cspmshu",
-  metric_name_zh: "内存使用率(%)",
-  source_column: "Memory Usage(%)",
-  state: "conflict",
-  origin_task_id: "task-1",
-  origin_file: "kpi/pod.csv",
-  diagnostic: "来源列与已确认绑定冲突",
-});
+const pendingItem = makePending();
 
 function installHappyPath(options: {
-  units?: KpiMeasurementUnitV7[];
-  objects?: KpiMeasurementObjectV7[];
-  bindings?: KpiMeasurementBindingV7[];
-} = {}): void {
+  units?: KpiMeasurementUnitV8[];
+  pending?: KpiPendingItemV8[];
+} = {}) {
   const units = options.units ?? [podUnit, containerUnit];
-  mocks.get.mockImplementation(async (path: string, init?: GetInit) => {
-    if (path === "/api/v7/kpi/measurement-units") {
-      return { data: { items: units, page: 1, page_size: 200, total: units.length }, error: undefined };
-    }
-    if (path === "/api/v7/kpi/measurement-units/{measurement_unit_id}/objects") {
-      const unitId = String(init?.params?.path?.measurement_unit_id);
-      const items =
-        options.objects ??
-        (unitId === "container_metric_unit"
-          ? [containerObject]
-          : [conflictObject, confirmedObject, pendingObject]);
-      return { data: { items, page: 1, page_size: 20, total: items.length }, error: undefined };
-    }
-    if (path === "/api/v7/kpi/measurement-bindings") {
-      const state = init?.params?.query?.state;
-      const items = options.bindings ?? (state === "conflict" ? [conflictBinding] : [candidateBinding]);
-      return { data: { items, page: 1, page_size: 100, total: items.length }, error: undefined };
-    }
-    throw new Error(`unexpected request: ${path}`);
+  const pending = options.pending ?? [pendingItem];
+  mocks.listUnits.mockResolvedValue({
+    items: units,
+    page: 1,
+    page_size: 200,
+    total: units.length,
+  });
+  mocks.listPending.mockResolvedValue({
+    items: pending,
+    page: 1,
+    page_size: 200,
+    total: pending.length,
   });
 }
 
 function renderPage() {
   return render(
-    <MemoryRouter>
-      <App>
-        <MeasurementUnitsPage />
-      </App>
+    <MemoryRouter initialEntries={["/measurement-units"]}>
+      <MeasurementUnitsPage />
     </MemoryRouter>,
   );
 }
 
 beforeEach(() => {
-  authState.user = null;
-  authState.canWrite = false;
-  mocks.get.mockReset();
-  mocks.patch.mockReset();
+  Object.values(mocks).forEach((mock) => mock.mockReset());
+  authState.user = { username: "admin", role: "admin" };
+  authState.canWrite = true;
 });
 
-describe("MeasurementUnitsPage v7 测量单元配置", () => {
-  it("只展示固定 Pod/Container 两类测量单元，不提供创建第三类入口", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
-    installHappyPath({ units: [podUnit, containerUnit, outOfScopeUnit] });
-    renderPage();
-
-    expect(await screen.findByRole("heading", { name: "Pod Metric Unit" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Container Metric Unit" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Node Metric Unit" })).toBeNull();
-    expect(
-      screen.getByText(/范围固定：只启用 Pod Metric Unit 和 Container Metric Unit/),
-    ).toBeTruthy();
-    expect(screen.getByText(/已排除范围外测量单元/)).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: /新增测量单元|创建测量单元|添加测量单元/ }),
-    ).toBeNull();
-  });
-
-  it("按选中测量单元读取对象列表，并展示来源任务与文件", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
+describe("MeasurementUnitsPage v8", () => {
+  it("展示动态测量单元、观测指标列和待处理总览", async () => {
     installHappyPath();
     renderPage();
 
-    expect(await screen.findByText("缓存服务 Pod")).toBeTruthy();
-    const objectCall = mocks.get.mock.calls.find(
-      ([path]) => path === "/api/v7/kpi/measurement-units/{measurement_unit_id}/objects",
-    );
-    expect(objectCall?.[1]).toMatchObject({
-      params: {
-        path: { measurement_unit_id: "pod_metric_unit" },
-        query: { page: 1, page_size: 20 },
-      },
-    });
-    expect(screen.getAllByText("task-1").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("kpi/pod.csv").length).toBeGreaterThan(0);
+    expect(await screen.findByRole("heading", { name: "Pod 指标单元" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Container 指标单元" })).toBeTruthy();
+    expect(screen.getByTestId("kpi-v8-unit-total").textContent).toBe("2");
+    expect(screen.getByTestId("kpi-v8-unit-enabled").textContent).toBe("1");
+    expect(screen.getByTestId("kpi-v8-pending-total").textContent).toBe("1");
+    expect(screen.getByText("CPU_UTIL")).toBeTruthy();
+    expect(screen.getByText("NEW_COLUMN")).toBeTruthy();
+    expect(screen.getByText("4 个最近匹配文件")).toBeTruthy();
+    expect(screen.getAllByText(/资源目录只描述资源本身，不建立单元与指标关系/).length).toBeGreaterThan(0);
+    expect(mocks.listUnits).toHaveBeenCalledWith({ page: 1, page_size: 200 });
+    expect(mocks.listPending).toHaveBeenCalledWith({ page: 1, page_size: 200, status: "open" });
   });
 
-  it("对象状态直接使用 lifecycle_state，不从绑定数量派生", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
+  it("管理员可修改文件识别片段并提示影响范围", async () => {
     installHappyPath();
+    const updated = { ...podUnit, fragment: "pod_prod", fragment_override: true };
+    mocks.update.mockResolvedValue(updated);
     renderPage();
 
-    const objectPanel = await screen.findByRole("region", { name: "对象范围" });
-    const conflictRow = (await within(objectPanel).findByText("负载均衡 Pod")).closest("tr");
-    expect(within(conflictRow as HTMLElement).getByText("冲突")).toBeTruthy();
-    expect(within(conflictRow as HTMLElement).queryByText("正常")).toBeNull();
+    const card = (await screen.findByRole("region", { name: /Pod 指标单元/ })).closest(
+      "[data-testid='kpi-v8-unit-card']",
+    ) as HTMLElement;
+    await userEvent.click(within(card).getByRole("button", { name: "编辑片段" }));
+    const input = within(card).getByLabelText("文件识别片段");
+    await userEvent.clear(input);
+    await userEvent.type(input, "pod_prod");
+    await userEvent.click(within(card).getByRole("button", { name: "保存片段" }));
 
-    const confirmedRow = within(objectPanel).getByText("缓存服务 Pod").closest("tr");
-    expect(within(confirmedRow as HTMLElement).getByText("正常")).toBeTruthy();
-
-    const pendingRow = within(objectPanel).getByText("网格 Pod").closest("tr");
-    expect(within(pendingRow as HTMLElement).getByText("待补充")).toBeTruthy();
-  });
-
-  it("切换测量单元后清空旧对象，并按新单元重新读取", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
-    installHappyPath();
-    renderPage();
-
-    expect(await screen.findByText("缓存服务 Pod")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "选择 Container Metric Unit" }));
-
-    await waitFor(() => expect(screen.queryByText("缓存服务 Pod")).toBeNull());
-    expect(await screen.findByText("缓存服务 Container")).toBeTruthy();
-    const objectCalls = mocks.get.mock.calls.filter(
-      ([path]) => path === "/api/v7/kpi/measurement-units/{measurement_unit_id}/objects",
-    );
-    expect(
-      objectCalls.some(
-        ([, init]) =>
-          (init as GetInit | undefined)?.params?.path?.measurement_unit_id === "container_metric_unit",
-      ),
-    ).toBe(true);
-  });
-
-  it("管理员停用测量单元时携带当前 revision，且保留配置", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
-    installHappyPath();
-    mocks.patch.mockResolvedValue({
-      data: { ...podUnit, inspection_enabled: false, revision: 4 },
-      error: undefined,
-    });
-    renderPage();
-
-    await screen.findByRole("heading", { name: "Pod Metric Unit" });
-    await userEvent.click(screen.getByRole("switch", { name: "停用 Pod Metric Unit" }));
-
-    await waitFor(() => expect(mocks.patch).toHaveBeenCalledTimes(1));
-    expect(mocks.patch).toHaveBeenCalledWith(
-      "/api/v7/kpi/measurement-units/{measurement_unit_id}",
-      expect.objectContaining({
-        params: { path: { measurement_unit_id: "pod_metric_unit" } },
-        body: {
-          expected_revision: 3,
-          name_zh: null,
-          name_en: null,
-          inspection_enabled: false,
-          change_reason: null,
-        },
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenCalledWith("MU_POD_METRIC_UNIT", {
+        fragment: "pod_prod",
+        fragment_override: true,
       }),
     );
-    expect(await screen.findByText("已停用 · 配置保留")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Pod Metric Unit" })).toBeTruthy();
-    expect(screen.getByText(/只影响后续巡检/)).toBeTruthy();
+    expect(await within(card).findByText("pod_prod")).toBeTruthy();
+    expect(within(card).getByText(/影响后续任务文件匹配/)).toBeTruthy();
   });
 
-  it("viewer 只读，不展示测量单元启停开关", async () => {
+  it("管理员可忽略冲突列并恢复已忽略列", async () => {
+    installHappyPath();
+    const updated = {
+      ...podUnit,
+      observed_columns: podUnit.observed_columns.map((column) =>
+        column.source_column_key === "NOISY" ? { ...column, ignored: true } : column,
+      ),
+    };
+    mocks.ignore.mockResolvedValue(updated);
+    mocks.restore.mockResolvedValue(podUnit);
+    renderPage();
+
+    const card = (await screen.findByRole("region", { name: /Pod 指标单元/ })).closest(
+      "[data-testid='kpi-v8-unit-card']",
+    ) as HTMLElement;
+    await userEvent.click(within(card).getByRole("button", { name: "忽略 NOISY" }));
+    await waitFor(() => expect(mocks.ignore).toHaveBeenCalledWith("MU_POD_METRIC_UNIT", "NOISY"));
+    expect(await within(card).findByText("已忽略")).toBeTruthy();
+
+    await userEvent.click(within(card).getByRole("button", { name: "恢复 NOISY" }));
+    await waitFor(() => expect(mocks.restore).toHaveBeenCalledWith("MU_POD_METRIC_UNIT", "NOISY"));
+    expect(await within(card).findByText("冲突")).toBeTruthy();
+  });
+
+  it("可忽略待处理项并刷新总览", async () => {
+    installHappyPath();
+    mocks.resolve.mockResolvedValue({ ...pendingItem, status: "ignored" });
+    renderPage();
+
+    await screen.findByTestId("kpi-v8-pending-list");
+    await userEvent.click(screen.getByRole("button", { name: "忽略 CPU_UTIL 存在多个资源命中" }));
+
+    await waitFor(() =>
+      expect(mocks.resolve).toHaveBeenCalledWith("pending-1", {
+        action: "ignore",
+        note: "由测量单元页标记忽略",
+      }),
+    );
+    await waitFor(() => expect(mocks.listUnits).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.listPending).toHaveBeenCalledTimes(2));
+  });
+
+  it("viewer 只读，不展示治理操作", async () => {
     authState.user = { username: "viewer", role: "viewer" };
     authState.canWrite = false;
     installHappyPath();
     renderPage();
 
-    await screen.findByRole("heading", { name: "Pod Metric Unit" });
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Pod 指标单元" })).toBeTruthy();
+    expect(screen.queryAllByRole("switch")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "编辑片段" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /忽略 NOISY/ })).toBeNull();
     expect(screen.getAllByText("只读").length).toBeGreaterThan(0);
-  });
-
-  it("discovery 视图按候选/冲突状态读取绑定，并保留来源证据", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
-    installHappyPath();
-    renderPage();
-
-    await screen.findByText("缓存服务 Pod");
-    expect((await screen.findAllByText("CPU Max Usage(%)")).length).toBeGreaterThan(0);
-    expect(screen.getByText("首次发现，待确认")).toBeTruthy();
-    const candidateCall = mocks.get.mock.calls.find(
-      ([path, init]) =>
-        path === "/api/v7/kpi/measurement-bindings" &&
-        (init as GetInit | undefined)?.params?.query?.state === "candidate",
-    );
-    expect(candidateCall).toBeDefined();
-
-    const discovery = screen.getByRole("region", { name: "识别候选与冲突" });
-    await userEvent.click(within(discovery).getByRole("radio", { name: /冲突/ }), { pointerEventsCheck: 0 });
-
-    await waitFor(() => {
-      expect(
-        mocks.get.mock.calls.some(
-          ([path, init]) =>
-            path === "/api/v7/kpi/measurement-bindings" &&
-            (init as GetInit | undefined)?.params?.query?.state === "conflict",
-        ),
-      ).toBe(true);
-    });
-    expect(await within(discovery).findByText("内存使用率(%)")).toBeTruthy();
-    expect(within(discovery).getByText("来源列与已确认绑定冲突")).toBeTruthy();
-  });
-
-  it("对象加载失败时展示错误并可重试", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
-    let objectAttempts = 0;
-    mocks.get.mockImplementation(async (path: string, init?: GetInit) => {
-      if (path === "/api/v7/kpi/measurement-units") {
-        return { data: { items: [podUnit, containerUnit], page: 1, page_size: 200, total: 2 }, error: undefined };
-      }
-      if (path === "/api/v7/kpi/measurement-units/{measurement_unit_id}/objects") {
-        objectAttempts += 1;
-        if (objectAttempts === 1) {
-          return { data: undefined, error: { code: "object_load_failed", message: "对象读取失败" } };
-        }
-        return { data: { items: [confirmedObject], page: 1, page_size: 20, total: 1 }, error: undefined };
-      }
-      if (path === "/api/v7/kpi/measurement-bindings") {
-        return { data: { items: [], page: 1, page_size: 100, total: 0 }, error: undefined };
-      }
-      throw new Error(`unexpected request: ${path}`);
-    });
-    renderPage();
-
-    expect(await screen.findByText("对象加载失败")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /重试/ }));
-    expect(await screen.findByText("缓存服务 Pod")).toBeTruthy();
   });
 });

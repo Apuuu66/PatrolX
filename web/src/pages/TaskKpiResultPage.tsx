@@ -1,614 +1,410 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Alert, Button, Empty } from "antd";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 
-import { ApiError } from "../api/http";
-import { KpiEvidenceDrawer } from "../components/kpi-v7/KpiEvidenceDrawer";
-import { KpiResultFilters } from "../components/kpi-v7/KpiResultFilters";
-import { KpiResultViews } from "../components/kpi-v7/KpiResultViews";
-import {
-  EMPTY_KPI_RESULT_FILTER,
-  filterMetricResults,
-  type KpiResultFilterState,
-} from "../components/kpi-v7/kpiV7Filters";
-import {
-  getKpiTaskSummaryV7,
-  listKpiTaskMetricsV7,
-  type KpiMetricResultPageV7,
-  type KpiMetricResultV7,
-  type KpiResultStateV7,
-  type KpiResultViewV7,
-  type KpiStateReasonV7,
-  type KpiTaskSummaryV7,
-} from "../api/kpiV7";
+import type {
+  KpiEvidenceV8,
+  KpiMetricResultV8,
+  KpiTaskComparisonV8,
+  KpiTaskResultV8,
+} from "../api/kpiV8";
+import { compareKpiTaskResultsV8, getKpiEvidenceV8, getKpiTaskResultV8 } from "../api/kpiV8";
 
-type PageErrorKind = "cleaned" | "rebuild" | "busy" | "error";
-type SummaryStatus = "loading" | "ready" | PageErrorKind;
+type PageStatus = "loading" | "ready" | "error";
 
-interface PageError {
-  kind: PageErrorKind;
-  message: string;
+const STATUS_LABELS: Record<KpiMetricResultV8["judgment"]["status"], string> = {
+  pass: "通过",
+  warn: "告警",
+  fail: "失败",
+  not_evaluated: "未判定",
+};
+
+const STATUS_CLASS: Record<KpiMetricResultV8["judgment"]["status"], string> = {
+  pass: "is-pass",
+  warn: "is-warn",
+  fail: "is-fail",
+  not_evaluated: "is-missing",
+};
+
+function statusOrder(metric: KpiMetricResultV8): number {
+  if (metric.judgment.need_action) {
+    return metric.judgment.status === "fail" ? 0 : 1;
+  }
+  if (metric.judgment.status === "pass") return 2;
+  return 3;
 }
 
-const VIEW_ORDER: KpiResultViewV7[] = ["needs_attention", "team_focus", "all"];
+function statusLabel(metric: KpiMetricResultV8): string {
+  if (metric.data_status === "config_conflict") return "冲突";
+  if (metric.judgment.status === "not_evaluated") return "缺失";
+  return STATUS_LABELS[metric.judgment.status];
+}
 
-const VIEW_META: Record<
-  KpiResultViewV7,
-  {
-    label: string;
-    count: (summary: KpiTaskSummaryV7) => number;
-    emptyTitle: string;
-    emptyDescription: string;
-  }
-> = {
-  needs_attention: {
-    label: "需处理",
-    count: (summary) => summary.counts.needs_attention_total,
-    emptyTitle: "当前没有需要处理的指标",
-    emptyDescription: "需处理视图只包含关注、无法判定和数据异常结果。",
-  },
-  team_focus: {
-    label: "团队关注",
-    count: (summary) => summary.counts.team_focus_total,
-    emptyTitle: "当前没有团队关注指标",
-    emptyDescription: "团队关注只是普通附加标签，可在“指标与标签”中为指标分配该标签。",
-  },
-  all: {
-    label: "全部指标",
-    count: (summary) => summary.counts.all_metrics_total,
-    emptyTitle: "当前任务没有 KPI 指标",
-    emptyDescription: "请检查测量单元启停与指标绑定，完成重建后再刷新当前结果。",
-  },
-};
+function qualityLabel(metric: KpiMetricResultV8): string {
+  if (metric.data_status === "config_conflict") return "配置冲突";
+  if (metric.data_status === "no_data") return `缺失 ${metric.quality.missing_rows} 行`;
+  if (metric.data_status === "partial_data") return `部分数据 · 缺失 ${metric.quality.missing_rows} 行`;
+  return `${metric.quality.reliable_rows} / ${metric.quality.total_rows} 有效行`;
+}
 
-const RESULT_STATE_LABELS: Record<KpiResultStateV7, string> = {
-  ready: "结果完整",
-  partial: "部分结果",
-  empty: "无结果",
-  unjudgeable: "无法判定",
-};
-
-const STATE_REASON_COPY: Record<KpiStateReasonV7, string> = {
-  no_matching_files: "任务范围内没有匹配的 KPI 文件",
-  no_effective_points: "任务范围内没有有效 KPI 数据点",
-  no_valid_start_time: "没有可用的有效开始时间",
-  no_confirmed_bindings: "没有已确认的指标绑定，请先完成 KPI 配置",
-  partial_source_errors: "部分数据源解析失败，已发布结果不包含失败文件",
-  configuration_conflict: "测量单元配置存在冲突，请先完成配置核对",
-};
-
-function classifyError(error: unknown): PageError {
-  if (error instanceof ApiError) {
-    if (error.code === "scene_cleaned") {
-      return { kind: "cleaned", message: "任务数据已清理" };
-    }
-    if (error.code === "kpi_result_not_ready") {
-      return { kind: "rebuild", message: "当前任务需要重建" };
-    }
-    if (error.code === "kpi_result_busy") {
-      return { kind: "busy", message: "KPI 结果正在发布" };
-    }
-    return { kind: "error", message: error.message };
-  }
-  return {
-    kind: "error",
-    message: error instanceof Error ? error.message : "请求失败，请稍后重试",
-  };
+function judgmentDetail(metric: KpiMetricResultV8): string {
+  const baseline = metric.judgment.baseline_source === "none" ? "无基线" : "基线已匹配";
+  const threshold = metric.judgment.threshold_source === "none" ? "无阈值" : "阈值已匹配";
+  const sustained =
+    metric.judgment.sustained_points < metric.judgment.sustained_required
+      ? `连续 ${metric.judgment.sustained_points}/${metric.judgment.sustained_required} 点`
+      : "满足持续条件";
+  return `${threshold} · ${baseline} · ${sustained}`;
 }
 
 function formatTimestamp(value: string): string {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(date);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai",
+        dateStyle: "short",
+        timeStyle: "short",
+        hour12: false,
+      }).format(date);
 }
 
-function PageSkeleton() {
-  return (
-    <div className="kpi-v7-skeleton" role="status" aria-busy="true" aria-label="正在读取 KPI 结果">
-      <span className="kpi-v7-skeleton-bar is-wide" aria-hidden="true" />
-      <span className="kpi-v7-skeleton-bar" aria-hidden="true" />
-      <span className="kpi-v7-skeleton-bar is-short" aria-hidden="true" />
-      <span className="kpi-v7-sr-only">正在读取 KPI 结果…</span>
-    </div>
-  );
-}
-
-function FullPageState({
-  status,
-  message,
-  onRetry,
-  onBack,
+function EvidenceDrawer({
+  metric,
+  onClose,
+  taskId,
 }: {
-  status: Exclude<SummaryStatus, "loading" | "ready">;
-  message: string;
-  onRetry: () => void;
-  onBack: () => void;
+  metric: KpiMetricResultV8;
+  onClose: () => void;
+  taskId: string;
 }) {
-  if (status === "cleaned") {
-    return (
-      <section className="kpi-v7-state-card" role="alert">
-        <span className="kpi-v7-state-mark" aria-hidden="true">
-          !
-        </span>
-        <div>
-          <h2>任务数据已清理</h2>
-          <p>该任务的 KPI 结果文件已按保留策略清理，历史快照不可再查看。</p>
-        </div>
-        <button type="button" className="kpi-v7-button" onClick={onBack}>
-          返回任务详情
-        </button>
-      </section>
-    );
-  }
-
-  if (status === "rebuild") {
-    return (
-      <section className="kpi-v7-state-card" role="alert">
-        <span className="kpi-v7-state-mark" aria-hidden="true">
-          !
-        </span>
-        <div>
-          <h2>当前任务需要重建</h2>
-          <p>该任务没有 v7 KPI 结果快照。旧结果不迁移，也不参与本次判读。</p>
-        </div>
-        <button type="button" className="kpi-v7-button is-primary" onClick={onBack}>
-          返回任务详情并重建
-        </button>
-      </section>
-    );
-  }
-
-  if (status === "busy") {
-    return (
-      <section className="kpi-v7-state-card" role="status" aria-label="KPI 结果忙碌">
-        <span className="kpi-v7-state-mark is-busy" aria-hidden="true">
-          …
-        </span>
-        <div>
-          <h2>{message}</h2>
-          <p>结果正在发布或被其他请求占用，请稍后重试。</p>
-        </div>
-        <button type="button" className="kpi-v7-button is-primary" onClick={onRetry}>
-          重试
-        </button>
-      </section>
-    );
-  }
-
-  return (
-    <section className="kpi-v7-state-card" role="alert">
-      <span className="kpi-v7-state-mark" aria-hidden="true">
-        !
-      </span>
-      <div>
-        <h2>KPI 结果加载失败</h2>
-        <p>{message}</p>
-      </div>
-      <button type="button" className="kpi-v7-button is-primary" onClick={onRetry}>
-        重试
-      </button>
-    </section>
-  );
-}
-
-function InlineMetricsState({
-  error,
-  onRetry,
-  onBack,
-}: {
-  error: PageError;
-  onRetry: () => void;
-  onBack: () => void;
-}) {
-  if (error.kind === "cleaned") {
-    return (
-      <div className="kpi-v7-inline-state" role="alert">
-        <div>
-          <h3>任务数据已清理</h3>
-          <p>该任务的 KPI 结果文件已按保留策略清理，历史快照不可再查看。</p>
-        </div>
-        <button type="button" className="kpi-v7-button" onClick={onBack}>
-          返回任务详情
-        </button>
-      </div>
-    );
-  }
-
-  if (error.kind === "rebuild") {
-    return (
-      <div className="kpi-v7-inline-state" role="alert">
-        <div>
-          <h3>当前任务需要重建</h3>
-          <p>该任务没有 v7 KPI 结果快照。旧结果不迁移，也不参与本次判读。</p>
-        </div>
-        <button type="button" className="kpi-v7-button" onClick={onBack}>
-          返回任务详情并重建
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="kpi-v7-inline-state" role="alert">
-      <div>
-        <h3>{error.kind === "busy" ? "KPI 结果正在发布" : "KPI 结果加载失败"}</h3>
-        <p>{error.kind === "busy" ? "结果正在发布或被其他请求占用，请稍后重试。" : error.message}</p>
-      </div>
-      <button type="button" className="kpi-v7-button" onClick={onRetry}>
-        重试
-      </button>
-    </div>
-  );
-}
-
-function TaskKpiResultPageContent({ taskId }: { taskId: string }) {
-  const navigate = useNavigate();
-  const [summary, setSummary] = useState<KpiTaskSummaryV7 | null>(null);
-  const [summaryStatus, setSummaryStatus] = useState<SummaryStatus>("loading");
-  const [summaryError, setSummaryError] = useState<PageError | null>(null);
-  const [summaryRefreshing, setSummaryRefreshing] = useState(false);
-  const [metricsPage, setMetricsPage] = useState<KpiMetricResultPageV7 | null>(null);
-  const [metricsStatus, setMetricsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [metricsError, setMetricsError] = useState<PageError | null>(null);
-  const [view, setView] = useState<KpiResultViewV7>("needs_attention");
-  const [filters, setFilters] = useState<KpiResultFilterState>(EMPTY_KPI_RESULT_FILTER);
-  const [inspectedResult, setInspectedResult] = useState<KpiMetricResultV7 | null>(null);
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const summaryRequest = useRef(0);
-  const metricsRequest = useRef(0);
-  const summaryRef = useRef<KpiTaskSummaryV7 | null>(null);
-
-  const loadSummary = useCallback(async () => {
-    const requestId = ++summaryRequest.current;
-    if (summaryRef.current) {
-      setSummaryRefreshing(true);
-    } else {
-      setSummaryStatus("loading");
-    }
-    setSummaryError(null);
-    try {
-      const data = await getKpiTaskSummaryV7(taskId);
-      if (requestId !== summaryRequest.current) return;
-      summaryRef.current = data;
-      setSummary(data);
-      setSummaryStatus("ready");
-    } catch (error) {
-      if (requestId !== summaryRequest.current) return;
-      const classified = classifyError(error);
-      setSummaryError(classified);
-      setSummaryStatus(classified.kind);
-    } finally {
-      if (requestId === summaryRequest.current) setSummaryRefreshing(false);
-    }
-  }, [taskId]);
-
-  const loadMetrics = useCallback(async () => {
-    const requestId = ++metricsRequest.current;
-    setMetricsStatus("loading");
-    setMetricsError(null);
-    try {
-      const data = await listKpiTaskMetricsV7(taskId, { view, page: 1, page_size: 50 });
-      if (requestId !== metricsRequest.current) return;
-      setMetricsPage(data);
-      setMetricsStatus("ready");
-    } catch (error) {
-      if (requestId !== metricsRequest.current) return;
-      setMetricsError(classifyError(error));
-      setMetricsStatus("error");
-    }
-  }, [taskId, view]);
+  const [evidence, setEvidence] = useState<KpiEvidenceV8 | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void loadSummary();
-  }, [loadSummary, refreshVersion]);
-
-  useEffect(() => {
-    if (!summary || summaryStatus !== "ready") return;
-    if (summary.result_state === "empty") {
-      setMetricsPage(null);
-      setMetricsError(null);
-      setMetricsStatus("idle");
-      return;
-    }
-    void loadMetrics();
-  }, [loadMetrics, summary, summaryStatus]);
-
-  const refresh = () => setRefreshVersion((version) => version + 1);
-
-  const changeView = (nextView: KpiResultViewV7) => {
-    if (nextView === view) return;
-    setInspectedResult(null);
-    setView(nextView);
-  };
-
-  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const currentIndex = VIEW_ORDER.findIndex((item) => item === view);
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") {
-      nextIndex = (currentIndex + 1) % VIEW_ORDER.length;
-    } else if (event.key === "ArrowLeft") {
-      nextIndex = (currentIndex - 1 + VIEW_ORDER.length) % VIEW_ORDER.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = VIEW_ORDER.length - 1;
-    }
-    if (nextIndex === null) return;
-    event.preventDefault();
-    changeView(VIEW_ORDER[nextIndex]!);
-    document.getElementById(`kpi-v7-tab-${VIEW_ORDER[nextIndex]}`)?.focus();
-  };
-
-  const pageHeading = (
-    <header className="kpi-v7-heading">
-      <div className="kpi-v7-heading-main">
-        <nav className="kpi-v7-breadcrumb" aria-label="面包屑">
-          <Link to="/tasks">巡检任务</Link>
-          <span aria-hidden="true">/</span>
-          <Link to={`/tasks/${encodeURIComponent(taskId)}`}>{taskId}</Link>
-          <span aria-hidden="true">/</span>
-          <span>KPI 巡检结果</span>
-        </nav>
-        <div className="kpi-v7-title-line">
-          <h2>KPI 巡检结果</h2>
-          {summary ? (
-            <span className={`kpi-v7-state is-${summary.result_state}`}>
-              {RESULT_STATE_LABELS[summary.result_state]}
-            </span>
-          ) : null}
-          {summary ? (
-            <span className="kpi-v7-attention-chip">
-              需处理 {summary.counts.needs_attention_total}
-            </span>
-          ) : null}
-        </div>
-        <p className="kpi-v7-subtitle">
-          按主行为标签看护，以测量单元和原始数据为证据；内存仅展示趋势、不参与需处理；下钻只读取最近 3 天。
-        </p>
-      </div>
-      <div className="kpi-v7-actions">
-        <button
-          type="button"
-          className="kpi-v7-button"
-          onClick={() => navigate(`/tasks/${encodeURIComponent(taskId)}/report`)}
-        >
-          查看任务报告
-        </button>
-        <button
-          type="button"
-          className="kpi-v7-button is-primary"
-          onClick={refresh}
-          disabled={summaryRefreshing || metricsStatus === "loading"}
-        >
-          {summaryRefreshing ? "刷新中…" : "刷新结果"}
-        </button>
-      </div>
-    </header>
-  );
-
-  if (!summary) {
-    const fullPageStatus: Exclude<SummaryStatus, "loading" | "ready"> =
-      summaryStatus === "loading" || summaryStatus === "ready" ? "error" : summaryStatus;
-    return (
-      <div className="kpi-v7-page">
-        {pageHeading}
-        {summaryStatus === "loading" ? (
-          <PageSkeleton />
-        ) : (
-          <FullPageState
-            status={fullPageStatus}
-            message={summaryError?.message ?? "未读取到 KPI 汇总"}
-            onRetry={refresh}
-            onBack={() => navigate(`/tasks/${encodeURIComponent(taskId)}`)}
-          />
-        )}
-      </div>
-    );
-  }
-
-  const viewMeta = VIEW_META[view];
-  const activeMetricsPage = metricsPage?.view === view ? metricsPage : null;
-  const hasResults = Boolean(
-    activeMetricsPage && activeMetricsPage.view_total > 0 && activeMetricsPage.items.length > 0,
-  );
-  const filteredItems = filterMetricResults(activeMetricsPage?.items ?? [], filters);
+    let cancelled = false;
+    setEvidence(null);
+    setError(null);
+    getKpiEvidenceV8(taskId, metric.unit_id, metric.source_column_key, metric.object_key)
+      .then((data) => {
+        if (!cancelled) setEvidence(data);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "证据读取失败");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [metric]);
 
   return (
-    <div className="kpi-v7-page">
-      {pageHeading}
-
-      {summaryStatus !== "ready" && summaryError ? (
-        <InlineMetricsState
-          error={summaryError}
-          onRetry={refresh}
-          onBack={() => navigate(`/tasks/${encodeURIComponent(taskId)}`)}
-        />
-      ) : null}
-
-      <section className="kpi-v7-task-context" aria-label="任务上下文">
-        <div className="kpi-v7-context-item">
-          <span className="kpi-v7-context-label">任务</span>
-          <span className="kpi-v7-mono">{summary.task_id}</span>
+    <aside className="kpi-v8-evidence" role="dialog" aria-modal="false" aria-label="指标证据">
+      <header>
+        <div>
+          <strong>{`${metric.object_name} / ${metric.source_column_key}`}</strong>
+          <span className="kpi-v8-muted">证据按需加载，不做批量预取</span>
         </div>
-        <div className="kpi-v7-context-item">
-          <span className="kpi-v7-context-label">省份</span>
-          <span>{summary.task_context.province ?? "—"}</span>
-        </div>
-        <div className="kpi-v7-context-item">
-          <span className="kpi-v7-context-label">运营商</span>
-          <span>{summary.task_context.operator ?? "—"}</span>
-        </div>
-        <div className="kpi-v7-context-item">
-          <span className="kpi-v7-context-label">产品</span>
-          <span>{summary.task_context.product ?? "—"}</span>
-        </div>
-        <div className="kpi-v7-context-item">
-          <span className="kpi-v7-context-label">版本</span>
-          <span>{summary.task_context.version}</span>
-        </div>
-        <div className="kpi-v7-context-item">
-          <span className="kpi-v7-context-label">发布时间</span>
-          <span>{formatTimestamp(summary.published_at)}</span>
-        </div>
-      </section>
-
-      <section className="kpi-v7-summary" aria-label="KPI 汇总">
-        <div className="kpi-v7-summary-card">
-          <span className="kpi-v7-summary-label">需处理</span>
-          <div className="kpi-v7-summary-value">
-            <strong>{summary.counts.needs_attention_total}</strong>
-            <span>项</span>
-          </div>
-          <span className="kpi-v7-summary-hint">关注 / 无法判定 / 数据异常</span>
-        </div>
-        <div className="kpi-v7-summary-card">
-          <span className="kpi-v7-summary-label">数据异常</span>
-          <div className="kpi-v7-summary-value">
-            <strong>{summary.counts.data_error_total}</strong>
-            <span>项</span>
-          </div>
-          <span className="kpi-v7-summary-hint">非法值或数据缺失，不参与判定</span>
-        </div>
-        <div className="kpi-v7-summary-card">
-          <span className="kpi-v7-summary-label">巡检指标</span>
-          <div className="kpi-v7-summary-value">
-            <strong>{summary.counts.all_metrics_total}</strong>
-            <span>项</span>
-          </div>
-          <span className="kpi-v7-summary-hint">
-            Pod · Container {summary.counts.measurement_units_total} 个单元
-          </span>
-        </div>
-        <div className="kpi-v7-summary-card">
-          <span className="kpi-v7-summary-label">测量单元就绪</span>
-          <div className="kpi-v7-summary-value">
-            <strong>
-              {summary.counts.measurement_units_ready}
-              <span className="kpi-v7-summary-divider">/</span>
-              {summary.counts.measurement_units_total}
-            </strong>
-          </div>
-          <span className="kpi-v7-summary-hint">就绪单元已参与本次判定</span>
-        </div>
-      </section>
-
-      {summary.result_state === "empty" ? (
-        <section className="kpi-v7-empty" role="status" aria-label="KPI 结果为空">
-          <h3>当前任务没有 KPI 结果</h3>
-          <p>
-            {summary.state_reason
-              ? STATE_REASON_COPY[summary.state_reason]
-              : "当前任务没有发布任何 KPI 结果，请检查任务范围后重建。"}
-          </p>
-        </section>
-      ) : (
+        <Button size="small" onClick={onClose}>
+          关闭证据
+        </Button>
+      </header>
+      {error ? <Alert type="error" showIcon message={error} /> : null}
+      {!error && !evidence ? <p className="kpi-v8-muted">正在读取证据…</p> : null}
+      {evidence ? (
         <>
-          {summary.result_state === "partial" || summary.result_state === "unjudgeable" ? (
-            <div className="kpi-v7-notice" role="note">
-              {summary.result_state === "partial"
-                ? "部分数据源解析失败，以下仅展示已发布结果。"
-                : "当前任务结果整体无法判定，请检查测量单元状态与数据质量。"}
+          <p data-testid="kpi-v8-evidence-path">{evidence.file_path}</p>
+          <dl className="kpi-v8-evidence-facts">
+            <div>
+              <dt>评估周期</dt>
+              <dd>{evidence.evaluated_period}</dd>
             </div>
-          ) : null}
-
-          <div
-            className="kpi-v7-view-tabs"
-            role="tablist"
-            aria-label="KPI 结果视图"
-          >
-            {VIEW_ORDER.map((item) => (
-              <button
-                key={item}
-                id={`kpi-v7-tab-${item}`}
-                type="button"
-                role="tab"
-                aria-selected={view === item}
-                aria-controls="kpi-v7-view-panel"
-                tabIndex={view === item ? 0 : -1}
-                className={`kpi-v7-view-tab${view === item ? " is-selected" : ""}`}
-                onClick={() => changeView(item)}
-                onKeyDown={onTabKeyDown}
-              >
-                <span className="kpi-v7-tab-label">{VIEW_META[item].label}</span>{" "}
-                <span className="kpi-v7-tab-count">{VIEW_META[item].count(summary)}</span>
-              </button>
+            <div>
+              <dt>文件</dt>
+              <dd>{evidence.file_path}</dd>
+            </div>
+          </dl>
+          <ul>
+            {evidence.points.map((point) => (
+              <li key={point.timestamp}>
+                <span>{formatTimestamp(point.timestamp)}</span>
+                <strong>{point.value === null || point.value === undefined ? "—" : point.value}</strong>
+                <span className="kpi-v8-muted">{point.reliability || point.cause || ""}</span>
+              </li>
             ))}
-          </div>
-
-          <section
-            id="kpi-v7-view-panel"
-            role="tabpanel"
-            aria-labelledby={`kpi-v7-tab-${view}`}
-            className="kpi-v7-results-panel"
-            aria-busy={metricsStatus === "loading"}
-          >
-            {metricsStatus === "error" && metricsError ? (
-              <InlineMetricsState
-                error={metricsError}
-                onRetry={() => void loadMetrics()}
-                onBack={() => navigate(`/tasks/${encodeURIComponent(taskId)}`)}
-              />
-            ) : metricsStatus === "loading" && !activeMetricsPage ? (
-              <PageSkeleton />
-            ) : hasResults && activeMetricsPage ? (
-              <>
-                <KpiResultFilters
-                  items={activeMetricsPage.items}
-                  measurementUnits={activeMetricsPage.measurement_units}
-                  value={filters}
-                  onChange={setFilters}
-                />
-                {filteredItems.length > 0 ? (
-                  <KpiResultViews
-                    items={filteredItems}
-                    measurementUnits={activeMetricsPage.measurement_units}
-                    onInspect={setInspectedResult}
-                  />
-                ) : (
-                  <div className="kpi-v7-empty" role="status" aria-label="筛选结果为空">
-                    <h3>当前筛选没有匹配结果</h3>
-                    <p>调整或清除筛选条件后查看当前视图结果。</p>
-                    <button
-                      type="button"
-                      className="kpi-v7-button"
-                      onClick={() => setFilters(EMPTY_KPI_RESULT_FILTER)}
-                    >
-                      清除筛选
-                    </button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="kpi-v7-empty" role="status" aria-label={`${viewMeta.label}为空`}>
-                <h3>{viewMeta.emptyTitle}</h3>
-                <p>{viewMeta.emptyDescription}</p>
-              </div>
-            )}
-          </section>
+          </ul>
         </>
-      )}
-
-      {inspectedResult ? (
-        <KpiEvidenceDrawer
-          taskId={taskId}
-          metricResult={inspectedResult}
-          generationId={summary.generation_id}
-          onClose={() => setInspectedResult(null)}
-        />
       ) : null}
-    </div>
+    </aside>
+  );
+}
+
+function ComparisonDrawer({
+  metric,
+  onClose,
+  taskId,
+}: {
+  metric: KpiMetricResultV8;
+  onClose: () => void;
+  taskId: string;
+}) {
+  const [comparison, setComparison] = useState<KpiTaskComparisonV8 | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setComparison(null);
+    setError(null);
+    compareKpiTaskResultsV8(taskId, {
+      unit_id: metric.unit_id,
+      source_column_key: metric.source_column_key,
+      object_key: metric.object_key,
+      limit: 5,
+    })
+      .then((data) => {
+        if (!cancelled) setComparison(data);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "跨任务对比读取失败");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [metric, taskId]);
+
+  const stateLabel = (state: KpiTaskComparisonV8["items"][number]["state"]): string => {
+    if (state === "available") return "可对比";
+    if (state === "cleaned") return "已清理";
+    return "任务不存在";
+  };
+
+  return (
+    <aside className="kpi-v8-evidence" role="dialog" aria-modal="false" aria-label="跨任务对比">
+      <header>
+        <div>
+          <strong>{`${metric.object_name} / ${metric.source_column_key}`}</strong>
+          <span className="kpi-v8-muted">只读取保留任务快照，不新增长期对比表</span>
+        </div>
+        <Button size="small" onClick={onClose}>
+          关闭对比
+        </Button>
+      </header>
+      {error ? <Alert type="error" showIcon message={error} /> : null}
+      {!error && !comparison ? <p className="kpi-v8-muted">正在读取最近任务对比…</p> : null}
+      {comparison ? (
+        <ul className="kpi-v8-comparison-list">
+          {comparison.items.map((item) => (
+            <li key={item.task_id} data-testid="kpi-v8-comparison-row">
+              <strong>{item.task_id}</strong>
+              <span>{item.state === "available" && item.value !== null && item.value !== undefined ? String(item.value) : "—"}</span>
+              <span className={`kpi-v8-status ${item.state === "cleaned" ? "is-missing" : item.need_action ? "is-fail" : "is-pass"}`}>
+                {stateLabel(item.state)}
+              </span>
+              <span className="kpi-v8-muted">
+                {item.state === "available" && item.generated_at
+                  ? formatTimestamp(item.generated_at)
+                  : item.state === "cleaned"
+                    ? "任务派生数据已清理"
+                    : "快照不可用"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </aside>
   );
 }
 
 export function TaskKpiResultPage() {
-  const { taskId = "" } = useParams();
-  return <TaskKpiResultPageContent key={taskId} taskId={taskId} />;
+  const { taskId } = useParams();
+  const [result, setResult] = useState<KpiTaskResultV8 | null>(null);
+  const [status, setStatus] = useState<PageStatus>("loading");
+  const [error, setError] = useState<string | null>(null);
+  const [inspected, setInspected] = useState<KpiMetricResultV8 | null>(null);
+  const [compared, setCompared] = useState<KpiMetricResultV8 | null>(null);
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    setError(null);
+    setInspected(null);
+    try {
+      if (!taskId) throw new Error("缺少任务 ID");
+      setResult(await getKpiTaskResultV8(taskId));
+      setStatus("ready");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "KPI 结果加载失败");
+      setStatus("error");
+    }
+  }, [taskId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const metrics = useMemo(() => {
+    if (!result) return [];
+    return result.units.flatMap((unit) =>
+      unit.metrics.map((metric) => ({ ...metric, unitName: unit.name_zh })),
+    );
+  }, [result]);
+
+  const sortedMetrics = useMemo(
+    () => [...metrics].sort((left, right) => statusOrder(left) - statusOrder(right)),
+    [metrics],
+  );
+
+  if (status === "loading") {
+    return (
+      <main className="kpi-v8-page" aria-busy="true">
+        <Alert type="info" showIcon message="正在读取 v8 KPI 结果" />
+      </main>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <main className="kpi-v8-page">
+        <section className="kpi-v8-state-card" role="alert">
+          <h2>KPI 结果加载失败</h2>
+          <p>{error}</p>
+          <div className="kpi-v8-actions">
+            <Link to={`/tasks/${encodeURIComponent(taskId ?? "")}`} className="kpi-v8-button">
+              返回任务详情
+            </Link>
+            <button className="kpi-v8-button is-primary" type="button" onClick={() => void load()}>
+              重试
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (!result || result.counts.metric_results_total === 0 || result.units.length === 0) {
+    return (
+      <main className="kpi-v8-page">
+        <section className="kpi-v8-state-card">
+          <h2>当前任务没有 KPI 结果</h2>
+          <p>
+            冲突指标列 {result?.counts.conflict_total ?? 0} 个，请在测量单元页完成治理。
+          </p>
+          <div className="kpi-v8-actions">
+            <Link to="/measurement-units" className="kpi-v8-button">
+              前往测量单元
+            </Link>
+            <Link to={`/tasks/${encodeURIComponent(taskId ?? "")}`} className="kpi-v8-button is-primary">
+              返回任务详情
+            </Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="kpi-v8-page">
+      <header className="page-header">
+        <div className="page-header-breadcrumb">
+          <Link to="/tasks">巡检任务</Link>
+          <span aria-hidden="true">/</span>
+          <Link to={`/tasks/${encodeURIComponent(result.task_id)}`}>{result.task_id}</Link>
+          <span aria-hidden="true">/</span>
+          <span>任务 KPI 结果</span>
+        </div>
+        <div className="page-header-main">
+          <div className="page-header-titles">
+            <h1 className="page-header-title">任务 KPI 结果</h1>
+            <p className="page-header-description">
+              对象与指标范围来自任务快照；TopN 只做结果排序，证据按需下钻。
+            </p>
+          </div>
+          <div className="page-header-actions">
+            <span className="kpi-v8-muted">{formatTimestamp(result.generated_at)}</span>
+            <Button onClick={() => void load()}>刷新结果</Button>
+          </div>
+        </div>
+      </header>
+
+      {result.status === "partial" ? (
+        <Alert type="warning" showIcon message="部分数据源解析失败，以下仅展示已发布结果。" />
+      ) : null}
+      {result.status === "failed" ? (
+        <Alert type="error" showIcon message="任务 KPI 评估失败，请检查源文件与配置。" />
+      ) : null}
+
+      <section className="kpi-v8-overview" aria-label="任务结果总览">
+        <div className="kpi-v8-stat">
+          <span>需处理</span>
+          <strong data-testid="kpi-v8-attention-total">{result.counts.needs_attention_total}</strong>
+        </div>
+        <div className="kpi-v8-stat">
+          <span>缺失</span>
+          <strong data-testid="kpi-v8-missing-total">{result.counts.no_data_total}</strong>
+        </div>
+        <div className="kpi-v8-stat">
+          <span>冲突</span>
+          <strong data-testid="kpi-v8-conflict-total">{result.counts.conflict_total}</strong>
+        </div>
+        <div className="kpi-v8-stat">
+          <span>已忽略列</span>
+          <strong>{result.counts.ignored_columns_total}</strong>
+        </div>
+      </section>
+
+      <section className="kpi-v8-results" aria-label="TopN 结果">
+        {sortedMetrics.length === 0 ? (
+          <Empty description="当前任务没有指标结果" />
+        ) : (
+          sortedMetrics.map((metric) => (
+            <article
+              key={`${metric.unit_id}:${metric.source_column_key}:${metric.object_key}`}
+              data-testid="kpi-v8-result-row"
+              className="kpi-v8-result-row"
+            >
+              <div className="kpi-v8-result-main">
+                <strong>{`${metric.object_name} / ${metric.source_column_key}`}</strong>
+                <span className="kpi-v8-muted">{metric.unitName}</span>
+              </div>
+              <div className="kpi-v8-result-value">
+                <strong>{metric.value === null || metric.value === undefined ? "—" : metric.value}</strong>
+                {metric.unit ? <span>{metric.unit}</span> : null}
+                <span className="kpi-v8-muted">{qualityLabel(metric)}</span>
+              </div>
+              <div className="kpi-v8-result-judgment">
+                <span className={`kpi-v8-status ${STATUS_CLASS[metric.judgment.status]}`}>
+                  {statusLabel(metric)}
+                </span>
+                <span className="kpi-v8-muted">{judgmentDetail(metric)}</span>
+              </div>
+              <div className="kpi-v8-result-actions">
+                <Button size="small" onClick={() => setCompared(metric)}>
+                  跨任务对比
+                </Button>
+                <Button size="small" onClick={() => setInspected(metric)}>
+                  查看证据
+                </Button>
+              </div>
+            </article>
+          ))
+        )}
+      </section>
+
+      <p className="kpi-v8-note">
+        待处理 {result.pending_total} 项；对象与指标不进入长期资源目录，修改配置不回写本任务。
+      </p>
+      {inspected ? (
+        <EvidenceDrawer
+          metric={inspected}
+          onClose={() => setInspected(null)}
+          taskId={result.task_id}
+        />
+      ) : null}
+      {compared ? (
+        <ComparisonDrawer
+          metric={compared}
+          onClose={() => setCompared(null)}
+          taskId={result.task_id}
+        />
+      ) : null}
+    </main>
+  );
 }

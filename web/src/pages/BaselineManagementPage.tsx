@@ -1,408 +1,370 @@
+import { App, Button, InputNumber, Modal, Select, Switch, Tag } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Input, Select, Space, Tag, Typography } from "antd";
-import { Table } from "../components/ResizableTable";
-import type { ColumnsType } from "antd/es/table";
+
 import { useAuth } from "../auth/AuthContext";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, LoadErrorState, PageSkeleton } from "../components/PageState";
-import { BaselineEditor } from "../components/kpi-v7/config/BaselineEditor";
+import type {
+  KpiBaselineSuggestionV8,
+  KpiBaselineV8,
+  KpiThresholdV8,
+  KpiThresholdsV8,
+} from "../api/kpiV8";
 import {
-  listKpiBaselineVersionsV7,
-  listKpiBaselinesV7,
-  listKpiMeasurementUnitsV7,
-  updateKpiBaselineV7,
-  type KpiBaselineStateV7,
-  type KpiBaselineV7,
-  type KpiBaselineVersionV7,
-  type KpiMeasurementUnitV7,
-} from "../api/kpiV7";
+  createKpiBaselineV8,
+  getKpiThresholdsV8,
+  listKpiBaselineSuggestionsV8,
+  listKpiBaselinesV8,
+  putKpiThresholdsV8,
+} from "../api/kpiV8";
 
-const STATE_META: Record<KpiBaselineStateV7, { label: string; color: string }> = {
-  active: { label: "已配置", color: "green" },
-  no_baseline: { label: "无基线", color: "gold" },
+const SEVERITY_LABELS: Record<KpiThresholdV8["severity"], string> = {
+  warn: "告警",
+  fail: "失败",
 };
 
-const STATE_OPTIONS: Array<{ label: string; value: KpiBaselineStateV7 }> = [
-  { label: "已配置", value: "active" },
-  { label: "无基线", value: "no_baseline" },
-];
+function formatSelector(selector: Record<string, string> | null | undefined): string {
+  if (!selector || Object.keys(selector).length === 0) return "全局基线";
+  return Object.keys(selector)
+    .sort()
+    .map((key) => `${key}=${selector[key]}`)
+    .join(", ");
+}
+
+function formatTimestamp(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai",
+        dateStyle: "short",
+        timeStyle: "short",
+        hour12: false,
+      }).format(date);
+}
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
-}
-
-function formatTimestamp(value: string | null): string {
-  if (!value) return "尚未编辑";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
 }
 
 export function BaselineManagementPage() {
   const { message } = App.useApp();
   const { canWrite } = useAuth();
 
-  const [baselines, setBaselines] = useState<KpiBaselineV7[]>([]);
-  const [total, setTotal] = useState(0);
+  const [thresholds, setThresholds] = useState<KpiThresholdsV8 | null>(null);
+  const [baselines, setBaselines] = useState<KpiBaselineV8[]>([]);
+  const [suggestions, setSuggestions] = useState<KpiBaselineSuggestionV8[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
 
-  const [versionFilter, setVersionFilter] = useState<string | undefined>();
-  const [unitFilter, setUnitFilter] = useState<string | undefined>();
-  const [stateFilter, setStateFilter] = useState<KpiBaselineStateV7 | undefined>();
-  const [search, setSearch] = useState("");
-
-  const [versions, setVersions] = useState<KpiBaselineVersionV7[]>([]);
-  const [units, setUnits] = useState<KpiMeasurementUnitV7[]>([]);
-  const [optionsError, setOptionsError] = useState<string | null>(null);
-
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editingBaseline, setEditingBaseline] = useState<KpiBaselineV7 | null>(null);
+  const [editing, setEditing] = useState<KpiThresholdV8 | null>(null);
   const [saving, setSaving] = useState(false);
+  const [adopting, setAdopting] = useState<string | null>(null);
 
   const requestRef = useRef(0);
 
-  const loadBaselines = useCallback(async () => {
+  const load = useCallback(async () => {
     const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
-      const result = await listKpiBaselinesV7({
-        page,
-        page_size: 20,
-        ...(versionFilter ? { version: versionFilter } : {}),
-        ...(unitFilter ? { measurement_unit_id: unitFilter } : {}),
-        ...(stateFilter ? { state: stateFilter } : {}),
-        ...(search ? { search } : {}),
-      });
+      const [thresholdConfig, baselinePage, suggestionPage] = await Promise.all([
+        getKpiThresholdsV8(),
+        listKpiBaselinesV8({ page: 1, page_size: 50 }),
+        listKpiBaselineSuggestionsV8({ page: 1, page_size: 50 }),
+      ]);
       if (requestRef.current !== requestId) return;
-      setBaselines(result.items);
-      setTotal(result.total);
-    } catch (err) {
+      setThresholds(thresholdConfig);
+      setBaselines(baselinePage.items);
+      setSuggestions(suggestionPage.items);
+    } catch (cause) {
       if (requestRef.current !== requestId) return;
-      setError(errorMessage(err, "基线加载失败"));
+      setError(errorMessage(cause, "阈值基线配置加载失败"));
     } finally {
       if (requestRef.current === requestId) setLoading(false);
     }
-  }, [page, versionFilter, unitFilter, stateFilter, search]);
-
-  useEffect(() => {
-    void loadBaselines();
-  }, [loadBaselines]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const [versionPage, unitPage] = await Promise.all([
-          listKpiBaselineVersionsV7(),
-          listKpiMeasurementUnitsV7({ page: 1, page_size: 200 }),
-        ]);
-        if (cancelled) return;
-        setVersions(versionPage.items);
-        setUnits(
-          unitPage.items.filter(
-            (unit) =>
-              unit.measurement_unit_type === "pod_metric_unit" ||
-              unit.measurement_unit_type === "container_metric_unit",
-          ),
-        );
-        setOptionsError(null);
-      } catch (err) {
-        if (cancelled) return;
-        setOptionsError(errorMessage(err, "版本与测量单元加载失败"));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
-  const openEditor = (baseline: KpiBaselineV7) => {
-    setEditingBaseline(baseline);
-    setEditorOpen(true);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const updateEdit = (patch: Partial<KpiThresholdV8>) => {
+    setEditing((current) => (current ? { ...current, ...patch } : current));
   };
 
-  const handleSave = async (
-    baseline: KpiBaselineV7,
-    patch: Parameters<typeof updateKpiBaselineV7>[1],
-  ) => {
+  const saveThreshold = async () => {
+    if (!thresholds || !editing) return;
     setSaving(true);
     try {
-      const updated = await updateKpiBaselineV7(baseline.baseline_id, patch);
-      setBaselines((current) =>
-        current.map((item) => (item.baseline_id === updated.baseline_id ? updated : item)),
+      const items = thresholds.items.map((item) =>
+        item.unit_id === editing.unit_id && item.column_key === editing.column_key ? editing : item,
       );
-      setEditingBaseline(updated);
-      setEditorOpen(false);
-      message.success("基线已保存，只影响后续巡检");
+      const saved = await putKpiThresholdsV8({
+        config_version: thresholds.config_version,
+        items,
+      });
+      setThresholds(saved);
+      setEditing(null);
+      message.success("阈值配置已保存。");
+    } catch (cause) {
+      message.error(errorMessage(cause, "阈值配置保存失败"));
     } finally {
       setSaving(false);
     }
   };
 
-  const activeCount = baselines.filter((item) => item.state === "active").length;
-  const noBaselineCount = baselines.filter((item) => item.state === "no_baseline").length;
-
-  const columns: ColumnsType<KpiBaselineV7> = [
-    {
-      title: "版本",
-      dataIndex: "version",
-      key: "version",
-      width: 120,
-      render: (value: string) => <Tag>{value}</Tag>,
-    },
-    {
-      title: "测量单元",
-      dataIndex: "measurement_unit_name",
-      key: "unit",
-      width: 140,
-    },
-    {
-      title: "对象",
-      dataIndex: "object_key",
-      key: "object",
-      width: 260,
-      render: (value: string) => (
-        <Typography.Text className="kpi-v7-mono">{value}</Typography.Text>
-      ),
-    },
-    {
-      title: "指标",
-      key: "metric",
-      width: 240,
-      render: (_, record) => (
-        <div className="kpi-v7-object-cell">
-          <Typography.Text strong>{record.metric_name_zh}</Typography.Text>
-          <Typography.Text type="secondary" className="kpi-v7-mono">
-            {record.metric_id}
-          </Typography.Text>
-        </div>
-      ),
-    },
-    {
-      title: "基线值",
-      dataIndex: "baseline_value",
-      key: "value",
-      width: 110,
-      render: (value: number | null) =>
-        value === null ? (
-          <Typography.Text type="secondary">—</Typography.Text>
-        ) : (
-          <Typography.Text strong>{value}%</Typography.Text>
-        ),
-    },
-    {
-      title: "状态",
-      dataIndex: "state",
-      key: "state",
-      width: 100,
-      render: (state: KpiBaselineStateV7) => {
-        const meta = STATE_META[state];
-        return <Tag color={meta.color}>{meta.label}</Tag>;
-      },
-    },
-    {
-      title: "最近编辑",
-      key: "edited",
-      width: 200,
-      render: (_, record) => (
-        <Space direction="vertical" size={0}>
-          <Typography.Text>{record.last_edited_by ?? "系统预置"}</Typography.Text>
-          <Typography.Text type="secondary">
-            {formatTimestamp(record.last_edited_at)}
-          </Typography.Text>
-        </Space>
-      ),
-    },
-    {
-      title: "操作",
-      key: "actions",
-      width: 120,
-      render: (_, record) => {
-        if (!canWrite) return <Tag>只读</Tag>;
-        if (String(record.primary_behavior) !== "cpu_guard") {
-          return <Typography.Text type="secondary">内存看护不设基线</Typography.Text>;
-        }
-        return (
-          <Button size="small" onClick={() => openEditor(record)}>
-            编辑基线值
-          </Button>
-        );
-      },
-    },
-  ];
+  const adoptSuggestion = async (suggestion: KpiBaselineSuggestionV8) => {
+    setAdopting(`${suggestion.unit_id}:${suggestion.column_key}`);
+    try {
+      const created = await createKpiBaselineV8({
+        version: suggestion.version,
+        unit_id: suggestion.unit_id,
+        column_key: suggestion.column_key,
+        object_selector: null,
+        value: suggestion.p95,
+        source_task_id: suggestion.source_task_id,
+      });
+      setBaselines((current) => [created, ...current]);
+      message.success("基线已采纳。");
+    } catch (cause) {
+      message.error(errorMessage(cause, "基线采纳失败"));
+    } finally {
+      setAdopting(null);
+    }
+  };
 
   return (
-    <div className="kpi-v7-page baseline-management-page">
+    <div className="kpi-v8-page baseline-management-page">
       <PageHeader
-        breadcrumb={<span>基础指标 / 基线管理</span>}
-        title="基线管理"
-        description="基线按版本、测量单元、对象和指标维护，只允许编辑既有身份的值或清空为 no_baseline；不提供新增或删除基线身份。"
-        status={
-          total > 0 ? <span className="kpi-v7-state is-ready">{total} 条基线</span> : undefined
+        title="阈值基线配置"
+        description="阈值与基线只影响后续任务；对象选择器按最具体配置覆盖全局基线。"
+        status={thresholds ? <Tag>{thresholds.config_version}</Tag> : null}
+        actions={
+          <Button onClick={() => void load()} loading={loading}>
+            刷新配置
+          </Button>
         }
       />
 
-      <Alert
-        type="info"
-        showIcon
-        message="基线只适用于 CPU 看护指标；内存看护只看趋势，不设基线。"
-        description="清空基线值会让该指标原子进入 no_baseline；修改只影响后续巡检，当前任务继续使用冻结基线。"
-      />
+      {error ? (
+        <LoadErrorState
+          title="配置加载失败"
+          description={error}
+          onRetry={() => void load()}
+          retrying={loading}
+        />
+      ) : loading && !thresholds ? (
+        <PageSkeleton rows={3} />
+      ) : (
+        <>
+          <section aria-label="阈值配置" className="kpi-v8-config-section">
+            <header>
+              <h2>阈值配置</h2>
+              <p>按单元和指标维护成功率、失败数、持续条件与严重级。</p>
+            </header>
+            <div className="kpi-v8-config-list">
+              {(thresholds?.items ?? []).map((item) => (
+                <article
+                  key={`${item.unit_id}:${item.column_key}`}
+                  data-testid="threshold-row"
+                  className="kpi-v8-result-row"
+                >
+                  <div className="kpi-v8-result-main">
+                    <strong>{`${item.unit_id} / ${item.column_key}`}</strong>
+                    <span className="kpi-v8-muted">{SEVERITY_LABELS[item.severity]}</span>
+                  </div>
+                  <div className="kpi-v8-threshold-facts">
+                    <span>
+                      {item.success_rate_warn_below === null || item.success_rate_warn_below === undefined
+                        ? "成功率阈值未配置"
+                        : `成功率 ≥ ${item.success_rate_warn_below}%`}
+                    </span>
+                    <span>
+                      {`失败数 ≤ ${item.failure_count_warn_above ?? "—"} · 持续 ${item.sustained_points} 点`}
+                    </span>
+                  </div>
+                  <div className="kpi-v8-result-judgment">
+                    <span className={`kpi-v8-status ${item.enabled ? "is-pass" : "is-missing"}`}>
+                      {item.enabled ? "启用" : "停用"}
+                    </span>
+                  </div>
+                  <Button size="small" disabled={!canWrite} onClick={() => setEditing(item)}>
+                    编辑阈值
+                  </Button>
+                </article>
+              ))}
+              {(thresholds?.items.length ?? 0) === 0 ? (
+                <EmptyState description="暂无阈值配置，请检查预置配置是否加载。" />
+              ) : null}
+            </div>
+          </section>
 
-      <div className="kpi-v7-summary">
-        <div className="kpi-v7-summary-card">
-          <span className="kpi-v7-summary-label">基线</span>
-          <span className="kpi-v7-summary-value">
-            <strong>{total}</strong>
-            <span>条</span>
-          </span>
-          <span className="kpi-v7-summary-hint">全部版本</span>
-        </div>
-        <div className="kpi-v7-summary-card">
-          <span className="kpi-v7-summary-label">已配置</span>
-          <span className="kpi-v7-summary-value">
-            <strong>{activeCount}</strong>
-            <span>条</span>
-          </span>
-          <span className="kpi-v7-summary-hint">当前页内</span>
-        </div>
-        <div className="kpi-v7-summary-card">
-          <span className="kpi-v7-summary-label">无基线</span>
-          <span className="kpi-v7-summary-value">
-            <strong>{noBaselineCount}</strong>
-            <span>条</span>
-          </span>
-          <span className="kpi-v7-summary-hint">当前页内</span>
-        </div>
-      </div>
+          <section aria-label="长期基线" className="kpi-v8-config-section">
+            <header>
+              <h2>长期基线</h2>
+              <p>身份由版本、单元、指标和可选对象选择器组成；值只能通过采纳建议或新建追加。</p>
+            </header>
+            <div className="kpi-v8-config-table">
+              <div className="kpi-v8-config-head">
+                <span>单元 / 指标</span>
+                <span>对象选择器</span>
+                <span>基线值</span>
+                <span>来源</span>
+              </div>
+              {baselines.map((item) => (
+                <div
+                  key={item.baseline_id}
+                  data-testid="baseline-row"
+                  className="kpi-v8-config-row"
+                >
+                  <span>{`${item.unit_id} / ${item.column_key}`}</span>
+                  <span>
+                    <strong>{formatSelector(item.object_selector)}</strong>
+                    {item.object_selector && Object.keys(item.object_selector).length > 0 ? (
+                      <small>{`${Object.keys(item.object_selector).length} 个字段 · 字段越多匹配越具体`}</small>
+                    ) : (
+                      <small>无覆盖字段，匹配所有对象</small>
+                    )}
+                  </span>
+                  <span>{item.value}</span>
+                  <span className="kpi-v8-muted">
+                    {`${item.source_task_id} · ${formatTimestamp(item.updated_at)}`}
+                  </span>
+                </div>
+              ))}
+              {baselines.length === 0 ? (
+                <EmptyState description="暂无长期基线，可从最近任务建议中采纳。" />
+              ) : null}
+            </div>
+          </section>
 
-      <section className="kpi-v7-panel" aria-label="基线列表">
-        <div className="kpi-v7-panel-head">
-          <div>
-            <h3 className="kpi-v7-panel-title">基线值</h3>
-            <p className="kpi-v7-panel-desc">身份字段只读；编辑值或清空需填写变更原因。</p>
+          <section aria-label="基线建议" className="kpi-v8-config-section">
+            <header>
+              <h2>最近任务建议</h2>
+              <p>建议来自最近保留任务快照；采纳 P95 后记录来源任务。</p>
+            </header>
+            <div className="kpi-v8-config-list">
+              {suggestions.map((item) => (
+                <article
+                  key={`${item.unit_id}:${item.column_key}`}
+                  data-testid="baseline-suggestion"
+                  className="kpi-v8-result-row"
+                >
+                  <div className="kpi-v8-result-main">
+                    <strong>{`${item.unit_id} / ${item.column_key}`}</strong>
+                    <span className="kpi-v8-muted">来源任务 {item.source_task_id}</span>
+                  </div>
+                  <div className="kpi-v8-threshold-facts">
+                    <span>{`P95 ${item.p95} · P99 ${item.p99}`}</span>
+                    <span>版本 {item.version}</span>
+                  </div>
+                  <div className="kpi-v8-result-judgment">
+                    <span className="kpi-v8-muted">P95 是推荐默认值</span>
+                  </div>
+                  <Button
+                    size="small"
+                    disabled={!canWrite}
+                    loading={adopting === `${item.unit_id}:${item.column_key}`}
+                    onClick={() => void adoptSuggestion(item)}
+                  >
+                    采纳 P95
+                  </Button>
+                </article>
+              ))}
+              {suggestions.length === 0 ? (
+                <EmptyState description="最近任务还没有可用于建议的历史结果。" />
+              ) : null}
+            </div>
+          </section>
+        </>
+      )}
+
+      <Modal
+        title="编辑阈值"
+        open={editing !== null}
+        onCancel={() => setEditing(null)}
+        footer={
+          <>
+            <Button onClick={() => setEditing(null)}>取消</Button>
+            <Button type="primary" loading={saving} onClick={() => void saveThreshold()}>
+              保存
+            </Button>
+          </>
+        }
+      >
+        {editing ? (
+          <div className="kpi-v8-threshold-editor">
+            <label>
+              成功率告警下界
+              <InputNumber
+                aria-label="成功率告警下界"
+                min={0}
+                max={100}
+                value={editing.success_rate_warn_below}
+                onChange={(value) => updateEdit({ success_rate_warn_below: value })}
+              />
+            </label>
+            <label>
+              成功率失败下界
+              <InputNumber
+                aria-label="成功率失败下界"
+                min={0}
+                max={100}
+                value={editing.success_rate_fail_below}
+                onChange={(value) => updateEdit({ success_rate_fail_below: value })}
+              />
+            </label>
+            <label>
+              失败数告警上界
+              <InputNumber
+                aria-label="失败数告警上界"
+                min={0}
+                value={editing.failure_count_warn_above}
+                onChange={(value) => updateEdit({ failure_count_warn_above: value })}
+              />
+            </label>
+            <label>
+              失败数失败上界
+              <InputNumber
+                aria-label="失败数失败上界"
+                min={0}
+                value={editing.failure_count_fail_above}
+                onChange={(value) => updateEdit({ failure_count_fail_above: value })}
+              />
+            </label>
+            <label>
+              持续点数
+              <InputNumber
+                aria-label="持续点数"
+                min={1}
+                value={editing.sustained_points}
+                onChange={(value) => updateEdit({ sustained_points: value ?? 1 })}
+              />
+            </label>
+            <label>
+              严重级
+              <Select
+                aria-label="严重级"
+                value={editing.severity}
+                options={[
+                  { label: "告警", value: "warn" },
+                  { label: "失败", value: "fail" },
+                ]}
+                onChange={(value) => updateEdit({ severity: value })}
+              />
+            </label>
+            <label>
+              启用
+              <Switch
+                aria-label="启用"
+                checked={editing.enabled}
+                onChange={(value) => updateEdit({ enabled: value })}
+              />
+            </label>
           </div>
-          <span className="kpi-v7-panel-count">共 {total} 条基线</span>
-        </div>
-
-        <div className="kpi-v7-panel-filters">
-          <Select
-            allowClear
-            aria-label="按版本筛选"
-            placeholder="版本：全部"
-            style={{ width: 160 }}
-            value={versionFilter}
-            options={versions.map((item) => ({ value: item.version, label: item.version }))}
-            onChange={(value) => {
-              setVersionFilter(value);
-              setPage(1);
-            }}
-          />
-          <Select
-            allowClear
-            aria-label="按测量单元筛选"
-            placeholder="测量单元：全部"
-            style={{ width: 180 }}
-            value={unitFilter}
-            options={units.map((unit) => ({
-              value: unit.measurement_unit_id,
-              label: unit.name_zh,
-            }))}
-            onChange={(value) => {
-              setUnitFilter(value);
-              setPage(1);
-            }}
-          />
-          <Select
-            allowClear
-            aria-label="按基线状态筛选"
-            placeholder="状态：全部"
-            style={{ width: 140 }}
-            value={stateFilter}
-            options={STATE_OPTIONS}
-            onChange={(value) => {
-              setStateFilter(value);
-              setPage(1);
-            }}
-          />
-          <Input.Search
-            allowClear
-            aria-label="搜索基线"
-            placeholder="搜索对象或指标"
-            style={{ width: 240 }}
-            onSearch={(value) => {
-              setSearch(value.trim());
-              setPage(1);
-            }}
-          />
-        </div>
-
-        {optionsError ? <Alert type="warning" showIcon message={optionsError} /> : null}
-
-        {error ? (
-          <LoadErrorState
-            title="基线加载失败"
-            description={error}
-            onRetry={() => void loadBaselines()}
-            retrying={loading}
-          />
-        ) : loading && baselines.length === 0 ? (
-          <PageSkeleton rows={4} />
-        ) : (
-          <Table
-            rowKey="baseline_id"
-            loading={loading}
-            columns={columns}
-            dataSource={baselines}
-            pagination={{
-              current: page,
-              pageSize: 20,
-              total,
-              showSizeChanger: false,
-              onChange: (nextPage) => setPage(nextPage),
-            }}
-            locale={{
-              emptyText: (
-                <EmptyState
-                  description="未找到符合条件的基线"
-                  action={
-                    <Button
-                      onClick={() => {
-                        setVersionFilter(undefined);
-                        setUnitFilter(undefined);
-                        setStateFilter(undefined);
-                        setSearch("");
-                        setPage(1);
-                      }}
-                    >
-                      清空筛选
-                    </Button>
-                  }
-                />
-              ),
-            }}
-          />
-        )}
-      </section>
-
-      <BaselineEditor
-        open={editorOpen}
-        baseline={editingBaseline}
-        saving={saving}
-        onClose={() => setEditorOpen(false)}
-        onSave={handleSave}
-      />
+        ) : null}
+      </Modal>
     </div>
   );
 }

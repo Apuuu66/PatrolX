@@ -322,6 +322,11 @@ export const v7Client = createClient<paths>({
   fetch: (request) => apiFetch(request),
 });
 
+export const v8Client = createClient<paths>({
+  baseUrl: typeof window === "undefined" ? "http://localhost" : window.location.origin,
+  fetch: (request) => apiFetch(request),
+});
+
 export const api = {
   listRuleNetworkAssignmentsV2: async (
     query: NonNullable<

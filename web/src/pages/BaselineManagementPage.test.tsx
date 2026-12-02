@@ -1,122 +1,90 @@
-import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "antd";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
-import {
-  makeBaselineV7,
-  makeBaselineVersionV7,
-  makeMeasurementUnitV7,
-  type KpiBaselineV7,
-} from "../test/kpiV7Fixtures";
 import { BaselineManagementPage } from "./BaselineManagementPage";
+import type {
+  KpiBaselineSuggestionV8,
+  KpiBaselineV8,
+  KpiThresholdV8,
+  KpiThresholdsV8,
+} from "../api/kpiV8";
 
-// 全量并发运行时 antd 页面渲染较慢，默认 1s 的 findBy 超时会偶发误报。
+// 并发运行时 antd 渲染较慢，避免 findBy 偶发超时。
 configure({ asyncUtilTimeout: 5000 });
 
 const authState = vi.hoisted(() => ({
-  user: null as { username: string; role: string } | null,
   canWrite: false,
 }));
 
+const mocks = vi.hoisted(() => ({
+  createKpiBaselineV8: vi.fn(),
+  getKpiThresholdsV8: vi.fn(),
+  listKpiBaselineSuggestionsV8: vi.fn(),
+  listKpiBaselinesV8: vi.fn(),
+  putKpiThresholdsV8: vi.fn(),
+}));
+
 vi.mock("../auth/AuthContext", () => ({
-  useAuth: () => ({
-    user: authState.user,
-    login: vi.fn(),
-    logout: vi.fn(),
-    canWrite: authState.canWrite,
-  }),
+  useAuth: () => ({ canWrite: authState.canWrite }),
 }));
 
-const mocks = vi.hoisted(() => {
-  class ApiError extends Error {
-    code: string;
-    status: number;
-    detail?: unknown;
+vi.mock("../api/kpiV8", () => mocks);
 
-    constructor(code: string, message: string, status = 400, detail?: unknown) {
-      super(message);
-      this.name = "ApiError";
-      this.code = code;
-      this.status = status;
-      this.detail = detail;
-    }
-  }
+const threshold: KpiThresholdV8 = {
+  unit_id: "MU_POD_METRIC_UNIT",
+  column_key: "call_success_rate",
+  success_rate_warn_below: 99.9,
+  success_rate_fail_below: 99,
+  failure_count_warn_above: 5,
+  failure_count_fail_above: 20,
+  sustained_points: 3,
+  severity: "warn",
+  enabled: true,
+};
 
-  return { ApiError, get: vi.fn(), patch: vi.fn() };
-});
+const thresholds: KpiThresholdsV8 = {
+  config_version: "cfg-2026.12",
+  updated_at: "2026-12-03T00:00:00Z",
+  items: [threshold],
+};
 
-vi.mock("../api/http", () => ({
-  ApiError: mocks.ApiError,
-  v7Client: { GET: mocks.get, PATCH: mocks.patch },
-}));
+const baseline: KpiBaselineV8 = {
+  baseline_id: "baseline-1",
+  version: "cfg-2026.12",
+  unit_id: "MU_POD_METRIC_UNIT",
+  column_key: "memory_usage",
+  object_selector: { namespace: "default", pod_name: "pod-a" },
+  value: 42.5,
+  source_task_id: "task-old",
+  created_at: "2026-12-01T00:00:00Z",
+  updated_at: "2026-12-02T00:00:00Z",
+};
 
-interface GetInit {
-  params?: {
-    path?: Record<string, unknown>;
-    query?: Record<string, unknown>;
-  };
-}
+const suggestion: KpiBaselineSuggestionV8 = {
+  version: "cfg-2026.12",
+  unit_id: "MU_POD_METRIC_UNIT",
+  column_key: "memory_usage",
+  p95: 43.2,
+  p99: 47.8,
+  source_task_id: "task-new",
+};
 
-const podUnit = makeMeasurementUnitV7({
-  measurement_unit_id: "pod_metric_unit",
-  measurement_unit_type: "pod_metric_unit",
-  name_zh: "Pod 指标单元",
-  name_en: "Pod Metric Unit",
-});
-
-const containerUnit = makeMeasurementUnitV7({
-  measurement_unit_id: "container_metric_unit",
-  measurement_unit_type: "container_metric_unit",
-  name_zh: "Container 指标单元",
-  name_en: "Container Metric Unit",
-});
-
-const cpuBaseline = makeBaselineV7();
-
-const noBaseline = makeBaselineV7({
-  baseline_id: "baseline-2",
-  version: "v2026.10",
-  object_key: "gateway-pod-cspmshu",
-  metric_definition_id: "md-cpu-2",
-  metric_id: "cpu_avg_usage",
-  metric_name_zh: "CPU Avg Usage(%)",
-  baseline_value: null,
-  state: "no_baseline",
-  last_edited_by: null,
-  last_edited_at: null,
-  revision: 1,
-});
-
-function installHappyPath(options: { baselines?: KpiBaselineV7[] } = {}) {
-  const baselines = options.baselines ?? [cpuBaseline, noBaseline];
-  mocks.get.mockImplementation(async (path: string, _init?: GetInit) => {
-    if (path === "/api/v7/kpi/baselines") {
-      return { data: { items: baselines, page: 1, page_size: 20, total: baselines.length } };
-    }
-    if (path === "/api/v7/kpi/baselines/versions") {
-      return {
-        data: {
-          items: [
-            makeBaselineVersionV7(),
-            makeBaselineVersionV7({
-              version: "v2026.10",
-              baseline_count: 0,
-              no_baseline_count: 1,
-              latest_updated_at: "2026-10-28T10:00:00.000Z",
-            }),
-          ],
-          page: 1,
-          page_size: 200,
-          total: 2,
-        },
-      };
-    }
-    if (path === "/api/v7/kpi/measurement-units") {
-      return { data: { items: [podUnit, containerUnit], page: 1, page_size: 200, total: 2 } };
-    }
-    throw new Error(`unexpected GET ${path}`);
+function installHappyPath() {
+  mocks.getKpiThresholdsV8.mockResolvedValue(thresholds);
+  mocks.listKpiBaselinesV8.mockResolvedValue({
+    items: [baseline],
+    page: 1,
+    page_size: 50,
+    total: 1,
+  });
+  mocks.listKpiBaselineSuggestionsV8.mockResolvedValue({
+    items: [suggestion],
+    page: 1,
+    page_size: 50,
+    total: 1,
   });
 }
 
@@ -130,207 +98,89 @@ function renderPage() {
   );
 }
 
-async function openSelect(label: string) {
-  const user = userEvent.setup();
-  const combobox = screen.getByRole("combobox", { name: label });
-  const selector = combobox.closest(".ant-select")?.querySelector(".ant-select-selector");
-  expect(selector).toBeTruthy();
-  fireEvent.mouseDown(selector as Element);
-  return user;
-}
-
 beforeEach(() => {
-  authState.user = null;
   authState.canWrite = false;
-  mocks.get.mockReset();
-  mocks.patch.mockReset();
+  Object.values(mocks).forEach((mock) => mock.mockReset());
 });
 
-describe("BaselineManagementPage v7 基线管理", () => {
-  it("按版本、测量单元、对象和指标展示基线，不提供新增身份入口", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
+describe("BaselineManagementPage v8 阈值基线配置", () => {
+  it("加载 v8 阈值、基线和最近任务建议，并说明对象选择器最具体匹配", async () => {
     installHappyPath();
     renderPage();
 
-    expect(await screen.findByText("CPU Max Usage(%)")).toBeTruthy();
-    expect(screen.getByText("cacheservice-pod-cspmshu")).toBeTruthy();
-    expect(screen.getAllByText("Pod 指标单元").length).toBeGreaterThan(0);
-    expect(screen.getByText("v2026.11")).toBeTruthy();
-    expect(screen.getByText("80%")).toBeTruthy();
-    expect(screen.getAllByText("无基线").length).toBeGreaterThan(0);
-    expect(
-      screen.queryByRole("button", { name: /新增基线|创建基线|添加基线|删除基线/ }),
-    ).toBeNull();
+    expect(await screen.findByTestId("threshold-row")).toBeTruthy();
+    expect(screen.getByText("MU_POD_METRIC_UNIT / call_success_rate")).toBeTruthy();
+    expect(screen.getByText("成功率 ≥ 99.9%")).toBeTruthy();
+    expect(screen.getByText("失败数 ≤ 5 · 持续 3 点")).toBeTruthy();
+
+    const row = screen.getByTestId("baseline-row");
+    expect(within(row).getByText("namespace=default, pod_name=pod-a")).toBeTruthy();
+    expect(within(row).getByText("2 个字段 · 字段越多匹配越具体")).toBeTruthy();
+
+    const suggestionCard = screen.getByTestId("baseline-suggestion");
+    expect(within(suggestionCard).getByText("P95 43.2 · P99 47.8")).toBeTruthy();
+    expect(within(suggestionCard).getByText("来源任务 task-new")).toBeTruthy();
+    expect(within(suggestionCard).getByRole("button", { name: "采纳 P95" })).toHaveProperty("disabled", true);
   });
 
-  it("筛选条件按版本、测量单元和状态传递", async () => {
-    authState.user = { username: "admin", role: "admin" };
+  it("管理员编辑阈值后以整体配置保存", async () => {
+    const user = userEvent.setup();
     authState.canWrite = true;
     installHappyPath();
+    mocks.putKpiThresholdsV8.mockResolvedValue({
+      ...thresholds,
+      config_version: "cfg-2026.12.1",
+    });
     renderPage();
 
-    expect(await screen.findByText("CPU Max Usage(%)")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "编辑阈值" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑阈值" });
+    const warnInput = within(dialog).getByLabelText("成功率告警下界") as HTMLInputElement;
+    await user.clear(warnInput);
+    await user.type(warnInput, "99.95");
+    await user.click(within(dialog).getByRole("button", { name: /^保\s*存$/ }));
 
-    let user = await openSelect("按版本筛选");
-    const versionOption = (await screen.findByTitle("v2026.11")).closest(".ant-select-item-option");
-    await user.click(versionOption as Element);
-
-    await waitFor(() => {
-      const call = [...mocks.get.mock.calls]
-        .reverse()
-        .find(([path]) => path === "/api/v7/kpi/baselines");
-      expect(call?.[1]).toMatchObject({ params: { query: { version: "v2026.11" } } });
+    await waitFor(() => expect(mocks.putKpiThresholdsV8).toHaveBeenCalledTimes(1));
+    expect(mocks.putKpiThresholdsV8).toHaveBeenCalledWith({
+      config_version: "cfg-2026.12",
+      items: [{ ...threshold, success_rate_warn_below: 99.95 }],
     });
-
-    user = await openSelect("按测量单元筛选");
-    const unitOption = (await screen.findByTitle("Container 指标单元")).closest(
-      ".ant-select-item-option",
-    );
-    await user.click(unitOption as Element);
-
-    await waitFor(() => {
-      const call = [...mocks.get.mock.calls]
-        .reverse()
-        .find(([path]) => path === "/api/v7/kpi/baselines");
-      expect(call?.[1]).toMatchObject({
-        params: { query: { version: "v2026.11", measurement_unit_id: "container_metric_unit" } },
-      });
-    });
+    expect(await screen.findByText("阈值配置已保存。")).toBeTruthy();
   });
 
-  it("编辑基线值时身份字段只读，提交 revision 和变更原因", async () => {
-    authState.user = { username: "admin", role: "admin" };
+  it("管理员采纳建议时创建带来源任务的长期基线", async () => {
+    const user = userEvent.setup();
     authState.canWrite = true;
     installHappyPath();
-    mocks.patch.mockResolvedValue({
-      data: makeBaselineV7({ baseline_value: 85, revision: 3 }),
+    mocks.createKpiBaselineV8.mockResolvedValue({
+      ...baseline,
+      baseline_id: "baseline-new",
+      value: suggestion.p95,
+      source_task_id: suggestion.source_task_id,
     });
     renderPage();
 
-    const row = (await screen.findByText("CPU Max Usage(%)")).closest("tr") as HTMLElement;
-    await userEvent.click(within(row).getByRole("button", { name: "编辑基线值" }));
+    const card = await screen.findByTestId("baseline-suggestion");
+    await user.click(within(card).getByRole("button", { name: "采纳 P95" }));
 
-    const title = await screen.findByText("编辑基线：CPU Max Usage(%)");
-    const dialog = title.closest('[role="dialog"]') as HTMLElement;
-    expect(dialog).toBeTruthy();
-
-    expect(within(dialog).queryByRole("textbox", { name: "版本" })).toBeNull();
-    expect(within(dialog).queryByRole("textbox", { name: "测量单元" })).toBeNull();
-    expect(within(dialog).queryByRole("textbox", { name: "对象" })).toBeNull();
-    expect(within(dialog).queryByRole("textbox", { name: "指标" })).toBeNull();
-    expect(within(dialog).getByText("基线身份（只读）")).toBeTruthy();
-
-    const valueInput = within(dialog).getByRole("spinbutton", { name: "基线值" });
-    await userEvent.clear(valueInput);
-    await userEvent.type(valueInput, "85");
-    await userEvent.type(
-      within(dialog).getByRole("textbox", { name: "变更原因" }),
-      "调整 CPU 告警基线",
-    );
-    await userEvent.click(within(dialog).getByRole("button", { name: "保存基线值" }));
-
-    await waitFor(() => expect(mocks.patch).toHaveBeenCalledTimes(1));
-    const [path, init] = mocks.patch.mock.calls[0] as [string, GetInit & { body?: unknown }];
-    expect(path).toBe("/api/v7/kpi/baselines/{baseline_id}");
-    expect(init.params?.path).toEqual({ baseline_id: "baseline-1" });
-    expect(init.body).toEqual({
-      expected_revision: 2,
-      baseline_value: 85,
-      change_reason: "调整 CPU 告警基线",
+    await waitFor(() => expect(mocks.createKpiBaselineV8).toHaveBeenCalledTimes(1));
+    expect(mocks.createKpiBaselineV8).toHaveBeenCalledWith({
+      version: suggestion.version,
+      unit_id: suggestion.unit_id,
+      column_key: suggestion.column_key,
+      object_selector: null,
+      value: suggestion.p95,
+      source_task_id: suggestion.source_task_id,
     });
+    expect(await screen.findByText("基线已采纳。")).toBeTruthy();
   });
 
-  it("清空基线值时提交 null 并原子进入 no_baseline", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
-    installHappyPath();
-    mocks.patch.mockResolvedValue({
-      data: makeBaselineV7({ baseline_value: null, state: "no_baseline", revision: 3 }),
-    });
+  it("加载失败时展示可重试错误", async () => {
+    mocks.getKpiThresholdsV8.mockRejectedValue(new Error("阈值加载失败"));
     renderPage();
 
-    const row = (await screen.findByText("CPU Max Usage(%)")).closest("tr") as HTMLElement;
-    await userEvent.click(within(row).getByRole("button", { name: "编辑基线值" }));
-
-    const title = await screen.findByText("编辑基线：CPU Max Usage(%)");
-    const dialog = title.closest('[role="dialog"]') as HTMLElement;
-    await userEvent.click(
-      within(dialog).getByRole("checkbox", { name: /清空基线值/ }),
-    );
-    await userEvent.type(
-      within(dialog).getByRole("textbox", { name: "变更原因" }),
-      "暂不设置基线",
-    );
-    await userEvent.click(within(dialog).getByRole("button", { name: "保存基线值" }));
-
-    await waitFor(() => expect(mocks.patch).toHaveBeenCalledTimes(1));
-    const [, init] = mocks.patch.mock.calls[0] as [string, GetInit & { body?: unknown }];
-    expect(init.body).toEqual({
-      expected_revision: 2,
-      baseline_value: null,
-      change_reason: "暂不设置基线",
-    });
-  });
-
-  it("未填写变更原因时不允许保存", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
-    installHappyPath();
-    renderPage();
-
-    const row = (await screen.findByText("CPU Max Usage(%)")).closest("tr") as HTMLElement;
-    await userEvent.click(within(row).getByRole("button", { name: "编辑基线值" }));
-
-    const title = await screen.findByText("编辑基线：CPU Max Usage(%)");
-    const dialog = title.closest('[role="dialog"]') as HTMLElement;
-    await userEvent.click(within(dialog).getByRole("button", { name: "保存基线值" }));
-
-    expect(await within(dialog).findByText("请填写变更原因")).toBeTruthy();
-    expect(mocks.patch).not.toHaveBeenCalled();
-  });
-
-  it("内存看护指标不提供基线编辑入口", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
-    installHappyPath({
-      baselines: [
-        makeBaselineV7({
-          baseline_id: "baseline-memory",
-          metric_id: "memory_max_usage",
-          metric_name_zh: "Memory Max Usage(%)",
-          primary_behavior: "memory_guard" as never,
-        }),
-      ],
-    });
-    renderPage();
-
-    const row = (await screen.findByText("Memory Max Usage(%)")).closest("tr") as HTMLElement;
-    expect(within(row).getByText("内存看护不设基线")).toBeTruthy();
-    expect(within(row).queryByRole("button", { name: "编辑基线值" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /新增基线|创建基线/ })).toBeNull();
-  });
-
-  it("viewer 只读，不展示编辑入口", async () => {
-    authState.user = { username: "viewer", role: "viewer" };
-    authState.canWrite = false;
-    installHappyPath();
-    renderPage();
-
-    expect(await screen.findByText("CPU Max Usage(%)")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "编辑基线值" })).toBeNull();
-    expect(screen.getAllByText("只读").length).toBeGreaterThan(0);
-  });
-
-  it("加载失败时展示错误并可重试", async () => {
-    authState.user = { username: "admin", role: "admin" };
-    authState.canWrite = true;
-    mocks.get.mockRejectedValueOnce(new Error("network down"));
-    installHappyPath();
-    renderPage();
-
-    expect(await screen.findByText("基线加载失败")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /重试/ }));
-    expect(await screen.findByText("CPU Max Usage(%)")).toBeTruthy();
+    expect(await screen.findByText("配置加载失败")).toBeTruthy();
+    expect(screen.getByText("阈值加载失败")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /重试/ })).toBeTruthy();
   });
 });
