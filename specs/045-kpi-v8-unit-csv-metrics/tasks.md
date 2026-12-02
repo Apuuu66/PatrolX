@@ -7,7 +7,7 @@
 ### 契约与夹具
 
 - [x] T001 更新 `docs/api/openapi.yaml` 新增 `/api/v8/kpi/*`（resources import preview/commit、resources、measurement-units、discovered metrics、ignore、task result、evidence、thresholds、baselines+suggestions、pending），新增 `app/models/kpi_v8.py` DTO 与 `tests/contract/test_kpi_v8_contract.py`；失败测试：schema/错误码/分页/202+Location 不符时失败；证据：`build.py contract` 通过。阻塞全部 v8 实现任务。
-- [ ] T002 [P] 扩展 `tests/fixtures/make_real_package.py`：多周期表头并集、仅 1440m、文件名与单元名不一致、片段歧义、重复列与规范化碰撞、维度值为空、GBK+全角冒号、资源导入冲突（含 `ME__211` 变体与未知前缀）、同键多命中、`kpi/` 非 KPI 结构文件、缺 `Reliability` 文件；固定时间戳幂等；失败测试：产物非确定性或边界缺失时失败；证据：fixture 测试通过。
+- [x] T002 [P] 扩展 `tests/fixtures/make_real_package.py`：多周期表头并集、仅 1440m、文件名与单元名不一致、片段歧义、重复列与规范化碰撞、维度值为空、GBK+全角冒号、资源导入冲突（含 `ME__211` 变体与未知前缀）、同键多命中、`kpi/` 非 KPI 结构文件、缺 `Reliability` 文件；固定时间戳幂等；失败测试：产物非确定性或边界缺失时失败；证据：fixture 测试通过。
 - [ ] T003 [P] 在 `tests/performance/kpi_v8_probe.py` 接入范围外 CSV open/stat/hash/read 与单 CSV 解析次数探针（复用 044 探针模式）；失败测试：漏计 fail-closed；证据：探针单测通过。
 
 ### 预置与资源导入（US1）

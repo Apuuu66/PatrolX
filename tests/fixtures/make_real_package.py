@@ -206,6 +206,25 @@ KPI_V6_WORKBENCH_PACKAGE_NAMES = {
 }
 KPI_V6_LOG_SUPPLEMENT_PACKAGE_NAME = "KPI_V6_Log_Supplement_20261105.zip"
 KPI_V6_WORKBENCH_MANIFEST_PATH = "KPI/v6-workbench-fixture-manifest.json"
+KPI_V8_BOUNDARY_PACKAGE_NAME = "KPI_V8_Boundary_20261203.zip"
+KPI_V8_BOUNDARY_MANIFEST_PATH = "KPI/v8-boundary-fixture-manifest.json"
+KPI_V8_BOUNDARY_PERF_MEMBER = (
+    "Outer Device/Problem 038/wrapper/UMF Problem Scene/Performance Measurement Results/PerfResult.zip"
+)
+KPI_V8_BOUNDARY_DATE = (2026, 12, 3, 10, 0, 0)
+KPI_V8_BOUNDARY_SCENARIOS = (
+    "multi-period-header-union",
+    "only-1440m",
+    "filename-unit-name-mismatch",
+    "fragment-ambiguity",
+    "duplicate-and-normalization-collision",
+    "empty-dimension-value",
+    "gbk-fullwidth-colon",
+    "resource-import-conflict",
+    "same-key-multiple-hits",
+    "kpi-directory-non-kpi-file",
+    "missing-reliability-column",
+)
 KPI_V6_WORKBENCH_MEASUREMENT_UNIT_ID = "MU_MEDIA_DATA_CHANNEL_CALL"
 KPI_V6_WORKBENCH_MEASUREMENT_UNIT_NAME = "媒体与数据通道呼叫统计"
 KPI_DAILY_HEALTH_UNITS = (
@@ -833,8 +852,13 @@ CSP_LOG_STANDBY = (
 CSP_HISTORY = "2026-09-01T10:09:00Z WARN  csp history policy reload retried\n"
 
 
-def _add_bytes(zf: zipfile.ZipFile, name: str, content: bytes) -> None:
-    info = zipfile.ZipInfo(name, date_time=FIXED_DATE)
+def _add_bytes(
+    zf: zipfile.ZipFile,
+    name: str,
+    content: bytes,
+    date_time: tuple[int, int, int, int, int, int] = FIXED_DATE,
+) -> None:
+    info = zipfile.ZipInfo(name, date_time=date_time)
     info.compress_type = zipfile.ZIP_DEFLATED
     info.external_attr = 0o100644 << 16
     zf.writestr(info, content)
@@ -845,12 +869,15 @@ def _gzip_bytes(text: str) -> bytes:
     return gzip.compress(text.encode("utf-8"), mtime=0)
 
 
-def _zip_bytes(members: dict[str, bytes]) -> bytes:
+def _zip_bytes(
+    members: dict[str, bytes],
+    date_time: tuple[int, int, int, int, int, int] = FIXED_DATE,
+) -> bytes:
     """生成成员时间戳固定的 ZIP，供分类边界夹具复用。"""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, content in members.items():
-            _add_bytes(archive, name, content)
+            _add_bytes(archive, name, content, date_time)
     return buffer.getvalue()
 
 
@@ -2090,6 +2117,99 @@ def build_kpi_v6_log_supplement_fixture(directory: Path) -> Path:
             archive,
             KPI_V6_WORKBENCH_MANIFEST_PATH,
             json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8"),
+        )
+    return output
+
+
+def _kpi_v8_boundary_members() -> dict[str, bytes]:
+    """构造覆盖发现、结构、编码和资源导入冲突的 v8 边界成员。"""
+    common_time = "2026-12-03 09:00:00,2026-12-03 09:15:00,15,"
+    members = {
+        "pod_metric_unit_5_0_202612030000.csv": (
+            "Pod Metric Unit,Pod Name,StarTime,EndTime,Period(Minute),Reliability,Cause,CPU Max Usage(%)\n"
+            "pod-a,pod-a," + common_time + "Reliable,,71.20\n"
+        ).encode("utf-8"),
+        "pod_metric_unit_15_0_202612030000.csv": (
+            "Pod Metric Unit,Namespace,Pod Name,StarTime,EndTime,Period(Minute),Reliability,Cause,"
+            "CPU Max Usage(%),Physical Memory Usage(%)\n"
+            "Pod Metric Unit,ns-a,pod-a," + common_time + "Reliable,,88.40,72.10\n"
+        ).encode("utf-8"),
+        "pod_metric_unit_30_0_202612030000.csv": (
+            "Pod Metric Unit,Pod Name,Container Name,StarTime,EndTime,Period(Minute),Reliability,Cause,"
+            "CPU Max Usage(%)\n"
+            "Pod Metric Unit,pod-a,container-a," + common_time + "Reliable,,83.10\n"
+        ).encode("utf-8"),
+        "pod_metric_unit_60_0_202612030000.csv": (
+            "Pod Metric Unit,Pod Name,Node Name,StarTime,EndTime,Period(Minute),Reliability,Cause,"
+            "CPU Max Usage(%),Session Count\n"
+            "Pod Metric Unit,pod-a,node-a," + common_time + "Reliable,,92.70,123\n"
+        ).encode("utf-8"),
+        "node_metric_unit_1440_0_202612030000.csv": (
+            b"Node Metric Unit,Node Name,StarTime,EndTime,Period(Minute),Reliability,Cause,CPU Max Usage(%)\n"
+            b"Node Metric Unit,node-a,2026-12-03 00:00:00,2026-12-03 23:59:59,1440,Reliable,,78.00\n"
+        ),
+        "runtime_export_15_0_202612030000.csv": (
+            "Measurement Unit Name,Pod Name,StarTime,EndTime,Period(Minute),Reliability,Cause,CPU Max Usage(%)\n"
+            "Pod Metric Unit,pod-a," + common_time + "Reliable,,70.00\n"
+        ).encode("utf-8"),
+        "collector_pod_metric_unit_15_0_202612030000.csv": (
+            "Pod Metric Unit,Pod Name,StarTime,EndTime,Period(Minute),Reliability,Cause,CPU Max Usage(%)\n"
+            "Pod Metric Unit,collector-pod," + common_time + "Reliable,,55.00\n"
+        ).encode("utf-8"),
+        "pod_metric_unit_export_15_0_202612030000.csv": (
+            "Pod Metric Unit,Pod Name,StarTime,EndTime,Period(Minute),Reliability,Cause,Physical Memory Usage(%)\n"
+            "Pod Metric Unit,export-pod," + common_time + "Reliable,,65.00\n"
+        ).encode("utf-8"),
+        "pod_metric_unit_15_1_202612030000.csv": (
+            "Pod Metric Unit,Namespace,Pod Name,StarTime,EndTime,Period(Minute),Reliability,Cause,"
+            "CPU Max Usage(%),CPU Max Usage(%),CPU Usage（%）\n"
+            "Pod Metric Unit,,pod-a," + common_time + "Reliable,,80.00,81.00,82.00\n"
+        ).encode("utf-8"),
+        "call_session_15_0_202612030000.csv": (
+            "Pod Metric Unit,Pod Name,StarTime,EndTime,Period(Minute),Cause,Call Requests,Call Success Rate(%)\n"
+            "Pod Metric Unit,pod-a," + common_time + ",1200,99.90\n"
+        ).encode("utf-8"),
+        "KPI/README.md": b"# KPI fixture\nThis file is intentionally not CSV.\n",
+        "KPI/resource_import/conflicts.csv": (
+            "resource_type,resource_code,name_en,name_zh,metric_key\n"
+            "MU,mu__pod_metric_unit,Pod Metric Unit,Pod 指标单元,\n"
+            "ME,ME__211,Success Rate(%),成功率,cpu_usage\n"
+            "ME,ME_211,CPU Usage(%),CPU使用率,cpu_usage\n"
+            "ME,XX_UNKNOWN_211,Unknown Metric,未知指标,cpu_usage\n"
+        ).encode(),
+    }
+    members["gbk_unit_15_0_202612030000.csv"] = (
+        "测量单元名称：Pod Metric Unit\n"
+        "服务名,Pod Name,测量开始时间,测量结束时间,周期(分钟),可靠性,原因,CPU最大使用率(%)\n"
+        "Pod Metric Unit,gdk-pod,2026-12-03 09:00:00,2026-12-03 09:15:00,15,Reliable,,68.00\n"
+    ).encode("gbk")
+    return members
+
+
+def build_kpi_v8_boundary_fixture(directory: Path) -> Path:
+    """生成幂等的 KPI v8 边界夹具包；真实数据保护约束下只包含合成内容。"""
+    perf_buffer = _zip_bytes(_kpi_v8_boundary_members(), KPI_V8_BOUNDARY_DATE)
+    manifest = {
+        "fixture_id": "kpi_v8_boundary_fixture_20261203",
+        "schema_version": "patrolx.fixture.kpi_v8_boundary/1",
+        "package_name": KPI_V8_BOUNDARY_PACKAGE_NAME,
+        "performance_member": KPI_V8_BOUNDARY_PERF_MEMBER,
+        "scenarios": list(KPI_V8_BOUNDARY_SCENARIOS),
+    }
+    directory.mkdir(parents=True, exist_ok=True)
+    output = directory / KPI_V8_BOUNDARY_PACKAGE_NAME
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        _add_bytes(
+            archive,
+            KPI_V8_BOUNDARY_PERF_MEMBER,
+            perf_buffer,
+            KPI_V8_BOUNDARY_DATE,
+        )
+        _add_bytes(
+            archive,
+            KPI_V8_BOUNDARY_MANIFEST_PATH,
+            json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8"),
+            KPI_V8_BOUNDARY_DATE,
         )
     return output
 
