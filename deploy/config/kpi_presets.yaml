@@ -1,0 +1,90 @@
+version: 1
+resource_prefixes:
+  MU: measurement_unit
+  ME: metric
+  UNIT: unit_of_measure
+resources:
+  - resource_id: MU_POD_METRIC_UNIT
+    type: MU
+    code: pod_metric_unit
+    name_zh: Pod 指标测量单元
+    name_en: Pod Metric Unit
+    semantic_key: pod metric unit
+  - resource_id: MU_CONTAINER_METRIC_UNIT
+    type: MU
+    code: container_metric_unit
+    name_zh: Container 指标测量单元
+    name_en: Container Metric Unit
+    semantic_key: container metric unit
+  - resource_id: MU_CALL_SESSION_API_STATISTICS
+    type: MU
+    code: call_session_api_statistics
+    name_zh: 呼叫会话 API 测量单元
+    name_en: Call Session API Metric Unit
+    semantic_key: call session api metric unit
+  - resource_id: UNIT_PERCENT
+    type: UNIT
+    code: percent
+    name_zh: 百分比
+    name_en: Percent
+    semantic_key: percent
+    uom_code: "%"
+  - resource_id: UNIT_COUNT
+    type: UNIT
+    code: count
+    name_zh: 次数
+    name_en: Count
+    semantic_key: count
+    uom_code: 次
+  - resource_id: UNIT_BYTES
+    type: UNIT
+    code: bytes
+    name_zh: 字节
+    name_en: Bytes
+    semantic_key: bytes
+    uom_code: bytes
+tags:
+  - tag_id: tag_team_focus
+    code: team_focus
+    name: 团队关注
+    description: 团队重点关注指标
+    color: "#1677FF"
+    sort_order: 10
+  - tag_id: tag_media
+    code: media
+    name: 媒体
+    description: 媒体相关指标
+    color: "#13C2C2"
+    sort_order: 20
+  - tag_id: tag_core_metric
+    code: core_metric
+    name: 核心指标
+    description: 核心指标
+    color: "#722ED1"
+    sort_order: 30
+  - tag_id: tag_on_call
+    code: on_call
+    name: 值班关注
+    description: 值班关注指标
+    color: "#FA8C16"
+    sort_order: 40
+thresholds:
+  - threshold_id: preset_success_rate
+    unit_resource_id: "*"
+    metric_resource_id: "*"
+    matcher: success_rate
+    comparison: less_than
+    warn_threshold: 99.9
+    fail_threshold: 99.0
+    sustained_points: 3
+    severity: warn
+  - threshold_id: preset_failure_count
+    unit_resource_id: "*"
+    metric_resource_id: "*"
+    matcher: failure_count
+    comparison: greater_than
+    warn_threshold: 5
+    fail_threshold: 10
+    sustained_points: 3
+    severity: warn
+baselines: []

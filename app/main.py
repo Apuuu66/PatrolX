@@ -5,6 +5,7 @@
 """
 
 import time
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
@@ -19,6 +20,7 @@ from app.core.logging import configure_logging, get_logger
 from app.core.metrics import render_metrics
 from app.models.schemas import Error
 from app.services.auth import AuthError
+from app.services.bootstrap import initialize_runtime_database
 
 _logging_configured = False
 
@@ -43,10 +45,16 @@ def create_app() -> FastAPI:
         _logging_configured = True
     log = get_logger("patrolx.access")
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        initialize_runtime_database()
+        yield
+
     app = FastAPI(
         title="PatrolX API",
         version="1.0.0",
         description="PatrolX 巡检系统接口契约（离线巡检：任务/系统/规则/字典）",
+        lifespan=lifespan,
     )
     app.include_router(v1_router)
     app.include_router(router)
