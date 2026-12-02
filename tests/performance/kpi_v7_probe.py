@@ -568,6 +568,9 @@ def _patched_file_digest(fileobj: object, digest: object, /, **kwargs: object) -
 class KpiV7Probe:
     """KPI v7 读取边界探针。"""
 
+    _probe_name = "kpi_v7"
+    _counter_names = COUNTER_NAMES
+
     def __init__(
         self,
         data_dir: Path | str,
@@ -907,7 +910,7 @@ class KpiV7Probe:
             self._event_seq += 1
             event: dict[str, object] = {
                 "schema_version": SCHEMA_VERSION,
-                "probe": _PROBE_NAME,
+                "probe": self._probe_name,
                 "run_id": self._run_id,
                 "probe_id": self._probe_id,
                 "pid": pid,
@@ -983,7 +986,7 @@ class KpiV7Probe:
                 return events, "event_log_corrupt"
             if payload.get("schema_version") != SCHEMA_VERSION:
                 continue
-            if payload.get("probe") != _PROBE_NAME:
+            if payload.get("probe") != self._probe_name:
                 continue
             if payload.get("run_id") != self._run_id:
                 continue
@@ -1280,7 +1283,7 @@ class KpiV7Probe:
 
         return {
             "schema_version": SCHEMA_VERSION,
-            "probe": _PROBE_NAME,
+            "probe": self._probe_name,
             "run_id": self._run_id,
             "probe_id": self._probe_id,
             "pid": os.getpid(),
@@ -1289,7 +1292,7 @@ class KpiV7Probe:
             "selected_csv_paths": sorted(self._selected_rels),
             "discovered_csv_paths": sorted(self._discovered_csv_rels),
             "counters": counters,
-            "counter_names": list(COUNTER_NAMES),
+            "counter_names": list(self._counter_names),
             "csv_full_parse": csv_full_parse,
             "first_screen": first_screen,
             "worker_pids": sorted(pid for pid in pids if pid != os.getpid()),
@@ -1320,7 +1323,7 @@ class KpiV7Probe:
         set[int],
         list[dict[str, object]],
     ]:
-        counters = {name: 0 for name in COUNTER_NAMES}
+        counters = {name: 0 for name in self._counter_names}
         full_parse_counts: dict[str, int] = {}
         evidence_paths: set[str] = set()
         phase_started = False
@@ -1381,9 +1384,9 @@ class KpiV7Probe:
 
     # -- fail-closed 断言 -------------------------------------------------
 
-    @staticmethod
-    def _phase_observation(events: list[dict[str, object]], phase: str) -> dict[str, object]:
-        counters: dict[str, int] = {name: 0 for name in COUNTER_NAMES}
+    @classmethod
+    def _phase_observation(cls, events: list[dict[str, object]], phase: str) -> dict[str, object]:
+        counters: dict[str, int] = {name: 0 for name in cls._counter_names}
         full_parse_counts: dict[str, int] = {}
         phase_started = False
         phase_completed = False
