@@ -60,7 +60,8 @@
 .app-shell-inner {
   width: 100%;
   max-width: 1600px;
-  margin: 0 auto;
+  /* Windows 大屏同样从左侧导航后开始布局，避免居中产生大段空白。 */
+  margin: 0;
 }
 
 .app-shell-header {
