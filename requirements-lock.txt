@@ -35,6 +35,7 @@ starlette==1.10.0
 structlog==26.1.0
 typing-extensions==4.16.0
 typing-inspection==0.4.5
+tzdata==2026.6; (platform_system == 'Windows')
 uvicorn==0.54.0
 uvloop==0.23.0; (sys_platform != 'win32' and (sys_platform != 'cygwin' and platform_python_implementation != 'PyPy'))
 watchfiles==1.3.0
