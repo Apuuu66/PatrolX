@@ -1119,8 +1119,13 @@ class KpiMetricEvidenceV7(KpiV7Model):
 class KpiUnitBundleRef(KpiV7Model):
     """worker 向父进程传递的唯一大数据引用。"""
 
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, populate_by_name=True)
+
     prepared_relative_path: NonEmptyStr
-    schema: Literal["patrolx.kpi.unit-bundle/1"] = "patrolx.kpi.unit-bundle/1"
+    bundle_schema: Literal["patrolx.kpi.unit-bundle/1"] = Field(
+        default="patrolx.kpi.unit-bundle/1",
+        alias="schema",
+    )
     size: int = Field(ge=1, le=1_073_741_824)
     sha256: Sha256Hex
     row_count: int = Field(ge=0, le=10_000_000)

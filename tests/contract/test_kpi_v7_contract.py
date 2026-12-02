@@ -126,14 +126,18 @@ def test_v7_result_conflicts_are_declared() -> None:
 
 def test_unit_bundle_ref_has_exactly_five_fields_and_safe_path() -> None:
     fields = set(KpiUnitBundleRef.model_fields)
-    assert fields == {"prepared_relative_path", "schema", "size", "sha256", "row_count"}
+    assert fields == {"prepared_relative_path", "bundle_schema", "size", "sha256", "row_count"}
     good = KpiUnitBundleRef(
         prepared_relative_path="prepared/kpi.measurement_units/bundle.json",
         size=10,
         sha256="0" * 64,
         row_count=1,
     )
-    assert good.schema == "patrolx.kpi.unit-bundle/1"
+    assert good.bundle_schema == "patrolx.kpi.unit-bundle/1"
+    serialized = json.loads(good.model_dump_json(by_alias=True))
+    assert serialized["schema"] == "patrolx.kpi.unit-bundle/1"
+    assert "bundle_schema" not in serialized
+    assert KpiUnitBundleRef.model_validate(serialized).bundle_schema == "patrolx.kpi.unit-bundle/1"
     for bad_path in (
         "/etc/passwd",
         "../x",

@@ -158,7 +158,7 @@ def test_inspect_outcome_returns_bundle_refs_and_no_bundle_payload(tmp_path: Pat
     assert len(restored.bundle_refs) == 1
     ref = restored.bundle_refs[0]
     assert ref.prepared_relative_path == relative
-    assert ref.schema == "patrolx.kpi.unit-bundle/1"
+    assert ref.bundle_schema == "patrolx.kpi.unit-bundle/1"
     assert ref.size == 10
     assert ref.row_count == 1
     assert b'{"row"' not in pickle.dumps(outcome)
