@@ -40,7 +40,7 @@ _HEADER_ALIASES = {
     "uom_code": {"uom_code", "计量单位"},
 }
 _REQUIRED_FIELDS = ("resource_id", "name_zh", "name_en")
-_NON_ALNUM = re.compile(r"[^0-9a-z]+")
+_NON_ALNUM = re.compile(r"[^0-9a-z\u4e00-\u9fff]+")
 _RESOURCE_ID = re.compile(r"^(MU|ME|UNIT)_(.+)$")
 
 
