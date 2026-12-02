@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from app.services.kpi_v8.discovery import DiscoveryPendingKind, DiscoveryResult
+from app.services.kpi_v8.evaluator import EvaluationConfig
 from app.services.kpi_v8.resources import normalize_text_key
 
 SNAPSHOT_SCHEMA_VERSION = "patrolx.kpi_v8.snapshot/1"
@@ -67,6 +68,7 @@ def _build_payload(
     discovery: DiscoveryResult,
     ignored_columns: Mapping[str, Iterable[str]] | None,
     *,
+    evaluation_config: EvaluationConfig,
     published_at: str,
 ) -> dict[str, Any]:
     ignored = _ignored_columns(ignored_columns)
@@ -83,6 +85,9 @@ def _build_payload(
         "schema_version": SNAPSHOT_SCHEMA_VERSION,
         "task_id": discovery.task_id,
         "config_version": discovery.config_version,
+        "evaluation_config": {
+            "volume_merge_strategy": evaluation_config.volume_merge_strategy.value,
+        },
         "published_at": published_at,
         "files": [dataclasses.asdict(item) for item in discovery.files],
         "units": units,
@@ -91,7 +96,7 @@ def _build_payload(
         "stats": {
             "units_total": len(units),
             "columns_total": columns_total,
-            "ignored_columns_total": sum(len(item) for item in ignored.values()),
+            "ignored_columns_total": sum(item["ignored"] for unit in units for item in unit["columns"]),
             "objects_total": objects_total,
             "discovered_metric_columns": sum(
                 item["match_state"] == "discovered" for unit in units for item in unit["columns"]
@@ -140,12 +145,18 @@ def publish_snapshot(
     discovery: DiscoveryResult,
     *,
     ignored_columns: Mapping[str, Iterable[str]] | None = None,
+    evaluation_config: EvaluationConfig | None = None,
     now: datetime | None = None,
 ) -> SnapshotPublishResult:
     """发布任务快照；重复发布相同事实时保持文件字节和 mtime 不变。"""
     target_dir = Path(task_root) / SNAPSHOT_DIR_NAME
     target = target_dir / SNAPSHOT_FILE_NAME
-    payload = _build_payload(discovery, ignored_columns, published_at=_published_at(now))
+    payload = _build_payload(
+        discovery,
+        ignored_columns,
+        evaluation_config=evaluation_config or EvaluationConfig(),
+        published_at=_published_at(now),
+    )
     content = _snapshot_bytes(payload)
     sha256 = payload["snapshot_sha256"]
 

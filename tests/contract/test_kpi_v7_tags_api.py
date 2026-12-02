@@ -8,10 +8,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import yaml
 from pydantic import ValidationError
 
 from app.models.kpi_v7 import KpiTagCreateV7, KpiTagPatchV7
+from tests.openapi_loader import load_openapi
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_PATH = ROOT / "docs" / "api" / "openapi.yaml"
@@ -25,7 +25,7 @@ _OPERATIONS: dict[tuple[str, str], str] = {
 
 
 def _spec() -> dict[str, Any]:
-    return yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+    return load_openapi()
 
 
 def _schema(name: str) -> dict[str, Any]:

@@ -7,7 +7,7 @@ DTO 与输入/输出校验，不承载任务发现、评估或资源导入实现
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -104,6 +104,14 @@ class KpiPendingStatusV8(StrEnum):
     OPEN = "open"
     RESOLVED = "resolved"
     IGNORED = "ignored"
+
+
+class KpiPrimaryBehaviorV8(StrEnum):
+    DISPLAY_ONLY = "display_only"
+    SUCCESS_RATE = "success_rate"
+    FAILURE_COUNT = "failure_count"
+    CPU_GUARD = "cpu_guard"
+    MEMORY_GUARD = "memory_guard"
 
 
 class KpiPendingActionV8(StrEnum):
@@ -207,6 +215,7 @@ class KpiMeasurementUnitV8(_FrozenModel):
     fragment_override: bool
     enabled: bool
     observed_columns: list[KpiObservedColumnV8]
+    last_matched_file_count: NonNegativeInt
     created_at: UtcTimestamp
     updated_at: UtcTimestamp
 
@@ -234,6 +243,23 @@ class KpiDiscoveredMetricPageV8(_FrozenModel):
     page: PositiveInt
     page_size: PositiveInt
     total: NonNegativeInt
+
+
+class KpiDiscoveredMetricPatchV8(_FrozenModel):
+    ignored: bool | None = None
+    primary_behavior: KpiPrimaryBehaviorV8 | None = None
+    note: Annotated[str, Field(max_length=512)] | None = None
+
+
+# ---------------------------------------------------------------------------
+# 兼容
+# ---------------------------------------------------------------------------
+
+
+class KpiUpgradeNoticeV8(_FrozenModel):
+    required: bool
+    message: NonEmptyStr
+    acknowledged_at: UtcTimestamp | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -352,6 +378,7 @@ class KpiBaselineCreateV8(_FrozenModel):
     column_key: NonEmptyStr
     object_selector: dict[str, NonEmptyStr] | None = None
     value: float
+    source_task_id: NonEmptyStr
 
 
 class KpiBaselineV8(_FrozenModel):
@@ -416,3 +443,33 @@ class KpiPendingResolveV8(_FrozenModel):
     action: KpiPendingActionV8
     target_resource_id: str | None = None
     note: str | None = None
+
+
+class KpiExportFormatV8(StrEnum):
+    CSV = "csv"
+    EXCEL = "excel"
+
+
+class KpiComparisonStateV8(StrEnum):
+    AVAILABLE = "available"
+    CLEANED = "cleaned"
+    NOT_FOUND = "not_found"
+
+
+class KpiComparisonItemV8(_FrozenModel):
+    task_id: NonEmptyStr
+    state: Literal["available", "cleaned", "not_found"]
+    generated_at: str | None
+    value: float | None
+    evaluated_period: str | None
+    data_status: str | None
+    judgment_status: str | None
+    need_action: bool | None
+
+
+class KpiTaskComparisonV8(_FrozenModel):
+    task_id: NonEmptyStr
+    unit_id: NonEmptyStr
+    source_column_key: NonEmptyStr
+    object_key: NonEmptyStr
+    items: list[KpiComparisonItemV8]

@@ -5,9 +5,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from app.main import create_app
+from tests.openapi_loader import load_openapi
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OPENAPI_PATH = REPO_ROOT / "docs/api/openapi.yaml"
@@ -74,7 +73,7 @@ MIGRATED_V2_OPERATIONS: set[str] = {
 
 
 def _load_openapi() -> dict[str, Any]:
-    return yaml.safe_load(OPENAPI_PATH.read_text(encoding="utf-8"))
+    return load_openapi()
 
 
 def _operation_ids(document: dict[str, Any]) -> set[str]:

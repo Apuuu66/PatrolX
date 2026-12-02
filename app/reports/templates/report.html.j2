@@ -30,6 +30,16 @@
     .daily-health .status-not_applicable { color: #531dab; background: #f9f0ff; }
     .daily-health .status-normal { color: #237804; background: #f6ffed; }
     .daily-health .scope { color: #595959; font-size: 13px; }
+    .kpi { margin: 16px 0; padding: 16px; border: 1px solid #e6f4ea; border-radius: 8px; background: #fafffe; }
+    .kpi .stats { flex-wrap: wrap; margin: 8px 0 12px; }
+    .kpi .stat { background: #fff; }
+    .kpi-unit { margin: 12px 0; padding: 10px 12px; border: 1px solid #eee; border-radius: 6px; background: #fff; }
+    .kpi-unit h3 { margin: 0 0 8px; font-size: 14px; }
+    .kpi-status { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 10px; font-size: 12px; }
+    .status-pass { color: #237804; background: #f6ffed; }
+    .status-warn { color: #ad6800; background: #fffbe6; }
+    .status-fail { color: #cf1322; background: #fff1f0; }
+    .status-no_data { color: #595959; background: #f0f0f0; }
     code { background: #f5f5f5; padding: 1px 4px; border-radius: 3px; }
   </style>
 </head>
@@ -88,6 +98,61 @@
   </div>
   {% endif %}
 
+  {% if kpi_v8 %}
+  <h2>KPI v8 巡检结果</h2>
+  <div class="kpi">
+    <div class="stats">
+      <div class="stat">测量单元 <b>{{ kpi_v8.counts.units_total }}</b> 个</div>
+      <div class="stat">指标结果 <b>{{ kpi_v8.counts.metric_results_total }}</b> 项</div>
+      <div class="stat" style="color:#ad6800">需处理 <b>{{ kpi_v8.counts.needs_attention_total }}</b> 项</div>
+      <div class="stat" style="color:#8c8c8c">无数据 <b>{{ kpi_v8.counts.no_data_total }}</b> 项</div>
+      <div class="stat" style="color:#cf1322">冲突 <b>{{ kpi_v8.counts.conflict_total }}</b> 项</div>
+      <div class="stat" style="color:#1677ff">待确认 <b>{{ kpi_v8.pending_total }}</b> 项</div>
+    </div>
+    <p class="alarm-note">生成时间：{{ kpi_v8.generated_at }}。以下状态由冻结的 KPI v8 结果派生，不重建评估。</p>
+
+    {% for unit in kpi_v8.units %}
+    <div class="kpi-unit">
+      <h3>{{ unit.name_zh }}<span class="kpi-status status-{{ unit.status }}">{{ unit.status }}</span></h3>
+      <table>
+        <tr>
+          <th>指标列</th><th>资源</th><th>对象</th><th>值</th><th>质量</th><th>状态</th><th>证据</th>
+        </tr>
+        {% for metric in unit.metrics %}
+        <tr>
+          <td><code>{{ metric.source_column_key }}</code></td>
+          <td>{{ metric.metric_resource_id or "—" }}</td>
+          <td>{{ metric.object_name }}</td>
+          <td>{{ metric.value if metric.value is not none else "—" }}{{ (" " + metric.unit) if metric.unit else "" }}</td>
+          <td>{{ metric.quality.reliable_rows }}/{{ metric.quality.total_rows }} 可靠</td>
+          <td><span class="kpi-status status-{{ metric.status }}">{{ metric.status }}</span></td>
+          <td><code>{{ metric.evidence_path }}</code></td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% endfor %}
+
+    {% if kpi_v8.actions %}
+    <h3>需处理项</h3>
+    <table>
+      <tr><th>测量单元</th><th>指标</th><th>对象</th><th>状态</th><th>建议证据</th></tr>
+      {% for action in kpi_v8.actions %}
+      <tr>
+        {% set owner = kpi_v8.units | selectattr("metrics", "defined") | list %}
+        <td>
+          {% for unit in kpi_v8.units if action in unit.metrics %}{{ unit.name_zh }}{% endfor %}
+        </td>
+        <td><code>{{ action.source_column_key }}</code></td>
+        <td>{{ action.object_name }}</td>
+        <td><span class="kpi-status status-{{ action.status }}">{{ action.status }}</span></td>
+        <td><code>{{ action.evidence_path }}</code></td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+  </div>
+  {% endif %}
 
   <h2>规则结果</h2>
   <table>

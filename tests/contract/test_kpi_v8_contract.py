@@ -10,7 +10,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import yaml
 from pydantic import ValidationError
 
 from app.contract.export import validate_pending_manifest
@@ -24,7 +23,9 @@ from app.models.kpi_v8 import (
     KpiResourceV8,
     KpiTaskResultV8,
     KpiThresholdV8,
+    KpiUpgradeNoticeV8,
 )
+from tests.openapi_loader import load_openapi
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_PATH = ROOT / "docs" / "api" / "openapi.yaml"
@@ -42,6 +43,9 @@ V8_OPERATIONS: dict[tuple[str, str], str] = {
     ("DELETE", "/api/v8/kpi/measurement-units/{unit_id}/columns/{column_key}/ignore"): "restoreKpiUnitColumnV8",
     ("GET", "/api/v8/kpi/metrics/discovered"): "listKpiDiscoveredMetricsV8",
     ("GET", "/api/v8/kpi/tasks/{task_id}/result"): "getKpiTaskResultV8",
+    ("GET", "/api/v8/kpi/tasks/{task_id}/result/export"): "exportKpiTaskResultV8",
+    ("GET", "/api/v8/kpi/tasks/{task_id}/comparison"): "compareKpiTaskResultsV8",
+    ("PATCH", "/api/v8/kpi/metrics/discovered/{source_column_key}"): "patchKpiDiscoveredMetricV8",
     (
         "GET",
         "/api/v8/kpi/tasks/{task_id}/result/evidence/{unit_id}/{column_key}/{object_key}",
@@ -52,18 +56,51 @@ V8_OPERATIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/v8/kpi/baselines"): "createKpiBaselineV8",
     ("GET", "/api/v8/kpi/baselines/suggestions"): "listKpiBaselineSuggestionsV8",
     ("GET", "/api/v8/kpi/pending"): "listKpiPendingItemsV8",
+    ("GET", "/api/v8/kpi/upgrade-notice"): "getKpiUpgradeNoticeV8",
+    ("POST", "/api/v8/kpi/upgrade-notice"): "acknowledgeKpiUpgradeNoticeV8",
     ("POST", "/api/v8/kpi/pending/{item_id}/resolve"): "resolveKpiPendingItemV8",
 }
 
 IMPLEMENTED_V8_OPERATIONS: set[str] = {
+    "listKpiDiscoveredMetricsV8",
+    "patchKpiDiscoveredMetricV8",
     "importKpiResourcesV8",
     "getKpiImportEventV8",
     "listKpiResourcesV8",
+    "listKpiPendingItemsV8",
+    "resolveKpiPendingItemV8",
+    "ignoreKpiUnitColumnV8",
+    "restoreKpiUnitColumnV8",
+    "listKpiMeasurementUnitsV8",
+    "createKpiMeasurementUnitV8",
+    "getKpiMeasurementUnitV8",
+    "updateKpiMeasurementUnitV8",
+    "getKpiThresholdsV8",
+    "putKpiThresholdsV8",
+    "listKpiBaselinesV8",
+    "createKpiBaselineV8",
+    "listKpiBaselineSuggestionsV8",
+    "getKpiTaskResultV8",
+    "getKpiEvidenceV8",
+    "getKpiUpgradeNoticeV8",
+    "acknowledgeKpiUpgradeNoticeV8",
+    "exportKpiTaskResultV8",
+    "compareKpiTaskResultsV8",
 }
 
 IMPLEMENTED_V8_SCHEMAS: set[str] = {
+    "KpiDiscoveredMetricPageV8",
+    "KpiDiscoveredMetricPatchV8",
+    "KpiDiscoveredMetricV8",
+    "KpiPrimaryBehaviorV8",
     "KpiImportModeV8",
     "KpiImportStatusV8",
+    "KpiPendingActionV8",
+    "KpiPendingItemV8",
+    "KpiPendingKindV8",
+    "KpiPendingPageV8",
+    "KpiPendingResolveV8",
+    "KpiPendingStatusV8",
     "KpiResourceImportCountsV8",
     "KpiResourceImportErrorV8",
     "KpiResourceImportResultV8",
@@ -71,6 +108,37 @@ IMPLEMENTED_V8_SCHEMAS: set[str] = {
     "KpiResourceSourceV8",
     "KpiResourceTypeV8",
     "KpiResourceV8",
+    "KpiDataStatusV8",
+    "KpiMatchStateV8",
+    "KpiMeasurementUnitV8",
+    "KpiMeasurementUnitCreateV8",
+    "KpiMeasurementUnitPatchV8",
+    "KpiMeasurementUnitPageV8",
+    "KpiObservedColumnV8",
+    "KpiSeverityV8",
+    "KpiThresholdSourceV8",
+    "KpiThresholdV8",
+    "KpiThresholdsV8",
+    "KpiThresholdsPutV8",
+    "KpiBaselineSourceV8",
+    "KpiBaselineCreateV8",
+    "KpiBaselineV8",
+    "KpiBaselinePageV8",
+    "KpiBaselineSuggestionV8",
+    "KpiBaselineSuggestionPageV8",
+    "KpiJudgmentStatusV8",
+    "KpiJudgmentV8",
+    "KpiQualityV8",
+    "KpiMetricResultV8",
+    "KpiUnitResultV8",
+    "KpiTaskStatusV8",
+    "KpiTaskResultCountsV8",
+    "KpiTaskResultV8",
+    "KpiEvidencePointV8",
+    "KpiEvidenceV8",
+    "KpiComparisonItemV8",
+    "KpiTaskComparisonV8",
+    "KpiUpgradeNoticeV8",
 }
 
 V8_SCHEMAS: tuple[str, ...] = (
@@ -81,6 +149,7 @@ V8_SCHEMAS: tuple[str, ...] = (
     "KpiDataStatusV8",
     "KpiMatchStateV8",
     "KpiJudgmentStatusV8",
+    "KpiPrimaryBehaviorV8",
     "KpiThresholdSourceV8",
     "KpiBaselineSourceV8",
     "KpiTaskStatusV8",
@@ -100,6 +169,7 @@ V8_SCHEMAS: tuple[str, ...] = (
     "KpiMeasurementUnitPageV8",
     "KpiDiscoveredMetricV8",
     "KpiDiscoveredMetricPageV8",
+    "KpiDiscoveredMetricPatchV8",
     "KpiJudgmentV8",
     "KpiQualityV8",
     "KpiMetricResultV8",
@@ -116,14 +186,19 @@ V8_SCHEMAS: tuple[str, ...] = (
     "KpiBaselinePageV8",
     "KpiBaselineSuggestionV8",
     "KpiBaselineSuggestionPageV8",
+    "KpiComparisonItemV8",
+    "KpiTaskComparisonV8",
+    "KpiUpgradeNoticeV8",
     "KpiPendingItemV8",
     "KpiPendingPageV8",
     "KpiPendingResolveV8",
+    "KpiPrimaryBehaviorV8",
+    "KpiDiscoveredMetricPatchV8",
 )
 
 
 def _spec() -> dict[str, Any]:
-    return yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+    return load_openapi()
 
 
 def _operation(spec: dict[str, Any], method: str, path: str) -> dict[str, Any]:
@@ -339,6 +414,7 @@ def test_unit_metric_threshold_baseline_dtos_are_frozen() -> None:
         column_key="cpu_usage",
         object_selector={"namespace": "default"},
         value=12.5,
+        source_task_id="task_1",
     )
     assert set(KpiBaselineCreateV8.model_fields) == {
         "version",
@@ -346,6 +422,7 @@ def test_unit_metric_threshold_baseline_dtos_are_frozen() -> None:
         "column_key",
         "object_selector",
         "value",
+        "source_task_id",
     }
 
 
@@ -409,6 +486,20 @@ def test_result_and_pending_dtos_are_frozen() -> None:
     )
     assert resolve.action == "ignore"
     assert set(KpiPendingResolveV8.model_fields) == {"action", "target_resource_id", "note"}
+
+
+def test_upgrade_notice_dto_is_frozen() -> None:
+    notice = KpiUpgradeNoticeV8(
+        required=True,
+        message="v8 不迁移、不导出 v7 配置，请重新导入资源目录",
+        acknowledged_at=None,
+    )
+    assert notice.required is True
+    assert set(KpiUpgradeNoticeV8.model_fields) == {
+        "required",
+        "message",
+        "acknowledged_at",
+    }
 
 
 def test_v8_pending_runtime_manifest_is_exact() -> None:

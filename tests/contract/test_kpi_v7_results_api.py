@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
@@ -25,6 +24,7 @@ from app.services import task_db
 from app.services.kpi_v7 import snapshot
 from app.services.kpi_v7.result_lock import task_result_lock
 from tests.kpi_v7_api import build_v7_app, override_auth
+from tests.openapi_loader import load_openapi
 from tests.test_kpi_v7_snapshot import (
     GENERATION_1,
     GENERATION_2,
@@ -45,7 +45,7 @@ _ITEM_SCHEMA = "KpiMetricResultV7"
 
 
 def _spec() -> dict[str, Any]:
-    return yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+    return load_openapi()
 
 
 def _schema(name: str) -> dict[str, Any]:

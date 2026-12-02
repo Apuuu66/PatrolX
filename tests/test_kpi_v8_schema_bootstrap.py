@@ -14,9 +14,13 @@ V8_TABLES = {
     "kpi_v8_resources",
     "kpi_v8_unit_fragments",
     "kpi_v8_metric_aliases",
+    "kpi_v8_discovered_metrics",
+    "kpi_v8_column_ignores",
     "kpi_v8_import_events",
     "kpi_v8_audits",
     "kpi_v8_settings",
+    "kpi_v8_threshold_configs",
+    "kpi_v8_baselines",
 }
 
 
@@ -34,7 +38,7 @@ def v8_db(isolated_db: Path) -> Path:
     return isolated_db
 
 
-def test_ensure_kpi_v8_schema_contains_exactly_six_tables(v8_db: Path) -> None:
+def test_ensure_kpi_v8_schema_contains_exactly_ten_tables(v8_db: Path) -> None:
     engine = __import__("sqlalchemy").create_engine(f"sqlite:///{v8_db}")
     try:
         ensure_kpi_v8_schema(engine)

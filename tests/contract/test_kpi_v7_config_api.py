@@ -10,7 +10,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import yaml
 from pydantic import ValidationError
 
 from app.models.kpi_v7 import (
@@ -19,6 +18,7 @@ from app.models.kpi_v7 import (
     KpiMeasurementUnitPatchV7,
     KpiMetricDefinitionPatchV7,
 )
+from tests.openapi_loader import load_openapi
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_PATH = ROOT / "docs" / "api" / "openapi.yaml"
@@ -63,7 +63,7 @@ _REQUEST_SCHEMA = {
 
 
 def _spec() -> dict[str, Any]:
-    return yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+    return load_openapi()
 
 
 def _schema(spec: dict[str, Any], name: str) -> dict[str, Any]:

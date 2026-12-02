@@ -1083,6 +1083,48 @@ class KpiV8MetricAlias(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class KpiV8DiscoveredMetric(Base):
+    """由任务表头发现、可长期治理的指标定义。"""
+
+    __tablename__ = "kpi_v8_discovered_metrics"
+    __table_args__ = (
+        CheckConstraint(
+            "primary_behavior IN ('display_only','success_rate','failure_count','cpu_guard','memory_guard')",
+            name="ck_kpi_v8_discovered_primary_behavior",
+        ),
+    )
+
+    source_column_key: Mapped[str] = mapped_column(String(256), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(256))
+    normalized_key: Mapped[str] = mapped_column(String(256), index=True)
+    first_task_id: Mapped[str] = mapped_column(String(64))
+    last_task_id: Mapped[str] = mapped_column(String(64), index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ignored: Mapped[bool] = mapped_column(Boolean, default=False)
+    display_only: Mapped[bool] = mapped_column(Boolean, default=True)
+    primary_behavior: Mapped[str] = mapped_column(String(32), default="display_only")
+    updated_by: Mapped[str] = mapped_column(String(128), default="system")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV8ColumnIgnore(Base):
+    """测量单元列的长期人工忽略标记。"""
+
+    __tablename__ = "kpi_v8_column_ignores"
+    __table_args__ = (UniqueConstraint("unit_resource_id", "source_column_key", name="uq_kpi_v8_column_ignore"),)
+
+    ignore_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    unit_resource_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("kpi_v8_resources.resource_id", ondelete="CASCADE"), index=True
+    )
+    source_column_key: Mapped[str] = mapped_column(String(256), index=True)
+    created_by: Mapped[str] = mapped_column(String(128), default="system")
+    updated_by: Mapped[str] = mapped_column(String(128), default="system")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class KpiV8ImportEvent(Base):
     """资源导入 preview/commit 的审计与结果事件。"""
 
@@ -1132,14 +1174,60 @@ class KpiV8Setting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class KpiV8ThresholdConfig(Base):
+    """KPI v8 托管阈值配置；当前只保留一份生效配置。"""
+
+    __tablename__ = "kpi_v8_threshold_configs"
+
+    config_id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    config_version: Mapped[str] = mapped_column(String(128), unique=True)
+    items: Mapped[list] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV8Baseline(Base):
+    """按版本、单元、指标列和对象选择器冻结的基线。"""
+
+    __tablename__ = "kpi_v8_baselines"
+    __table_args__ = (
+        UniqueConstraint(
+            "version",
+            "unit_resource_id",
+            "source_column_key",
+            "selector_json",
+            name="uq_kpi_v8_baseline_identity",
+        ),
+        Index(
+            "ix_kpi_v8_baseline_match",
+            "version",
+            "unit_resource_id",
+            "source_column_key",
+        ),
+    )
+
+    baseline_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[str] = mapped_column(String(128), index=True)
+    unit_resource_id: Mapped[str] = mapped_column(String(128), index=True)
+    source_column_key: Mapped[str] = mapped_column(String(256), index=True)
+    selector_json: Mapped[str] = mapped_column(String(512))
+    value: Mapped[float] = mapped_column(Float)
+    source_task_id: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 def ensure_kpi_v8_schema(engine: Engine) -> None:
     """创建 v8 追加式长期表；本函数不写入业务预置数据。"""
     from app.models.db import (
         KpiV8Audit,
+        KpiV8Baseline,
+        KpiV8ColumnIgnore,
+        KpiV8DiscoveredMetric,
         KpiV8ImportEvent,
         KpiV8MetricAlias,
         KpiV8Resource,
         KpiV8Setting,
+        KpiV8ThresholdConfig,
         KpiV8UnitFragment,
     )
 
@@ -1148,8 +1236,12 @@ def ensure_kpi_v8_schema(engine: Engine) -> None:
         KpiV8Resource.__table__,
         KpiV8UnitFragment.__table__,
         KpiV8MetricAlias.__table__,
+        KpiV8DiscoveredMetric.__table__,
+        KpiV8ColumnIgnore.__table__,
         KpiV8Audit.__table__,
         KpiV8Setting.__table__,
+        KpiV8ThresholdConfig.__table__,
+        KpiV8Baseline.__table__,
     ]
     Base.metadata.create_all(engine, tables=v8_tables)
     _ensure_kpi_v8_import_event_result_column(engine)

@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
@@ -33,6 +32,7 @@ from app.models.db import (
 )
 from app.models.schemas import Error, Priority, RuleCategory, Severity
 from app.services.auth import AuthSession, get_current_user
+from tests.openapi_loader import load_openapi
 
 CONTRACT_PATH = Path(__file__).resolve().parents[1] / "docs" / "api" / "openapi.yaml"
 _V2_PREFIX = "/api/v2/rule-network-assignments"
@@ -544,7 +544,7 @@ def _v2_client(role: str = "admin") -> TestClient:
 
 @cache
 def _load_contract() -> dict:
-    return yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+    return load_openapi()
 
 
 def _v2_operations(contract: dict) -> dict[tuple[str, str], dict]:

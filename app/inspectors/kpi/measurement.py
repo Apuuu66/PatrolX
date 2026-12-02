@@ -1,25 +1,60 @@
-"""kpi.measurement_units（P1）：基于测量单元的 KPI v7 可读性检查。"""
+"""kpi.measurement_units（P1）：KPI v8 发现与判定编排。
+
+PREPARE 负责任务发现并发布任务快照；INSPECT 只读快照，按冻结文件执行逐列
+×逐对象判定，并发布结果、摘要和证据。原始包保持只读。
+"""
 
 from __future__ import annotations
 
 import hashlib
-import math
-import sys
+import json
+import os
 import uuid
-from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-
 from app.inspectors.base import Inspector, PrepareSpec
 from app.inspectors.registry import registry
 from app.models.db import session_factory
+from app.models.kpi_v8 import KpiDataStatusV8, KpiJudgmentStatusV8
 from app.models.schemas import Priority, RuleCategory, RuleStatus, Severity
-from app.services import task_db
 from app.services.executor import RuleContext, make_result
-from app.services.kpi_v7 import config_snapshot, evaluator, parser, selector, snapshot
+from app.services.kpi_v8 import baseline_service, threshold_service
+from app.services.kpi_v8.column_ignore import ignored_columns
+from app.services.kpi_v8.discovered import sync_discovered_metrics_from_snapshot
+from app.services.kpi_v8.discovery import (
+    AliasInput,
+    DiscoveryColumn,
+    DiscoveryColumnConflict,
+    DiscoveryError,
+    DiscoveryFileRecord,
+    DiscoveryFileStatus,
+    DiscoveryMetricResourceInput,
+    DiscoveryObject,
+    DiscoveryPending,
+    DiscoveryPendingKind,
+    DiscoveryQuality,
+    DiscoveryResult,
+    DiscoveryUnitInput,
+    DiscoveryUnitResult,
+    DiscoveryUnitStatus,
+    _parse_file,
+    discover_task,
+)
+from app.services.kpi_v8.evaluator import (
+    EvaluationConfig,
+    EvaluationThreshold,
+    MetricEvaluation,
+    MetricMatcher,
+    _parse_number,
+    _row_quality,
+    evaluate_task,
+)
+from app.services.kpi_v8.presets import ensure_kpi_v8_presets, get_preset_setting
+from app.services.kpi_v8.repository import list_unit_fragments
+from app.services.kpi_v8.resources import normalize_text_key
+from app.services.kpi_v8.snapshot import SNAPSHOT_DIR_NAME, SNAPSHOT_FILE_NAME, publish_snapshot
 
 inspector = Inspector(
     code="kpi.measurement_units",
@@ -27,13 +62,13 @@ inspector = Inspector(
     category=RuleCategory.KPI,
     severity=Severity.MEDIUM,
     priority=Priority.P1,
-    rule_version="7.0.1",
-    description="按冻结配置选择 KPI CSV，解析三天窗口并发布指标结果与证据",
-    recommendation="处理源文件解析失败、未匹配绑定、数据异常与需处理的指标结果",
+    rule_version="8.0.1",
+    description="按测量单元发现 KPI CSV 并执行可配置阈值判定",
+    recommendation="处理源文件格式错误、配置冲突、数据缺失与需处理的指标结果",
     source_refs=["kpi_all"],
     run_on_no_match=True,
     outputs_metrics=[
-        {"key": "matched_files", "label": "匹配文件数", "unit": "个"},
+        {"key": "source_files", "label": "来源文件数", "unit": "个"},
         {"key": "measurement_units", "label": "测量单元数", "unit": "个"},
         {"key": "metric_results", "label": "指标结果数", "unit": "个"},
         {"key": "needs_attention", "label": "需处理结果数", "unit": "个"},
@@ -45,589 +80,543 @@ inspector = Inspector(
     ),
 )
 
-_CONFIG_SNAPSHOT_FILE = "config-snapshot.json"
+_RESULT_SCHEMA_VERSION = "patrolx.kpi.result.v8/1"
+_EVIDENCE_SCHEMA_VERSION = "patrolx.kpi.evidence.v8/1"
+_TIME_KEYS = {"star_time", "startime", "start_time", "starttime", "测量开始时间"}
 
 
-def _optional_text(value: object) -> str | None:
-    if value is None:
-        return None
-    text = getattr(value, "value", value)
-    if not isinstance(text, str):
-        text = str(text)
-    text = text.strip()
-    return text or None
+def _utc_now() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
-def _task_context(ctx: RuleContext) -> dict[str, Any]:
-    """读取任务元数据；CLI 或测试直跑时允许缺省。"""
+def _config_version(
+    units: list[DiscoveryUnitInput],
+    metric_resources: list[DiscoveryMetricResourceInput],
+    aliases: list[AliasInput],
+    thresholds: dict[str, Any],
+) -> str:
+    """对发现与判定输入配置生成内容指纹；任务快照据此冻结来源配置。"""
+    import dataclasses
 
-    task = task_db.get_task_summary(ctx.task_id)
-    province = task.customer_province if task is not None else None
-    operator = task.customer_operator if task is not None else None
-    product = task.customer_product if task is not None else ctx.product
-    version = task.customer_version if task is not None else None
-    return {
-        "province": _optional_text(province),
-        "operator": _optional_text(operator),
-        "product": _optional_text(product),
-        "version": _optional_text(version) or config_snapshot.DEFAULT_VERSION_KEY,
+    payload = {
+        "rule_code": inspector.code,
+        "units": [dataclasses.asdict(item) for item in units],
+        "metric_resources": [dataclasses.asdict(item) for item in metric_resources],
+        "aliases": [dataclasses.asdict(item) for item in aliases],
+        "thresholds": thresholds,
     }
+    content = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return f"sha256:{hashlib.sha256(content.encode('utf-8')).hexdigest()}"
 
 
-def _new_generation_id() -> str:
-    """生成可读且唯一的 v7 generation id。"""
+def _discovery_inputs() -> tuple[
+    list[DiscoveryUnitInput],
+    tuple[list[DiscoveryMetricResourceInput], list[AliasInput]],
+    str,
+]:
+    """从长期资源目录读取发现输入；不读取任何单元—指标关系。"""
+    units: list[DiscoveryUnitInput] = []
+    metric_resources: list[DiscoveryMetricResourceInput] = []
+    aliases: list[AliasInput] = []
+    from app.models.db import KpiV8MetricAlias, KpiV8Resource
 
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    return f"g_{stamp}_{uuid.uuid4().hex[:12]}"
-
-
-def _with_metric_source_columns(frozen_config: dict[str, Any]) -> dict[str, Any]:
-    """将绑定使用的源列固化到 metric 描述，保持 result 契约一致。"""
-
-    for unit in frozen_config["measurement_units"]:
-        source_columns: dict[str, str | None] = {}
-        for binding in unit.get("bindings", []):
-            metric_id = str(binding.get("metric_definition_id"))
-            source_columns.setdefault(metric_id, binding.get("source_column"))
-        for metric in unit.get("metrics", []):
-            metric["source_column"] = source_columns.get(str(metric["metric_definition_id"]))
-    return frozen_config
+    with session_factory() as session:
+        resources = session.query(KpiV8Resource).order_by(KpiV8Resource.resource_id).all()
+        for resource in resources:
+            if not resource.enabled:
+                continue
+            if resource.resource_type == "MU":
+                fragments = tuple(
+                    item.fragment for item in list_unit_fragments(session, resource.resource_id) if item.enabled
+                )
+                units.append(
+                    DiscoveryUnitInput(
+                        unit_id=resource.resource_id,
+                        code=resource.resource_code,
+                        name_zh=resource.name_zh,
+                        name_en=resource.name_en,
+                        fragments=fragments or (resource.resource_code,),
+                        enabled=resource.enabled,
+                    )
+                )
+            elif resource.resource_type == "ME":
+                metric_resources.append(
+                    DiscoveryMetricResourceInput(
+                        resource_id=resource.resource_id,
+                        name_zh=resource.name_zh,
+                        name_en=resource.name_en,
+                        semantic_key=resource.semantic_key,
+                        uom_code=resource.uom_code,
+                        enabled=resource.enabled,
+                    )
+                )
+        thresholds = get_preset_setting(session, "thresholds")
+        alias_rows = session.query(KpiV8MetricAlias).order_by(KpiV8MetricAlias.alias_id).all()
+        for alias in alias_rows:
+            if alias.enabled:
+                aliases.append(
+                    AliasInput(
+                        metric_resource_id=alias.metric_resource_id,
+                        normalized_alias=alias.normalized_alias,
+                        origin=alias.origin,
+                    )
+                )
+    config_version = _config_version(units, metric_resources, aliases, thresholds)
+    return units, (metric_resources, aliases), config_version
 
 
 def _prepare(ctx: RuleContext) -> str:
-    """固化本次任务使用的 v7 配置快照。"""
-
-    generation_id = _new_generation_id()
-    task_context = _task_context(ctx)
-    with session_factory() as session:
-        frozen_config = config_snapshot.build_config_snapshot(
-            session,
-            task_id=ctx.task_id,
-            generation_id=generation_id,
-            task_context=task_context,
-            version_key=task_context["version"],
-        )
-    frozen_config = _with_metric_source_columns(frozen_config)
-    config_snapshot.write_config_snapshot(ctx.prepared_dir / inspector.code / _CONFIG_SNAPSHOT_FILE, frozen_config)
+    """执行任务发现并发布任务快照。"""
+    ensure_kpi_v8_presets(session_factory().bind)
+    units, (metric_resources, aliases), config_version = _discovery_inputs()
+    discovery = discover_task(
+        root=ctx.data_dir,
+        task_id=ctx.task_id,
+        units=units,
+        metric_resources=metric_resources,
+        aliases=aliases,
+        config_version=config_version,
+    )
+    snapshot = publish_snapshot(ctx.data_dir, discovery, ignored_columns=ignored_columns())
+    sync_discovered_metrics_from_snapshot(json.loads(snapshot.path.read_text(encoding="utf-8")))
     return "REBUILT"
 
 
-def _utc_millis(value: datetime | None) -> str:
-    return snapshot.utc_millis(value)
-
-
-def _stable_id(prefix: str, identity: Iterable[object]) -> str:
-    joined = "\0".join(str(item) for item in identity)
-    return f"{prefix}_{hashlib.sha256(joined.encode()).hexdigest()[:32]}"
-
-
-def _metric_value(point: parser.ParsedPoint, source_column: str) -> tuple[float | None, str | None]:
-    raw = point.value(source_column)
-    if raw is None:
-        return None, None
-    try:
-        value = float(raw)
-    except ValueError:
-        return None, "invalid_metric_value"
-    if not math.isfinite(value):
-        return None, "invalid_metric_value"
-    return value, None
-
-
-def _effective_point(point: parser.ParsedPoint, parsed: parser.ParsedTask) -> bool:
-    if point.start_at is None or point.volume != 0:
-        return False
-    if point.reliability != parser.EFFECTIVE_RELIABILITY or point.cause.strip():
-        return False
-    if point.period_minutes is not None and point.period_minutes != point.file_period_minutes:
-        return False
-    return parsed.window is None or parsed.window.contains(point.start_at)
-
-
-def _result_and_evidence(
-    result: evaluator.MetricEvaluation,
-    parsed: parser.ParsedTask,
-    *,
-    task_id: str,
-    generation_id: str,
-    frozen_config: dict[str, Any],
-    selection_by_unit: dict[str, selector.MeasurementUnitSelection],
-    file_by_unit_path: dict[tuple[str, str], parser.ParsedCsvFile],
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    unit = next(
-        item for item in frozen_config["measurement_units"] if item["measurement_unit_id"] == result.measurement_unit_id
+def _snapshot_discovery(payload: dict[str, Any]) -> DiscoveryResult:
+    """把快照 JSON 还原成评估所需的发现对象；不重新解析 CSV。"""
+    units: dict[str, DiscoveryUnitResult] = {}
+    for unit in payload["units"]:
+        columns = tuple(
+            DiscoveryColumn(
+                source_column_key=item["source_column_key"],
+                raw_header=item["raw_header"],
+                semantic_key=item["semantic_key"],
+                display_unit=item.get("display_unit"),
+                matched_metric_resource_id=item.get("matched_metric_resource_id"),
+                match_state=item["match_state"],
+                candidate_metric_resource_ids=tuple(item.get("candidate_metric_resource_ids", ())),
+                display_only=item.get("display_only", False),
+                source_files=tuple(item.get("source_files", ())),
+                data_status=item["data_status"],
+            )
+            for item in unit["columns"]
+        )
+        objects = tuple(
+            DiscoveryObject(
+                object_key=item["object_key"],
+                object_name=item["object_name"],
+                dimension_values=dict(item.get("dimension_values", {})),
+                missing_dimensions=tuple(item.get("missing_dimensions", ())),
+                source_files=tuple(item.get("source_files", ())),
+            )
+            for item in unit.get("objects", ())
+        )
+        errors = tuple(DiscoveryError(code=item["code"], message=item["message"]) for item in unit.get("errors", ()))
+        units[unit["unit_id"]] = DiscoveryUnitResult(
+            unit_id=unit["unit_id"],
+            code=unit["code"],
+            name_zh=unit["name_zh"],
+            name_en=unit["name_en"],
+            status=DiscoveryUnitStatus(unit["status"]),
+            candidate_files=tuple(unit.get("candidate_files", ())),
+            evaluated_files=tuple(unit.get("evaluated_files", ())),
+            evaluated_period=unit.get("evaluated_period"),
+            evaluated_period_degraded=unit.get("evaluated_period_degraded", False),
+            dimensions=tuple(unit.get("dimensions", ())),
+            columns=columns,
+            column_conflicts=tuple(
+                DiscoveryColumnConflict(
+                    source_column_key=item["source_column_key"],
+                    code=item["code"],
+                    raw_headers=tuple(item["raw_headers"]),
+                    message=item["message"],
+                )
+                for item in unit.get("column_conflicts", ())
+            ),
+            errors=errors,
+            objects=objects,
+            quality=DiscoveryQuality(**unit.get("quality", {})),
+        )
+    files = tuple(
+        DiscoveryFileRecord(
+            path=item["path"],
+            status=DiscoveryFileStatus(item["status"]),
+            encoding=item["encoding"],
+            encoding_fallback=item.get("encoding_fallback", False),
+            unit_ids=tuple(item.get("unit_ids", ())),
+            unit_id=item.get("unit_id"),
+            csv_unit_name=item.get("csv_unit_name"),
+            csv_unit_name_present=item.get("csv_unit_name_present", False),
+            period=item.get("period"),
+            volume=item.get("volume"),
+            reason=item.get("reason"),
+        )
+        for item in payload.get("files", ())
     )
-    identity = (
-        task_id,
-        generation_id,
-        result.measurement_unit_id,
-        result.object_key,
-        result.metric_definition_id,
+    pending = tuple(
+        DiscoveryPending(
+            kind=DiscoveryPendingKind(item["kind"]),
+            path=item["path"],
+            unit_ids=tuple(item.get("unit_ids", ())),
+            detail=item.get("detail", ""),
+        )
+        for item in payload.get("pending", ())
     )
-    result_id = _stable_id("kr", identity)
-    evidence_id = _stable_id("ev", identity)
-    today = result.today.model_dump(mode="json")
-    today["unit"] = today.pop("daily_unit_code")
-    baseline = result.baseline.model_dump(mode="json")
-    baseline["value_percent"] = baseline.pop("value")
+    return DiscoveryResult(
+        task_id=payload["task_id"],
+        config_version=payload["config_version"],
+        files=files,
+        units=units,
+        pending=pending,
+        ignored_files=tuple(payload.get("ignored_files", ())),
+    )
 
-    row: dict[str, Any] = {
-        "result_id": result_id,
-        "measurement_unit_id": result.measurement_unit_id,
-        "object": result.object_key,
-        "metric": {
-            "metric_definition_id": result.metric_definition_id,
-            "metric_id": result.metric_id,
-            "name_zh": result.metric_name_zh,
-            "name_en": result.metric_name_en,
-            "unit_code": result.unit_code.value,
-            "display_unit": result.display_unit,
-            "source_column": result.source_column,
-        },
-        "primary_behavior": result.primary_behavior.value,
-        "primary_behavior_label": result.primary_behavior_label,
-        "additional_tags": [tag.model_dump(mode="json") for tag in result.additional_tags],
-        "is_team_focus": result.is_team_focus,
-        "status": result.status.value,
-        "status_reason": result.status_reason,
-        "status_detail": result.status_detail,
-        "today": today,
-        "trend": [point.model_dump(mode="json") for point in result.trend],
-        "baseline": baseline,
-        "data_quality": result.data_quality.model_dump(mode="json"),
-        "evidence": {"available": True, "evidence_id": evidence_id, "unavailable_reason": None},
+
+def _thresholds(payload: dict[str, Any]) -> tuple[EvaluationThreshold, ...] | None:
+    """把外置阈值声明转换为评估器规则；无声明时使用内置默认预置。"""
+    managed = threshold_service.get_evaluation_thresholds()
+    if managed is not None:
+        return managed
+    with session_factory() as session:
+        setting = get_preset_setting(session, "thresholds")
+    items = setting.get("items")
+    if not isinstance(items, list) or not items:
+        return None
+
+    thresholds: list[EvaluationThreshold] = []
+    metric_ids = {item["matched_metric_resource_id"] for item in payload["units"][0]["columns"]}
+    for item in items:
+        try:
+            matcher = MetricMatcher(item["matcher"])
+        except ValueError:
+            continue
+        comparison = item["comparison"]
+        kwargs: dict[str, Any] = {
+            "matcher": matcher,
+            "unit_id": item.get("unit_resource_id", "*"),
+            "column_key": item.get("metric_resource_id", "*"),
+            "sustained_points": item["sustained_points"],
+            "severity": item["severity"],
+            "source": "preset",
+        }
+        if comparison == "less_than":
+            kwargs["warn_below"] = item["warn_threshold"]
+            kwargs["fail_below"] = item["fail_threshold"]
+        elif comparison == "greater_than":
+            kwargs["warn_above"] = item["warn_threshold"]
+            kwargs["fail_above"] = item["fail_threshold"]
+        else:
+            continue
+        if kwargs["column_key"] not in {"*", *metric_ids}:
+            continue
+        thresholds.append(EvaluationThreshold(**kwargs))
+    return tuple(thresholds) or None
+
+
+def _ignored_columns(payload: dict[str, Any]) -> dict[str, set[str]]:
+    return {
+        unit["unit_id"]: {item["source_column_key"] for item in unit["columns"] if item.get("ignored")}
+        for unit in payload["units"]
     }
-    row["object"] = {"object_key": result.object_key, "display_name": result.object_display_name}
+
+
+def _metric_payload(item: MetricEvaluation) -> dict[str, Any]:
+    return {
+        "unit_id": item.unit_id,
+        "source_column_key": item.source_column_key,
+        "metric_resource_id": item.metric_resource_id,
+        "object_key": item.object_key,
+        "object_name": item.object_name,
+        "value": item.value,
+        "unit": item.unit,
+        "evaluated_period": item.evaluated_period,
+        "data_status": item.data_status.value,
+        "judgment": {
+            "status": item.judgment_status.value,
+            "need_action": item.need_action,
+            "threshold_source": item.threshold_source.value,
+            "baseline_source": item.baseline_source.value,
+            "sustained_points": item.sustained_points,
+            "sustained_required": item.sustained_required,
+        },
+        "quality": item.quality.model_dump(mode="json"),
+        "severity": item.severity.value if item.severity is not None else None,
+    }
+
+
+def _evidence_path(task_root: Path, item: MetricEvaluation) -> Path:
+    from urllib.parse import quote
+
+    unit = quote(item.unit_id, safe="")
+    object_key = quote(item.object_key, safe="")
+    column = quote(item.source_column_key, safe="")
+    return task_root / SNAPSHOT_DIR_NAME / "evidence" / unit / column / f"{object_key}.json"
+
+
+def _utc_timestamp(value: str) -> str | None:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    """写入单文件 JSON；发布使用同目录临时文件和 rename，避免半成品。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staging = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    content = (json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    try:
+        with staging.open("wb") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(staging, path)
+    except BaseException:
+        staging.unlink(missing_ok=True)
+        raise
+
+
+def _build_evidence(
+    root: Path,
+    payload: dict[str, Any],
+    discovery: DiscoveryResult,
+    item: MetricEvaluation,
+) -> dict[str, Any]:
+    unit = discovery.units[item.unit_id]
+    rows_by_object: dict[str, list[tuple[Path, list[str], list[str]]]] = {}
+    for relative in unit.evaluated_files:
+        path = root / relative
+        try:
+            parsed = _parse_file(root, path)
+        except (OSError, ValueError):
+            continue
+        if parsed.header is None:
+            continue
+        rows_by_object.setdefault(item.object_key, []).extend((path, parsed.header, row) for row in parsed.rows)
 
     points: list[dict[str, Any]] = []
-    data_errors: list[dict[str, Any]] = []
-    unit_selection = selection_by_unit[result.measurement_unit_id].selection
-    source_file_ids = {source.relative_path: source.source_file_id for source in unit_selection.source_files}
-    rows = parsed.rows_for(result.measurement_unit_id, result.object_key)
-    for point in rows:
-        source_file = file_by_unit_path[(result.measurement_unit_id, point.relative_path)]
-        source_file_id = source_file_ids[point.relative_path]
-        if point.start_at is None:
-            data_errors.append(
-                {
-                    "source_file_id": source_file_id,
-                    "source_line": point.source_row,
-                    "code": "invalid_start_time",
-                    "message": "StarTime 非法，未生成证据点。",
-                }
-            )
+    source_files: set[str] = set()
+    for _path, header, row in rows_by_object.get(item.object_key, []):
+        normalized = [normalize_text_key(value) for value in header]
+        if item.source_column_key not in normalized:
             continue
-        value, error = _metric_value(point, result.source_column)
-        if value is None:
-            data_errors.append(
-                {
-                    "source_file_id": source_file_id,
-                    "source_line": point.source_row,
-                    "code": error or "invalid_metric_value",
-                    "message": "指标值非法，未生成证据点。",
-                }
-            )
-            continue
-        included = _effective_point(point, parsed)
-        if point.period_minutes is not None and point.period_minutes != point.file_period_minutes:
-            data_errors.append(
-                {
-                    "source_file_id": source_file_id,
-                    "source_line": point.source_row,
-                    "code": "period_mismatch",
-                    "message": "行周期与选中文件周期不一致，未生成证据点。",
-                }
-            )
-            continue
-        exclusion = None
-        if not included:
-            exclusion = "not_reliable" if point.reliability != parser.EFFECTIVE_RELIABILITY else "nonempty_cause"
-        star_at = _utc_millis(point.start_at)
-        points.append(
-            {
-                "object_key": result.object_key,
-                "measured_at": star_at,
-                "star_at": star_at,
-                "end_at": _utc_millis(point.end_at) if point.end_at is not None else star_at,
-                "value": value,
-                "reliability": point.reliability,
-                "cause": point.cause,
-                "included_in_calculation": included,
-                "exclusion_reason": exclusion,
-                "source_file_id": source_file_id,
-                "source_line": point.source_row,
-            }
+        value_index = normalized.index(item.source_column_key)
+        reliability_index = normalized.index("reliability") if "reliability" in normalized else None
+        cause_index = normalized.index("cause") if "cause" in normalized else None
+        timestamp_index = next((index for index, key in enumerate(normalized) if key in _TIME_KEYS), None)
+        reliability = (
+            row[reliability_index].strip() if reliability_index is not None and reliability_index < len(row) else ""
         )
-
-    selection = selection_by_unit[result.measurement_unit_id].selection.model_dump(mode="json")
-    sources: list[dict[str, Any]] = []
-    for source in selection_by_unit[result.measurement_unit_id].selection.source_files:
-        source_file = file_by_unit_path[(result.measurement_unit_id, source.relative_path)]
-        sources.append(
-            {
-                "source_file_id": source.source_file_id,
-                "relative_path": source.relative_path,
-                "period_minutes": source_file.period_minutes or selection["period_minutes"],
-                "volume": source_file.volume,
-                "row_count": source_file.input_point_count,
-            }
+        cause = row[cause_index].strip() if cause_index is not None and cause_index < len(row) else ""
+        raw_value = row[value_index].strip() if value_index < len(row) else ""
+        effective = (
+            reliability.lower() == "reliable"
+            and not cause
+            and _row_quality(row, reliability_index) == "reliable"
+            and _parse_number(raw_value) is not None
         )
-
-    evidence: dict[str, Any] = {
-        "schema_version": snapshot.EVIDENCE_SCHEMA_VERSION,
-        "task_id": task_id,
-        "generation_id": generation_id,
-        "evidence_id": evidence_id,
-        "result_id": result_id,
-        "measurement_unit": {
-            "measurement_unit_id": unit["measurement_unit_id"],
-            "name_zh": unit["name_zh"],
-            "measurement_unit_type": unit["measurement_unit_type"],
-        },
-        "object": row["object"],
-        "metric": {
-            **row["metric"],
-            "primary_behavior": row["primary_behavior"],
-            "additional_tags": row["additional_tags"],
-        },
-        "window": {
-            "start_at": _utc_millis(parsed.window.start_at_utc),
-            "end_at": _utc_millis(parsed.window.end_at_utc),
-            "timezone": parser.WINDOW_TIMEZONE_NAME,
-        },
-        "selection": selection,
-        "baseline": baseline,
-        "summary": {
-            "input_point_count": result.data_quality.input_point_count,
-            "point_count": len(points),
-            "effective_point_count": sum(point["included_in_calculation"] for point in points),
-            "invalid_time_count": result.data_quality.invalid_time_count,
-            "not_reliable_count": result.data_quality.not_reliable_count,
-            "nonempty_cause_count": result.data_quality.nonempty_cause_count,
-            "invalid_value_count": result.data_quality.invalid_value_count,
-        },
-        "daily_summary": [point.model_dump(mode="json") for point in result.trend],
+        timestamp = (
+            _utc_timestamp(row[timestamp_index].strip())
+            if timestamp_index is not None and timestamp_index < len(row)
+            else None
+        )
+        if timestamp is not None:
+            points.append(
+                {
+                    "timestamp": timestamp,
+                    "value": _parse_number(raw_value),
+                    "reliability": reliability,
+                    "cause": cause,
+                    "included_in_calculation": effective,
+                }
+            )
+        source_files.add(_path.relative_to(root).as_posix())
+    return {
+        "schema_version": _EVIDENCE_SCHEMA_VERSION,
+        "task_id": payload["task_id"],
+        "unit_id": item.unit_id,
+        "object_key": item.object_key,
+        "source_column_key": item.source_column_key,
+        "file_path": f"kpi_v8/evidence/{item.unit_id}/{item.source_column_key}/{item.object_key}.json",
+        "evaluated_period": item.evaluated_period,
         "points": points,
-        "empty_state": "no_points" if not points else None,
-        "sources": sources,
-        "data_errors": data_errors,
-    }
-    return row, evidence
-
-
-def _window_payload(parsed: parser.ParsedTask) -> dict[str, Any]:
-    window = parsed.window
-    if window is None:
-        raise ValueError("KPI 三天窗口未确定")
-    return {
-        "anchor_date": window.anchor_date.isoformat(),
-        "start_at": _utc_millis(window.start_at_utc),
-        "end_at": _utc_millis(window.end_at_utc),
-        "timezone": parser.WINDOW_TIMEZONE_NAME,
     }
 
 
-def _selected_files(
-    frozen_config: dict[str, Any],
-    selection_by_unit: dict[str, selector.MeasurementUnitSelection],
-) -> list[dict[str, Any]]:
-    unit_ids = {str(unit["measurement_unit_id"]) for unit in frozen_config["measurement_units"]}
-    selected: dict[str, dict[str, Any]] = {}
-    for unit_id, selection in selection_by_unit.items():
-        if unit_id not in unit_ids:
-            continue
-        for source in selection.selection.source_files:
-            item = selected.setdefault(
-                source.relative_path,
-                {
-                    "relative_path": source.relative_path,
-                    "measurement_unit_ids": [],
-                    "period_minutes": selection.selection.period_minutes,
-                    "volume": selection.selection.volume,
-                    "size_bytes": source.size_bytes,
-                    "sha256": source.sha256,
-                },
-            )
-            if unit_id not in item["measurement_unit_ids"]:
-                item["measurement_unit_ids"].append(unit_id)
-    return list(selected.values())
-
-
-def _excluded_counts(
-    ctx: RuleContext,
-    frozen_config: dict[str, Any],
-    selection_by_unit: dict[str, selector.MeasurementUnitSelection],
-    selected_paths: set[str],
-) -> dict[str, int]:
-    counts = {key: 0 for key in snapshot.EXCLUDED_COUNT_KEYS}
-    for unit in frozen_config["measurement_units"]:
-        if not unit.get("inspection_enabled", True):
-            counts["unit_disabled"] += 1
-    for selection in selection_by_unit.values():
-        if selection.skip_reason == "no_confirmed_bindings":
-            counts["unconfirmed_binding"] += 1
-    catalog = ctx.ensure_catalog()
-    for relative in catalog.paths():
-        candidate = selector.parse_csv_relative_path(relative)
-        if candidate is None:
-            continue
-        if candidate.volume != 0:
-            counts["volume_not_zero"] += 1
-        elif candidate.period_minutes not in config_snapshot.PERIOD_PRIORITY_MINUTES:
-            counts["period_not_selected"] += 1
-        elif relative.as_posix() not in selected_paths:
-            counts["unmapped_file"] += 1
-    return counts
-
-
-def _result_metrics(
-    selected_count: int,
-    measurement_unit_count: int,
-    metric_result_count: int,
-    needs_attention_count: int,
-) -> list[dict[str, Any]]:
-    return [
-        {"key": "matched_files", "label": "匹配文件数", "value": selected_count, "unit": "个"},
-        {"key": "measurement_units", "label": "测量单元数", "value": measurement_unit_count, "unit": "个"},
-        {"key": "metric_results", "label": "指标结果数", "value": metric_result_count, "unit": "个"},
-        {"key": "needs_attention", "label": "需处理结果数", "value": needs_attention_count, "unit": "个"},
-    ]
-
-
-def _base_metadata(generation_id: str, source_error_count: int) -> dict[str, Any]:
-    return {
-        "generation_id": generation_id,
-        "result_state": "empty",
-        "state_reason": "no_matching_files",
-        "source_error_count": source_error_count,
-        "metric_result_count": 0,
-        "needs_attention_count": 0,
-    }
-
-
-def _run(ctx: RuleContext) -> object:
-    config_path = ctx.prepared_dir / inspector.code / _CONFIG_SNAPSHOT_FILE
-    if not config_path.is_file():
-        return make_result(
-            inspector,
-            status=RuleStatus.SKIP,
-            summary="KPI 配置快照不可用",
-            skip_reason="kpi_config_snapshot_missing",
-            metadata={"result_state": "empty", "state_reason": "configuration_conflict"},
-        )
-
-    frozen_config = config_snapshot.load_config_snapshot(config_path)
-    catalog = ctx.ensure_catalog()
-    selection_by_unit = selector.select_measurement_units(frozen_config, catalog, task_id=ctx.task_id)
-    source_errors: dict[str, selector.SourceFileError] = {}
-    for selection in selection_by_unit.values():
-        source_errors.update({error.relative_path: error for error in selection.source_errors})
-
-    selected_paths: set[str] = set()
-    selected_files = _selected_files(frozen_config, selection_by_unit)
-    selected_paths.update(item["relative_path"] for item in selected_files)
-    file_by_unit_path: dict[tuple[str, str], parser.ParsedCsvFile] = {}
-    parsed_files: list[parser.ParsedCsvFile] = []
-    for unit_id, selection in selection_by_unit.items():
-        for source in selection.selection.source_files:
-            relative = Path(source.relative_path)
-            path = catalog.resolve_verified(relative)
-            try:
-                file = parser.parse_csv_path(
-                    path,
-                    relative_path=source.relative_path,
-                    measurement_unit_id=unit_id,
-                    period_minutes=selection.selection.period_minutes,
-                    volume=selection.selection.volume,
-                )
-            except OSError:
-                file = parser.ParsedCsvFile(
-                    relative_path=source.relative_path,
-                    measurement_unit_id=unit_id,
-                    period_minutes=selection.selection.period_minutes,
-                    volume=selection.selection.volume,
-                    columns=(),
-                    error=selector.SourceFileError(relative_path=source.relative_path, reason="file_read_failed"),
-                )
-            parsed_files.append(file)
-            file_by_unit_path[(unit_id, source.relative_path)] = file
-            if file.error is not None:
-                source_errors[file.error.relative_path] = file.error
-    source_error_count = len(source_errors)
-
-    if not selected_files:
-        status = RuleStatus.ERROR if source_errors else RuleStatus.SKIP
-        reason = "source_files_unavailable" if source_errors else "no_matching_files"
-        metadata = _base_metadata(frozen_config["generation_id"], source_error_count)
-        metadata["state_reason"] = reason
-        return make_result(
-            inspector,
-            status=status,
-            summary="未选择可巡检的 KPI CSV" if not source_errors else "KPI 源文件选择失败",
-            skip_reason=None if source_errors else reason,
-            metadata=metadata,
-        )
-
-    parsed = parser.parse_task_files(parsed_files)
-    if parsed.window is None:
-        metadata = _base_metadata(frozen_config["generation_id"], source_error_count)
-        metadata["state_reason"] = "no_valid_start_time"
-        return make_result(
-            inspector,
-            status=RuleStatus.SKIP,
-            summary="KPI 数据缺少有效 StarTime",
-            skip_reason="no_valid_start_time",
-            metadata=metadata,
-        )
-
-    evaluation = evaluator.evaluate_snapshot(frozen_config, parsed)
-    evaluated_results = tuple(
-        result for result in evaluation.results if selection_by_unit[result.measurement_unit_id].selection.source_files
-    )
-    if not evaluated_results:
-        metadata = _base_metadata(frozen_config["generation_id"], source_error_count)
-        metadata["state_reason"] = "no_effective_points"
-        return make_result(
-            inspector,
-            status=RuleStatus.SKIP,
-            summary="未产生可判定的 KPI 指标结果",
-            skip_reason="no_effective_points",
-            metadata=metadata,
-        )
-
-    task_id = str(frozen_config["task_id"])
-    generation_id = str(frozen_config["generation_id"])
-    rows: list[dict[str, Any]] = []
-    evidences: dict[str, dict[str, Any]] = {}
-    for result in evaluated_results:
-        row, evidence = _result_and_evidence(
-            result,
-            parsed,
-            task_id=task_id,
-            generation_id=generation_id,
-            frozen_config=frozen_config,
-            selection_by_unit=selection_by_unit,
-            file_by_unit_path=file_by_unit_path,
-        )
-        rows.append(row)
-        evidences[row["evidence"]["evidence_id"]] = evidence
-
-    needs_attention_count = sum(row["status"] in snapshot.NEEDS_ATTENTION_STATUSES for row in rows)
-    result_state = "partial" if source_errors else "ready"
-    state_reason = "partial_source_errors" if source_errors else None
-    window = _window_payload(parsed)
-    config_sha256 = snapshot.sha256_bytes(snapshot.canonical_json_bytes(frozen_config))
-    unit_results: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
-        unit_results.setdefault(row["measurement_unit_id"], []).append(row)
-
-    unit_summaries: list[dict[str, Any]] = []
-    for unit in frozen_config["measurement_units"]:
-        unit_id = str(unit["measurement_unit_id"])
-        selection = selection_by_unit[unit_id]
-        unit_rows = unit_results.get(unit_id, [])
-        unit_attention = sum(row["status"] in snapshot.NEEDS_ATTENTION_STATUSES for row in unit_rows)
-        if unit_rows:
-            unit_status = "ready"
-            unit_reason = selection.skip_reason
-        elif selection.selection.source_files:
-            unit_status = "empty"
-            unit_reason = "no_effective_points"
-        else:
-            unit_status = "skipped"
-            unit_reason = selection.skip_reason
-        unit_summaries.append(
+def _result_summary(
+    payload: dict[str, Any],
+    discovery: DiscoveryResult,
+    evaluation: Any,
+    *,
+    generated_at: str,
+) -> tuple[dict[str, Any], list[MetricEvaluation]]:
+    """构建任务级 v8 摘要；返回摘要与扁平结果列表。"""
+    unit_payloads: list[dict[str, Any]] = []
+    flat: list[MetricEvaluation] = []
+    for unit_id, unit in discovery.units.items():
+        unit_metrics = [item for item in evaluation.metrics if item.unit_id == unit_id]
+        flat.extend(unit_metrics)
+        unit_payloads.append(
             {
-                "measurement_unit_id": unit_id,
-                "measurement_unit_name": unit["name_zh"],
-                "measurement_unit_name_en": unit["name_en"],
-                "measurement_unit_type": unit["measurement_unit_type"],
-                "status": unit_status,
-                "status_reason": unit_reason,
-                "window": window,
-                "selection": selection.selection.model_dump(mode="json"),
-                "metric_results_total": len(unit_rows),
-                "needs_attention_total": unit_attention,
+                "unit_id": unit_id,
+                "code": unit.code,
+                "name_zh": unit.name_zh,
+                "object_count": len(unit.objects) or len({item.object_key for item in unit_metrics}),
+                "metrics_total": len(unit_metrics),
+                "needs_attention_total": sum(item.need_action for item in unit_metrics),
+                "metrics": [_metric_payload(item) for item in unit_metrics],
             }
         )
 
-    status_counts = {status: 0 for status in snapshot.UNIT_STATUSES}
-    for item in unit_summaries:
-        status_counts[item["status"]] += 1
-    primary_counts = {key: 0 for key in snapshot.PRIMARY_BEHAVIOR_COUNT_KEYS}
-    status_totals = {"data_error": 0, "unjudgeable": 0, "no_baseline": 0}
-    for row in rows:
-        primary_counts[row["primary_behavior"]] += 1
-        if row["status"] in status_totals:
-            status_totals[row["status"]] += 1
-
-    summary = {
-        "schema_version": snapshot.SUMMARY_SCHEMA_VERSION,
-        "task_id": task_id,
-        "generation_id": generation_id,
-        "rule_version": inspector.rule_version,
-        "config_snapshot_sha256": config_sha256,
-        "generated_at": snapshot.utc_millis(),
-        "result_state": result_state,
-        "state_reason": state_reason,
-        "task_context": frozen_config["task_context"],
-        "counts": {
-            "measurement_units_total": len(unit_summaries),
-            "measurement_units_ready": status_counts["ready"],
-            "measurement_units_empty": status_counts["empty"],
-            "measurement_units_skipped": status_counts["skipped"],
-            "measurement_units_unjudgeable": status_counts["unjudgeable"],
-            "measurement_units_configuration_conflict": status_counts["configuration_conflict"],
-            "measurement_units_data_error": status_counts["data_error"],
-            "metric_results_total": len(rows),
-            "needs_attention_total": needs_attention_count,
-            "team_focus_total": sum(row["is_team_focus"] for row in rows),
-            "all_metrics_total": len(rows),
-            "data_error_total": status_totals["data_error"],
-            "unjudgeable_total": status_totals["unjudgeable"],
-            "no_baseline_total": status_totals["no_baseline"],
-            "evidence_available_total": len(evidences),
-        },
-        "primary_behavior_counts": primary_counts,
-        "units": unit_summaries,
-    }
-    draft = snapshot.SnapshotDraft(
-        task_id=task_id,
-        generation_id=generation_id,
-        generated_at=summary["generated_at"],
-        task_context=frozen_config["task_context"],
-        config_snapshot=frozen_config,
-        summary=summary,
-        rows=rows,
-        evidences=evidences,
-        selected_files=selected_files,
-        excluded_counts=_excluded_counts(ctx, frozen_config, selection_by_unit, selected_paths),
+    needs_attention = sum(item.need_action for item in flat)
+    format_errors = len(
+        {item.path for item in discovery.pending if item.kind == DiscoveryPendingKind.FORMAT_ERROR and item.path}
     )
-    snapshot.publish_snapshot(ctx.data_dir, draft)
+    if format_errors:
+        result_status = "partial"
+        state_reason = "source_errors"
+    elif any(item.data_status == KpiDataStatusV8.CONFIG_CONFLICT for item in flat):
+        result_status = "partial"
+        state_reason = "config_conflicts"
+    elif any(item.data_status == KpiDataStatusV8.UNDECIDABLE for item in flat):
+        result_status = "partial"
+        state_reason = "undecidable"
+    else:
+        result_status = "ready"
+        state_reason = None
 
-    if source_errors:
+    ignored_total = sum(
+        1 for unit_payload in payload["units"] for column in unit_payload["columns"] if column.get("ignored")
+    )
+    summary = {
+        "schema_version": _RESULT_SCHEMA_VERSION,
+        "task_id": payload["task_id"],
+        "generated_at": generated_at,
+        "config_version": payload["config_version"],
+        "rule_version": inspector.rule_version,
+        "status": result_status,
+        "state_reason": state_reason,
+        "counts": {
+            "units_total": len(discovery.units),
+            "metrics_total": sum(len(unit.columns) for unit in discovery.units.values()),
+            "metric_results_total": len(flat),
+            "needs_attention_total": needs_attention,
+            "no_data_total": sum(item.data_status == KpiDataStatusV8.NO_DATA for item in flat),
+            "conflict_total": sum(item.kind == DiscoveryPendingKind.METRIC_CONFLICT for item in discovery.pending),
+            "ignored_columns_total": ignored_total,
+        },
+        "pending_total": len(discovery.pending),
+        "units": unit_payloads,
+    }
+    return summary, flat
+
+
+def _run(ctx: RuleContext) -> Any:
+    """读取任务快照并发布 v8 判定产物。"""
+    snapshot_path = ctx.data_dir / SNAPSHOT_DIR_NAME / SNAPSHOT_FILE_NAME
+    if not snapshot_path.is_file():
+        return make_result(
+            inspector,
+            status=RuleStatus.SKIP,
+            summary="KPI v8 任务快照不存在",
+            skip_reason="snapshot_missing",
+            metrics=[],
+        )
+    try:
+        payload = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return make_result(
+            inspector,
+            status=RuleStatus.ERROR,
+            summary="KPI v8 任务快照不可读",
+            metrics=[],
+            metadata={"error": str(exc)},
+        )
+
+    discovery = _snapshot_discovery(payload)
+    if not any(unit.candidate_files for unit in discovery.units.values()):
+        return make_result(
+            inspector,
+            status=RuleStatus.SKIP,
+            summary="未发现可识别测量单元的 KPI 文件",
+            skip_reason="no_recognized_unit",
+            metrics=[],
+        )
+
+    evaluation = evaluate_task(
+        ctx.data_dir,
+        discovery,
+        thresholds=_thresholds(payload),
+        baselines=baseline_service.get_evaluation_baselines(str(payload["config_version"])),
+        ignored_columns=_ignored_columns(payload),
+        evaluation_config=EvaluationConfig(
+            volume_merge_strategy=payload.get("evaluation_config", {}).get("volume_merge_strategy", "volume_0")
+        ),
+    )
+
+    generated_at = _utc_now()
+    summary, flat = _result_summary(payload, discovery, evaluation, generated_at=generated_at)
+    result_rows_by_unit: dict[str, list[dict[str, Any]]] = {unit_id: [] for unit_id in discovery.units}
+    for item in flat:
+        row = _metric_payload(item)
+        result_rows_by_unit[item.unit_id].append(row)
+        evidence = _build_evidence(ctx.data_dir, payload, discovery, item)
+        _write_json(_evidence_path(ctx.data_dir, item), evidence)
+
+    for unit_id, unit in discovery.units.items():
+        unit_metrics = [item for item in flat if item.unit_id == unit_id]
+        _write_json(
+            ctx.data_dir / SNAPSHOT_DIR_NAME / "results" / f"{unit_id}.json",
+            {
+                "schema_version": _RESULT_SCHEMA_VERSION,
+                "task_id": payload["task_id"],
+                "generated_at": generated_at,
+                "config_version": payload["config_version"],
+                "unit_id": unit_id,
+                "code": unit.code,
+                "object_count": len(unit.objects) or len({item.object_key for item in unit_metrics}),
+                "metrics": result_rows_by_unit[unit_id],
+                "counts": {
+                    "metrics_total": len(unit_metrics),
+                    "needs_attention_total": sum(item.need_action for item in unit_metrics),
+                },
+            },
+        )
+    _write_json(ctx.data_dir / SNAPSHOT_DIR_NAME / "summary.json", summary)
+
+    needs_attention = [item for item in flat if item.need_action]
+    format_errors = len(
+        {item.path for item in discovery.pending if item.kind == DiscoveryPendingKind.FORMAT_ERROR and item.path}
+    )
+    if format_errors:
         status = RuleStatus.ERROR
-        summary_text = f"KPI v7 检查完成，存在源文件错误：{len(rows)} 个指标结果"
-    elif needs_attention_count:
+        total_results = sum(len(unit.columns) for unit in discovery.units.values())
+        summary_text = f"KPI v8 检查存在源文件错误：{len(flat)}/{total_results} 个结果"
+    elif any(item.judgment_status == KpiJudgmentStatusV8.FAIL for item in needs_attention):
         status = RuleStatus.FAIL
-        summary_text = f"KPI v7 检查发现需处理指标：{needs_attention_count}/{len(rows)} 个结果"
+        summary_text = f"KPI v8 检查发现失败指标：{len(needs_attention)} 个结果"
+    elif needs_attention:
+        status = RuleStatus.WARN
+        summary_text = f"KPI v8 检查发现需处理指标：{len(needs_attention)} 个结果"
     else:
         status = RuleStatus.PASS
-        summary_text = f"KPI v7 检查通过：{len(rows)} 个指标结果"
-    metrics = _result_metrics(
-        len(selected_files),
-        len(frozen_config["measurement_units"]),
-        len(rows),
-        needs_attention_count,
-    )
+        summary_text = f"KPI v8 检查通过：{len(flat)} 个结果"
+
+    metrics = [
+        {"key": "source_files", "label": "来源文件数", "value": len(discovery.files), "unit": "个"},
+        {"key": "measurement_units", "label": "测量单元数", "value": len(discovery.units), "unit": "个"},
+        {"key": "metric_results", "label": "指标结果数", "value": len(flat), "unit": "个"},
+        {"key": "needs_attention", "label": "需处理结果数", "value": len(needs_attention), "unit": "个"},
+    ]
     metadata = {
-        "generation_id": generation_id,
-        "result_state": result_state,
-        "state_reason": state_reason,
-        "source_error_count": source_error_count,
-        "metric_result_count": len(rows),
-        "needs_attention_count": needs_attention_count,
-        "measurement_unit_count": len(frozen_config["measurement_units"]),
+        "snapshot_sha256": payload.get("snapshot_sha256"),
+        "source_error_count": format_errors,
+        "metric_result_count": len(flat),
+        "needs_attention_count": len(needs_attention),
+        "measurement_unit_count": len(discovery.units),
     }
     return make_result(
         inspector,

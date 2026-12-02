@@ -611,3 +611,16 @@ Schema、哈希、字节数、行数与分片预算校验；查询期文件异�
 - 启动回填扫描全部任务目录；数据库仍为 `pending`/`running` 而现场 `system.json` 已终态且缺少 `task.json` 时，用任务行、规则结果和终态时间恢复任务并补写 `task.json`，不读取或回填 KPI JSONL/旧点表。
 - 界面重传同名包先覆盖确认，确认后清空旧任务并用当前数据包全量重建；创建接口兜底矩阵：同名且 checksum 一致 → `202` + `Location`，只恢复 `uploads/<task_id>/` 现场、不自动重跑；checksum 不一致 → `409 package_checksum_conflict`。
 - 手动设备 ID（`reserve` 与 `PATCH /api/v2/tasks/{task_id}/device-id`）必须命中 `inventory_devices.device_id`，否则 `400 device_not_found` 且不写任务记录。
+
+## 16. KPI v8 基础指标模型
+
+KPI v8 采用追加式表族，不迁移、不导出 v7 表：
+
+- `kpi_v8_resources`：保存 `MU_`、`ME_`、`UNIT_` 资源的中英文名、语义键、来源与启停状态；`ME_` 资源编码必须是数字。
+- `kpi_v8_unit_fragments` / `kpi_v8_metric_aliases`：辅助文件片段与指标别名，均显式治理，不自动成为绑定关系。
+- `kpi_v8_discovered_metrics`、`kpi_v8_column_ignores`、`kpi_v8_pending_*`：任务表头发现、忽略列与治理事实。
+- `kpi_v8_threshold_configs`、`kpi_v8_baselines`：长期阈值与基线，基线按版本、单元、列和对象选择器区分。
+- `kpi_v8_import_events`、`kpi_v8_audits`、`kpi_v8_settings`：导入事件、操作审计与一次性升级提示。
+
+测量单元与指标列的归属只冻结在 `output/<task_id>/kpi_v8/snapshot.json`；结果、证据和导出保存在同一任务
+派生目录，任务清理时级联移除。长期资源、阈值、基线和审计不被任务清理删除。

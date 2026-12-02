@@ -26,7 +26,7 @@ def test_real_package_covers_app_scene_rules(tmp_path, monkeypatch) -> None:
     actual_results = {result.code: result for result in task.system.rules}
     assert task.status.value == "completed"
     assert set(actual_results) == expected_codes
-    assert actual_results["kpi.measurement_units"].skip_reason == "no_matching_files"
+    assert actual_results["kpi.measurement_units"].skip_reason == "no_recognized_unit"
     active_rule = load_rule(env, task.task_id, "alarm.active_state")
     recurrence_rule = load_rule(env, task.task_id, "alarm.recurrence")
     active_metadata = active_rule["metadata"]["alarm_active"]

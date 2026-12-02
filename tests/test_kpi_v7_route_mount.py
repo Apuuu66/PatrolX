@@ -11,7 +11,6 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-import yaml
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -20,6 +19,7 @@ from app.api import router as router_module
 from app.api.kpi_v7 import audits, baselines, config, evidence, imports, results, tags
 from app.contract.export import diff_contracts, empty_pending_manifest
 from app.main import create_app
+from tests.openapi_loader import load_openapi
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = ROOT / "docs" / "api" / "openapi.yaml"
@@ -73,7 +73,7 @@ def test_all_v7_domain_routers_are_mounted_exactly_once() -> None:
 
 def test_v7_runtime_openapi_matches_static_contract() -> None:
     generated = create_app().openapi()
-    contract = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+    contract = load_openapi()
 
     assert diff_contracts(generated, contract, pending=empty_pending_manifest()) == []
 

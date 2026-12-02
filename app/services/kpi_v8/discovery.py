@@ -107,11 +107,12 @@ class DiscoveryMetricResourceInput:
 
 @dataclass(frozen=True)
 class AliasInput:
-    """指标资源别名。"""
+    """指标资源别名；manual 别名可裁决同键资源冲突。"""
 
     metric_resource_id: str
     normalized_alias: str
     enabled: bool = True
+    origin: str = "preset"
 
 
 @dataclass(frozen=True)
@@ -413,13 +414,23 @@ def _match_resources(
     english: dict[str, set[str]] = {}
     chinese: dict[str, set[str]] = {}
     alias_map: dict[str, set[str]] = {}
+    manual_alias_map: dict[str, set[str]] = {}
     for item in enabled:
         english.setdefault(normalize_text_key(item.name_en), set()).add(item.resource_id)
         if item.name_zh:
             chinese.setdefault(normalize_text_key(item.name_zh), set()).add(item.resource_id)
     for item in aliases:
-        if item.enabled:
-            alias_map.setdefault(normalize_text_key(item.normalized_alias), set()).add(item.metric_resource_id)
+        if not item.enabled:
+            continue
+        normalized = normalize_text_key(item.normalized_alias)
+        if item.origin == "manual":
+            manual_alias_map.setdefault(normalized, set()).add(item.metric_resource_id)
+        else:
+            alias_map.setdefault(normalized, set()).add(item.metric_resource_id)
+
+    manual_ids = tuple(sorted(manual_alias_map.get(semantic_key, set())))
+    if manual_ids:
+        return (manual_ids[0], manual_ids, "matched") if len(manual_ids) == 1 else (None, manual_ids, "conflict")
 
     ordered_ids: list[str] = []
     for mapping in (english, chinese, alias_map):

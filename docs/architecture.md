@@ -472,7 +472,8 @@ docs/api/openapi.yaml
 
 原则：
 
-- 任务、系统、规则等既有接口使用 `/api/v2`；KPI v7 配置与结果接口使用 `/api/v7/kpi`；规则网元归属迁移到 `/api/v2/rule-network-assignments`。
+- 任务、系统、规则等既有接口使用 `/api/v2`；KPI v7 配置与结果接口已冻结；规则网元归属迁移到 `/api/v2/rule-network-assignments`。
+- KPI v8 新语义使用 `/api/v8/kpi`；不迁移、不导出 v7 配置，一次性升级提示通过 `/api/v8/kpi/upgrade-notice` 确认。
 - 资源接口直接返回资源 JSON，不套壳。
 - 创建/重跑类操作返回 `202 + Location`。
 - 错误响应统一为 `{code, message, detail}`。
@@ -696,6 +697,16 @@ CSV 或原始点。逻辑结果行不超过 10000，任一 shard 不超过 4 MiB
 表按 `legacy-cleanup-allowlist.json` 精确退役，v7 读取路径不得引用旧表。旧任务没有 v7 快照时返回
 `409 kpi_result_not_ready` 并引导重建；任务清理后返回 `410 scene_cleaned`；原始包缺失返回
 `409 package_missing`。原始上传包只读，重建保持同一 `task_id`。
+
+### 7.8.1 KPI v8 基础指标重构
+
+KPI v8 将测量单元视为稳定资源，将任务 CSV 表头视为指标归属的观测权威。资源目录只描述
+`MU_/ME_/UNIT_` 资源本身，不保存测量单元与指标的关系；任务快照冻结单元、列、对象、质量与判定证据。
+未识别单元、发现指标、重复列冲突、格式错误进入待处理项，不得静默进入长期配置。
+
+后端契约和数据流已在 `/api/v8/kpi` 暴露：资源导入、单元与列治理、任务结果/证据/导出、跨任务对比、
+阈值与基线建议。v7 端点标注为冻结兼容；旧任务结果继续按 v7 只读路径访问。v8 前端管理页和结果页仍在
+045 收敛中。
 
 ### 7.9 扫描规则生成辅助
 

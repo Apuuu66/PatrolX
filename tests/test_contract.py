@@ -10,18 +10,18 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-import yaml
 from fastapi import APIRouter
 
 from app.api import router as router_module
-from app.contract.export import CONTRACT_PATH, diff_contracts, generate_openapi, validate_pending_manifest
+from app.contract.export import diff_contracts, generate_openapi, validate_pending_manifest
 from app.models.schemas import PackageKind, Product, TaskConflictCode, TaskCreateErrorCode
 from app.services.inventory import parser as inventory_parser
+from tests.openapi_loader import load_openapi
 
 
 @cache
 def _load_contract() -> dict:
-    return yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+    return load_openapi()
 
 
 def test_contract_is_valid_openapi() -> None:

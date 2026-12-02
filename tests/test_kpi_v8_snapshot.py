@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from app.services.kpi_v8.discovery import DiscoveryMetricResourceInput, DiscoveryUnitInput, discover_task
+from app.services.kpi_v8.evaluator import EvaluationConfig, VolumeMergeStrategy
 from app.services.kpi_v8.snapshot import publish_snapshot
 
 _FIXED_NOW = datetime(2026, 12, 3, 9, 15, tzinfo=UTC)
@@ -61,8 +63,6 @@ def test_publishes_freeze_snapshot_with_columns_objects_and_stats(tmp_path: Path
     snapshot_path = tmp_path / "kpi_v8" / "snapshot.json"
     assert result.path == snapshot_path
     assert result.already_published is False
-    import json
-
     payload = json.loads(snapshot_path.read_text(encoding="utf-8"))
     assert payload["schema_version"] == "patrolx.kpi_v8.snapshot/1"
     assert payload["task_id"] == "task-snapshot"
@@ -78,8 +78,23 @@ def test_publishes_freeze_snapshot_with_columns_objects_and_stats(tmp_path: Path
     assert unit["objects"][0]["object_key"] == "namespace=ns_a|pod_name=pod_a"
     assert payload["pending"] == []
     assert payload["stats"]["ignored_columns_total"] == 1
+    assert payload["evaluation_config"] == {"volume_merge_strategy": "volume_0"}
     assert len(payload["snapshot_sha256"]) == 64
     assert payload["snapshot_sha256"] == result.sha256
+
+
+def test_freezes_configured_volume_merge_strategy(tmp_path: Path) -> None:
+    discovery = _discover(tmp_path)
+
+    publish_snapshot(
+        tmp_path,
+        discovery,
+        evaluation_config=EvaluationConfig(volume_merge_strategy=VolumeMergeStrategy.ALL_VOLUMES),
+        now=_FIXED_NOW,
+    )
+
+    payload = json.loads((tmp_path / "kpi_v8" / "snapshot.json").read_text(encoding="utf-8"))
+    assert payload["evaluation_config"] == {"volume_merge_strategy": "all_volumes"}
 
 
 def test_failed_replace_does_not_leave_partial_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

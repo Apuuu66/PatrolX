@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.models.schemas import InspectionTask, RuleResult, RuleStatus, Summary, SystemInspection
+from app.services.kpi_v8.task_summary import KPI_RULE_CODE, SUMMARY_METADATA_KEY, attach_task_summary
 
 
 def now_utc() -> str:
@@ -44,6 +45,7 @@ def write_json_atomic(path: Path, data: object) -> None:
 
 
 def save_rule_result(output: Path, task_id: str, result: RuleResult) -> None:
+    result = attach_task_summary(result, task_dir(output, task_id))
     write_json_atomic(
         rule_path(output, task_id, result.code),
         result.model_dump(by_alias=True, mode="json"),
@@ -66,6 +68,9 @@ def compute_summary(results: list[RuleResult]) -> Summary:
 
 def summary_result(result: RuleResult) -> RuleResult:
     """生成任务/系统索引用的规则摘要；大明细只保留在 rules/<code>.json。"""
+    if result.code == KPI_RULE_CODE and isinstance(result.metadata.get(SUMMARY_METADATA_KEY), dict):
+        metadata = {SUMMARY_METADATA_KEY: result.metadata[SUMMARY_METADATA_KEY]}
+        return result.model_copy(update={"metadata": metadata})
     return result.model_copy(update={"metadata": {}})
 
 
@@ -80,13 +85,17 @@ def summary_task(task: InspectionTask) -> InspectionTask:
 
 
 def save_system(output: Path, task_id: str, system: SystemInspection) -> None:
+    rules = [attach_task_summary(result, task_dir(output, task_id)) for result in system.rules]
     write_json_atomic(
         task_dir(output, task_id) / "system.json",
-        summary_system(system).model_dump(by_alias=True, mode="json"),
+        summary_system(system.model_copy(update={"rules": rules})).model_dump(by_alias=True, mode="json"),
     )
 
 
 def save_task_meta(output: Path, task: InspectionTask, *, sync_db: bool = True) -> None:
+    if task.system is not None:
+        rules = [attach_task_summary(result, task_dir(output, task.task_id)) for result in task.system.rules]
+        task = task.model_copy(update={"system": task.system.model_copy(update={"rules": rules})})
     payload = summary_task(task)
     write_json_atomic(task_dir(output, task.task_id) / "task.json", payload.model_dump(by_alias=True, mode="json"))
     if sync_db:

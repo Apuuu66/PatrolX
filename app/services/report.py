@@ -5,7 +5,9 @@ from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from app.api.errors import AppError
 from app.models.schemas import RuleResult, Severity, SystemInspection
+from app.services.kpi_v8.results import result_service
 
 SEVERITY_ORDER = {
     Severity.CRITICAL: 0,
@@ -106,6 +108,67 @@ def active_alarm_report_context(system: SystemInspection) -> dict[str, Any] | No
     }
 
 
+def kpi_v8_report_context(output: Path, task_id: str) -> dict[str, object] | None:
+    """读取 KPI v8 派生结果；清理态、结构不兼容或未发布时不渲染独立章节。"""
+    try:
+        result = result_service.get_result(task_id, output)
+    except (AppError, OSError):
+        return None
+    units: list[dict[str, object]] = []
+    actions: list[dict[str, object]] = []
+    for unit in result.units:
+        metric_views: list[dict[str, object]] = []
+        unit_status = "pass"
+        for metric in unit.metrics:
+            judgment = metric.judgment
+            status = judgment.status.value
+            if metric.data_status.value != "with_data":
+                status = "no_data"
+            elif judgment.status.value == "fail":
+                status = "fail"
+            elif judgment.need_action or judgment.status.value != "pass":
+                status = "warn"
+            if status != "pass" and unit_status == "pass":
+                unit_status = status
+            metric_view: dict[str, object] = {
+                "source_column_key": metric.source_column_key,
+                "metric_resource_id": metric.metric_resource_id,
+                "object_key": metric.object_key,
+                "object_name": metric.object_name,
+                "value": metric.value,
+                "unit": metric.unit,
+                "evaluated_period": metric.evaluated_period,
+                "data_status": metric.data_status.value,
+                "status": status,
+                "judgment_status": judgment.status.value,
+                "quality": metric.quality,
+                "evidence_path": (
+                    f"kpi_v8/evidence/{metric.unit_id}/{metric.source_column_key}/{metric.object_key}.json"
+                ),
+            }
+            metric_views.append(metric_view)
+            if status != "pass":
+                actions.append(metric_view)
+        units.append(
+            {
+                "unit_id": unit.unit_id,
+                "code": unit.code,
+                "name_zh": unit.name_zh,
+                "object_count": unit.object_count,
+                "status": unit_status,
+                "metrics": metric_views,
+            }
+        )
+    counts = result.counts
+    return {
+        "generated_at": result.generated_at,
+        "counts": counts,
+        "pending_total": result.pending_total,
+        "units": units,
+        "actions": actions,
+    }
+
+
 def render_report(output: Path, task_id: str, system: SystemInspection, completed_at=None) -> Path:
     template_dir = Path(__file__).resolve().parents[1] / "reports" / "templates"
     env = Environment(loader=FileSystemLoader(str(template_dir)), autoescape=select_autoescape(["html"]))
@@ -115,6 +178,7 @@ def render_report(output: Path, task_id: str, system: SystemInspection, complete
         findings=ordered_findings(system),
         completed_at=completed_at,
         alarm_active=active_alarm_report_context(system),
+        kpi_v8=kpi_v8_report_context(output, task_id),
     )
     path = output / task_id / "report.html"
     path.parent.mkdir(parents=True, exist_ok=True)

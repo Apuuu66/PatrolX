@@ -10,7 +10,6 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from pydantic import ValidationError
 
 from app.contract.export import validate_pending_manifest
@@ -23,6 +22,7 @@ from app.models.kpi_v7 import (
     KpiTagRefV7,
     KpiUnitBundleRef,
 )
+from tests.openapi_loader import load_openapi
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_PATH = ROOT / "docs" / "api" / "openapi.yaml"
@@ -56,7 +56,7 @@ V7_OPERATIONS: dict[str, str] = {
 
 
 def _spec() -> dict[str, Any]:
-    return yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+    return load_openapi()
 
 
 def _operation(spec: dict[str, Any], method: str, path: str) -> dict[str, Any]:
