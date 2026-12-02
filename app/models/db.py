@@ -113,6 +113,7 @@ def init_db() -> None:
             # 044 是旧 KPI 破坏性清理；快路径后仍需查询迁移状态并幂等续跑。
             _drop_legacy_kpi_tables(engine)
             ensure_kpi_v7_schema(engine)
+            ensure_kpi_v8_schema(engine)
             _initialized_schema_signatures[path] = _sqlite_schema_signature(path, engine)
         except Exception:
             _initialized_schema_signatures.pop(path, None)
@@ -1001,3 +1002,143 @@ class RuleState(Base):
     rule_code: Mapped[str] = mapped_column(String(128), primary_key=True)
     enabled: Mapped[bool] = mapped_column(default=True, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV8Resource(Base):
+    """KPI v8 长期资源：测量单元、指标或资源目录标签。"""
+
+    __tablename__ = "kpi_v8_resources"
+    __table_args__ = (
+        UniqueConstraint("resource_code", name="uq_kpi_v8_resource_code"),
+        CheckConstraint("resource_type IN ('MU','ME','UNIT')", name="ck_kpi_v8_resource_type"),
+        CheckConstraint("source IN ('preset','import','manual')", name="ck_kpi_v8_resource_source"),
+    )
+
+    resource_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    resource_type: Mapped[str] = mapped_column(String(8))
+    resource_code: Mapped[str] = mapped_column(String(128))
+    name_zh: Mapped[str] = mapped_column(String(256))
+    name_en: Mapped[str] = mapped_column(String(256))
+    semantic_key: Mapped[str] = mapped_column(String(256))
+    uom_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    source: Mapped[str] = mapped_column(String(16))
+    source_import_event_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("kpi_v8_import_events.event_id", ondelete="SET NULL"), nullable=True
+    )
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV8UnitFragment(Base):
+    """测量单元的文件名片段或人工别名片段。"""
+
+    __tablename__ = "kpi_v8_unit_fragments"
+    __table_args__ = (
+        UniqueConstraint("unit_resource_id", "fragment", name="uq_kpi_v8_unit_fragment"),
+        CheckConstraint("origin IN ('derived','manual')", name="ck_kpi_v8_fragment_origin"),
+    )
+
+    unit_resource_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("kpi_v8_resources.resource_id", ondelete="CASCADE"), primary_key=True
+    )
+    fragment: Mapped[str] = mapped_column(String(256), primary_key=True)
+    fragment_override: Mapped[bool] = mapped_column(Boolean, default=False)
+    origin: Mapped[str] = mapped_column(String(16))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV8MetricAlias(Base):
+    """指标资源的匹配别名，语义键仍以规范化英文名为准。"""
+
+    __tablename__ = "kpi_v8_metric_aliases"
+    __table_args__ = (
+        UniqueConstraint("metric_resource_id", "normalized_alias", name="uq_kpi_v8_metric_alias"),
+        CheckConstraint("origin IN ('preset','import','manual')", name="ck_kpi_v8_alias_origin"),
+    )
+
+    alias_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    metric_resource_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("kpi_v8_resources.resource_id", ondelete="CASCADE")
+    )
+    alias_key: Mapped[str] = mapped_column(String(256))
+    normalized_alias: Mapped[str] = mapped_column(String(256))
+    origin: Mapped[str] = mapped_column(String(16))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV8ImportEvent(Base):
+    """资源导入 preview/commit 的审计与结果事件。"""
+
+    __tablename__ = "kpi_v8_import_events"
+    __table_args__ = (
+        CheckConstraint("mode IN ('preview','commit')", name="ck_kpi_v8_import_mode"),
+        CheckConstraint("status IN ('preview','committed','failed')", name="ck_kpi_v8_import_status"),
+    )
+
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    file_sha256: Mapped[str] = mapped_column(String(64), index=True)
+    counts: Mapped[dict] = mapped_column(JSON, default=dict)
+    errors: Mapped[list] = mapped_column(JSON, default=list)
+    actor: Mapped[str] = mapped_column(String(128))
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KpiV8Audit(Base):
+    """v8 配置与治理操作审计。"""
+
+    __tablename__ = "kpi_v8_audits"
+
+    audit_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    entity_type: Mapped[str] = mapped_column(String(64), index=True)
+    entity_id: Mapped[str] = mapped_column(String(128), index=True)
+    action: Mapped[str] = mapped_column(String(64))
+    before_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    actor: Mapped[str] = mapped_column(String(128))
+    source: Mapped[str] = mapped_column(String(64))
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KpiV8Setting(Base):
+    """v8 全局设置与一次性升级提示。"""
+
+    __tablename__ = "kpi_v8_settings"
+
+    setting_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+def ensure_kpi_v8_schema(engine: Engine) -> None:
+    """创建 v8 追加式长期表；本函数不写入业务预置数据。"""
+    from app.models.db import (
+        KpiV8Audit,
+        KpiV8ImportEvent,
+        KpiV8MetricAlias,
+        KpiV8Resource,
+        KpiV8Setting,
+        KpiV8UnitFragment,
+    )
+
+    v8_tables = [
+        KpiV8ImportEvent.__table__,
+        KpiV8Resource.__table__,
+        KpiV8UnitFragment.__table__,
+        KpiV8MetricAlias.__table__,
+        KpiV8Audit.__table__,
+        KpiV8Setting.__table__,
+    ]
+    Base.metadata.create_all(engine, tables=v8_tables)

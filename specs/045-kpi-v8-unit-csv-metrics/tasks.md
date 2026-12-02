@@ -13,7 +13,7 @@
 ### 预置与资源导入（US1）
 
 - [ ] T010 新增 `deploy/config/kpi_presets.yaml`（`MU_/ME_/UNIT_` 资源、标签、默认阈值/基线声明，**无单元—指标关系**）与 `app/services/kpi_v8/presets.py` 幂等加载；失败测试：重复启动不重复插入、管理员修改不被覆盖、代码内业务预置残留检测；证据：集成测试 + SC-013。
-- [ ] T011 新增 `kpi_v8_resource` / `kpi_v8_unit_fragment` / `kpi_v8_metric_alias` / `kpi_v8_import_event` / `kpi_v8_audit` / `kpi_v8_setting` 表与仓储（追加式，不动 v7 表）；失败测试：v7 表结构/查询回归不破坏；证据：迁移与回归测试通过。
+- [x] T011 新增 `kpi_v8_resource` / `kpi_v8_unit_fragment` / `kpi_v8_metric_alias` / `kpi_v8_import_event` / `kpi_v8_audit` / `kpi_v8_setting` 表与仓储（追加式，不动 v7 表）；失败测试：v7 表结构/查询回归不破坏；证据：迁移与回归测试通过。
 - [ ] T012 实现 `app/services/kpi_v8/resources.py` 导入：三前缀归一化（大小写/双下划线变体→`MU_POD_METRIC_UNIT` 式）、`ME_` 纯数字编码校验、未知前缀整批拒绝、整批原子 + 行级错误全量返回 + 预览模式、同文件幂等、不删除既有资源、指标语义键=规范化英文名；失败测试：FR-001..006 逐条违反时失败；证据：服务级测试。
 - [ ] T013 实现 `POST /api/v8/kpi/resources/import`（preview/commit）与 `GET /api/v8/kpi/resources`；失败测试：viewer 写入 403、预览写入副作用、错误码漂移；证据：API 契约/集成测试。
 
