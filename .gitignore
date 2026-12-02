@@ -60,3 +60,6 @@ uv.lock
 # 本地真实数据采集目录（禁止入库、提交或推送）
 DataCollect/
 DataCollect.zip
+
+# 本地真实包验收临时现场（禁止入库、提交或推送）
+.tmp-real-package/
