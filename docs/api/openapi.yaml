@@ -1377,6 +1377,8 @@ paths:
     get:
       summary: 查询测量单元
       operationId: listKpiMeasurementUnitsV7
+      deprecated: true
+      description: 旧版入口，已被 /api/v8/kpi/measurement-units 取代。
       tags:
       - kpi-v7
       responses:
@@ -2216,6 +2218,8 @@ paths:
     get:
       summary: 查询基线
       operationId: listKpiBaselinesV7
+      deprecated: true
+      description: 旧版入口，已被 /api/v8/kpi/baselines 取代。
       tags:
       - kpi-v7
       responses:
@@ -2817,6 +2821,797 @@ paths:
         required: false
         schema:
           type: string
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/resources/import:
+    post:
+      operationId: importKpiResourcesV8
+      responses:
+        '200':
+          description: 资源导入预览结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiResourceImportResultV8'
+        '202':
+          description: 资源导入已提交
+          headers:
+            Location:
+              description: 导入事件查询地址
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiResourceImportResultV8'
+        '400':
+          description: CSV 结构或字段非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_resource_import_invalid:
+                  value:
+                    code: kpi_resource_import_invalid
+                    message: CSV 结构或字段非法
+                    detail: null
+        '401':
+          description: 认证失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unauthorized:
+                  value:
+                    code: unauthorized
+                    message: 认证失败
+                    detail: null
+        '403':
+          description: 权限不足
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                forbidden:
+                  value:
+                    code: forbidden
+                    message: 权限不足
+                    detail: null
+        '409':
+          description: 资源标识或语义键冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_resource_conflict:
+                  value:
+                    code: kpi_resource_conflict
+                    message: 资源标识或语义键冲突
+                    detail: null
+        '422':
+          description: 请求参数非法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                validation_error:
+                  value:
+                    code: validation_error
+                    message: 请求参数非法
+                    detail: null
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: string
+              format: binary
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/import-events/{event_id}:
+    get:
+      operationId: getKpiImportEventV8
+      responses:
+        '200':
+          description: 导入事件结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiResourceImportResultV8'
+        '404': &id003
+          description: 资源不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_resource_not_found:
+                  value:
+                    code: kpi_resource_not_found
+                    message: 资源不存在
+                    detail:
+                      resource_id: MU_1
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/resources:
+    get:
+      operationId: listKpiResourcesV8
+      responses:
+        '200':
+          description: 资源分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiResourcePageV8'
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - &id001
+        name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - &id002
+        name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: type
+        in: query
+        required: false
+        schema:
+          enum:
+          - MU
+          - ME
+          - UNIT
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/measurement-units:
+    get:
+      operationId: listKpiMeasurementUnitsV8
+      responses:
+        '200':
+          description: 测量单元分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementUnitPageV8'
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - *id001
+      - *id002
+      - name: enabled
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    post:
+      operationId: createKpiMeasurementUnitV8
+      responses:
+        '201':
+          description: 测量单元已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementUnitV8'
+        '409':
+          description: 测量单元编码或片段冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_unit_conflict:
+                  value:
+                    code: kpi_unit_conflict
+                    message: 测量单元编码或片段冲突
+                    detail: null
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiMeasurementUnitCreateV8'
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/measurement-units/{unit_id}:
+    get:
+      operationId: getKpiMeasurementUnitV8
+      responses:
+        '200':
+          description: 测量单元详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementUnitV8'
+        '404': *id003
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters: &id004
+      - &id005
+        name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    patch:
+      operationId: updateKpiMeasurementUnitV8
+      responses:
+        '200':
+          description: 测量单元已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementUnitV8'
+        '404': *id003
+        '409':
+          description: 测量单元片段冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_unit_conflict:
+                  value:
+                    code: kpi_unit_conflict
+                    message: 测量单元片段冲突
+                    detail: null
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters: *id004
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiMeasurementUnitPatchV8'
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/measurement-units/{unit_id}/columns/{column_key}/ignore:
+    put:
+      operationId: ignoreKpiUnitColumnV8
+      responses:
+        '200':
+          description: 指标列已忽略
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementUnitV8'
+        '404': *id003
+        '409':
+          description: 指标列配置冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_column_conflict:
+                  value:
+                    code: kpi_column_conflict
+                    message: 指标列配置冲突
+                    detail: null
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters: &id006
+      - *id005
+      - name: column_key
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    delete:
+      operationId: restoreKpiUnitColumnV8
+      responses:
+        '200':
+          description: 指标列已恢复
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiMeasurementUnitV8'
+        '404': *id003
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters: *id006
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/metrics/discovered:
+    get:
+      operationId: listKpiDiscoveredMetricsV8
+      responses:
+        '200':
+          description: 发现指标分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiDiscoveredMetricPageV8'
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - *id001
+      - *id002
+      - name: only_stale
+        in: query
+        required: false
+        schema:
+          type: boolean
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/tasks/{task_id}/result:
+    get:
+      operationId: getKpiTaskResultV8
+      responses:
+        '200':
+          description: KPI v8 任务结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiTaskResultV8'
+        '404': &id007
+          description: 任务不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                task_not_found:
+                  value:
+                    code: task_not_found
+                    message: 任务不存在
+                    detail:
+                      task_id: task_1
+        '409':
+          description: 任务结果未就绪或正在生成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_result_not_ready:
+                  value:
+                    code: kpi_result_not_ready
+                    message: 任务结果未就绪或正在生成
+                    detail:
+                      state: pending
+                kpi_result_busy:
+                  value:
+                    code: kpi_result_busy
+                    message: 任务结果正在生成
+                    detail:
+                      state: running
+        '410':
+          description: 任务结果已清理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_result_gone:
+                  value:
+                    code: kpi_result_gone
+                    message: 任务结果已清理
+                    detail: null
+        '422':
+          description: 任务结果结构不兼容
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_result_unsupported:
+                  value:
+                    code: kpi_result_unsupported
+                    message: 任务结果结构不兼容
+                    detail: null
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - &id008
+        name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/tasks/{task_id}/result/evidence/{unit_id}/{column_key}/{object_key}:
+    get:
+      operationId: getKpiEvidenceV8
+      responses:
+        '200':
+          description: 任务指标证据
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiEvidenceV8'
+        '404': *id007
+        '409':
+          description: 任务结果未就绪或正在生成
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_result_not_ready:
+                  value:
+                    code: kpi_result_not_ready
+                    message: 任务结果未就绪或正在生成
+                    detail:
+                      state: pending
+                kpi_result_busy:
+                  value:
+                    code: kpi_result_busy
+                    message: 任务结果正在生成
+                    detail:
+                      state: running
+        '410':
+          description: 任务结果已清理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_result_gone:
+                  value:
+                    code: kpi_result_gone
+                    message: 任务结果已清理
+                    detail: null
+        '424':
+          description: 证据不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_evidence_unavailable:
+                  value:
+                    code: kpi_evidence_unavailable
+                    message: 证据不可用
+                    detail:
+                      reason: file_missing
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - *id008
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: column_key
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: object_key
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/thresholds:
+    get:
+      operationId: getKpiThresholdsV8
+      responses:
+        '200':
+          description: 阈值配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiThresholdsV8'
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - bearerAuth: []
+    put:
+      operationId: putKpiThresholdsV8
+      responses:
+        '200':
+          description: 阈值配置已保存
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiThresholdsV8'
+        '409':
+          description: 阈值配置版本冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_config_version_conflict:
+                  value:
+                    code: kpi_config_version_conflict
+                    message: 阈值配置版本冲突
+                    detail: null
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiThresholdsPutV8'
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/baselines:
+    get:
+      operationId: listKpiBaselinesV8
+      responses:
+        '200':
+          description: 基线分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiBaselinePageV8'
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - *id001
+      - *id002
+      - name: version
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: unit_id
+        in: query
+        required: false
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+    post:
+      operationId: createKpiBaselineV8
+      responses:
+        '201':
+          description: 基线已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiBaselineV8'
+        '409':
+          description: 基线身份冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_baseline_conflict:
+                  value:
+                    code: kpi_baseline_conflict
+                    message: 基线身份冲突
+                    detail: null
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiBaselineCreateV8'
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/baselines/suggestions:
+    get:
+      operationId: listKpiBaselineSuggestionsV8
+      responses:
+        '200':
+          description: 基线建议分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiBaselineSuggestionPageV8'
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - *id001
+      - *id002
+      - name: version
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: unit_id
+        in: query
+        required: false
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/pending:
+    get:
+      operationId: listKpiPendingItemsV8
+      responses:
+        '200':
+          description: 待处理项分页
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiPendingPageV8'
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - *id001
+      - *id002
+      - name: kind
+        in: query
+        required: false
+        schema:
+          enum:
+          - unrecognized_unit
+          - metric_conflict
+          - discovered_metric
+          - format_error
+      - name: status
+        in: query
+        required: false
+        schema:
+          enum:
+          - open
+          - resolved
+          - ignored
+      security:
+      - bearerAuth: []
+  /api/v8/kpi/pending/{item_id}/resolve:
+    post:
+      operationId: resolveKpiPendingItemV8
+      responses:
+        '200':
+          description: 待处理项已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiPendingItemV8'
+        '404': *id003
+        '409':
+          description: 待处理项已被处理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                kpi_pending_conflict:
+                  value:
+                    code: kpi_pending_conflict
+                    message: 待处理项已被处理
+                    detail: null
+        default:
+          description: 未预期错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KpiPendingResolveV8'
       security:
       - bearerAuth: []
 components:
@@ -11734,6 +12529,1210 @@ components:
       - call_session_api_statistics
       title: MeasurementUnitTypeV7
       type: string
+    KpiBaselineCreateV8:
+      additionalProperties: false
+      properties:
+        version:
+          maxLength: 128
+          minLength: 1
+          title: Version
+          type: string
+        unit_id:
+          minLength: 1
+          title: Unit Id
+          type: string
+        column_key:
+          minLength: 1
+          title: Column Key
+          type: string
+        object_selector:
+          anyOf:
+          - additionalProperties:
+              minLength: 1
+              type: string
+            type: object
+          - type: 'null'
+          default: null
+          title: Object Selector
+        value:
+          title: Value
+          type: number
+      required:
+      - version
+      - unit_id
+      - column_key
+      - value
+      title: KpiBaselineCreateV8
+      type: object
+    KpiBaselinePageV8:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiBaselineV8'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiBaselinePageV8
+      type: object
+    KpiBaselineSourceV8:
+      type: string
+      enum:
+      - none
+      - managed
+      - task
+    KpiBaselineSuggestionPageV8:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiBaselineSuggestionV8'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiBaselineSuggestionPageV8
+      type: object
+    KpiBaselineSuggestionV8:
+      additionalProperties: false
+      properties:
+        version:
+          maxLength: 128
+          minLength: 1
+          title: Version
+          type: string
+        unit_id:
+          minLength: 1
+          title: Unit Id
+          type: string
+        column_key:
+          minLength: 1
+          title: Column Key
+          type: string
+        p95:
+          title: P95
+          type: number
+        p99:
+          title: P99
+          type: number
+        source_task_id:
+          minLength: 1
+          title: Source Task Id
+          type: string
+      required:
+      - version
+      - unit_id
+      - column_key
+      - p95
+      - p99
+      - source_task_id
+      title: KpiBaselineSuggestionV8
+      type: object
+    KpiBaselineV8:
+      additionalProperties: false
+      properties:
+        baseline_id:
+          minLength: 1
+          title: Baseline Id
+          type: string
+        version:
+          maxLength: 128
+          minLength: 1
+          title: Version
+          type: string
+        unit_id:
+          minLength: 1
+          title: Unit Id
+          type: string
+        column_key:
+          minLength: 1
+          title: Column Key
+          type: string
+        object_selector:
+          anyOf:
+          - additionalProperties:
+              minLength: 1
+              type: string
+            type: object
+          - type: 'null'
+          default: null
+          title: Object Selector
+        value:
+          title: Value
+          type: number
+        source_task_id:
+          minLength: 1
+          title: Source Task Id
+          type: string
+        created_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Created At
+          type: string
+        updated_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Updated At
+          type: string
+      required:
+      - baseline_id
+      - version
+      - unit_id
+      - column_key
+      - value
+      - source_task_id
+      - created_at
+      - updated_at
+      title: KpiBaselineV8
+      type: object
+    KpiDataStatusV8:
+      type: string
+      enum:
+      - with_data
+      - partial_data
+      - no_data
+      - undecidable
+      - out_of_evaluated_period
+      - config_conflict
+    KpiDiscoveredMetricPageV8:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiDiscoveredMetricV8'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiDiscoveredMetricPageV8
+      type: object
+    KpiDiscoveredMetricV8:
+      additionalProperties: false
+      properties:
+        source_column_key:
+          minLength: 1
+          title: Source Column Key
+          type: string
+        display_name:
+          minLength: 1
+          title: Display Name
+          type: string
+        normalized_key:
+          minLength: 1
+          title: Normalized Key
+          type: string
+        first_task_id:
+          minLength: 1
+          title: First Task Id
+          type: string
+        last_task_id:
+          minLength: 1
+          title: Last Task Id
+          type: string
+        last_seen_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Last Seen At
+          type: string
+        ignored:
+          title: Ignored
+          type: boolean
+        display_only:
+          title: Display Only
+          type: boolean
+      required:
+      - source_column_key
+      - display_name
+      - normalized_key
+      - first_task_id
+      - last_task_id
+      - last_seen_at
+      - ignored
+      - display_only
+      title: KpiDiscoveredMetricV8
+      type: object
+    KpiEvidencePointV8:
+      additionalProperties: false
+      properties:
+        timestamp:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Timestamp
+          type: string
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Value
+        reliability:
+          minLength: 1
+          title: Reliability
+          type: string
+        cause:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Cause
+      required:
+      - timestamp
+      - reliability
+      title: KpiEvidencePointV8
+      type: object
+    KpiEvidenceV8:
+      additionalProperties: false
+      properties:
+        task_id:
+          minLength: 1
+          title: Task Id
+          type: string
+        unit_id:
+          minLength: 1
+          title: Unit Id
+          type: string
+        source_column_key:
+          minLength: 1
+          title: Source Column Key
+          type: string
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        file_path:
+          minLength: 1
+          title: File Path
+          type: string
+        evaluated_period:
+          minLength: 1
+          title: Evaluated Period
+          type: string
+        points:
+          items:
+            $ref: '#/components/schemas/KpiEvidencePointV8'
+          title: Points
+          type: array
+      required:
+      - task_id
+      - unit_id
+      - source_column_key
+      - object_key
+      - file_path
+      - evaluated_period
+      - points
+      title: KpiEvidenceV8
+      type: object
+    KpiImportModeV8:
+      type: string
+      enum:
+      - preview
+      - commit
+    KpiImportStatusV8:
+      type: string
+      enum:
+      - preview
+      - committed
+      - failed
+    KpiJudgmentStatusV8:
+      type: string
+      enum:
+      - pass
+      - warn
+      - fail
+      - not_evaluated
+    KpiJudgmentV8:
+      additionalProperties: false
+      properties:
+        status:
+          $ref: '#/components/schemas/KpiJudgmentStatusV8'
+        need_action:
+          title: Need Action
+          type: boolean
+        threshold_source:
+          $ref: '#/components/schemas/KpiThresholdSourceV8'
+        baseline_source:
+          $ref: '#/components/schemas/KpiBaselineSourceV8'
+        sustained_points:
+          minimum: 0
+          title: Sustained Points
+          type: integer
+        sustained_required:
+          minimum: 1
+          title: Sustained Required
+          type: integer
+      required:
+      - status
+      - need_action
+      - threshold_source
+      - baseline_source
+      - sustained_points
+      - sustained_required
+      title: KpiJudgmentV8
+      type: object
+    KpiMatchStateV8:
+      type: string
+      enum:
+      - matched
+      - discovered
+      - conflict
+      - ignored
+    KpiMeasurementUnitCreateV8:
+      additionalProperties: false
+      properties:
+        code:
+          minLength: 1
+          title: Code
+          type: string
+        fragment:
+          minLength: 1
+          title: Fragment
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        enabled:
+          default: true
+          title: Enabled
+          type: boolean
+      required:
+      - code
+      - fragment
+      - name_zh
+      - name_en
+      title: KpiMeasurementUnitCreateV8
+      type: object
+    KpiMeasurementUnitPageV8:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiMeasurementUnitV8'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiMeasurementUnitPageV8
+      type: object
+    KpiMeasurementUnitPatchV8:
+      additionalProperties: false
+      properties:
+        fragment:
+          anyOf:
+          - minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Fragment
+        fragment_override:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          default: null
+          title: Fragment Override
+        enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          default: null
+          title: Enabled
+      title: KpiMeasurementUnitPatchV8
+      type: object
+    KpiMeasurementUnitV8:
+      additionalProperties: false
+      properties:
+        unit_id:
+          minLength: 1
+          title: Unit Id
+          type: string
+        code:
+          minLength: 1
+          title: Code
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        fragment:
+          minLength: 1
+          title: Fragment
+          type: string
+        fragment_override:
+          title: Fragment Override
+          type: boolean
+        enabled:
+          title: Enabled
+          type: boolean
+        observed_columns:
+          items:
+            $ref: '#/components/schemas/KpiObservedColumnV8'
+          title: Observed Columns
+          type: array
+        created_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Created At
+          type: string
+        updated_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Updated At
+          type: string
+      required:
+      - unit_id
+      - code
+      - name_zh
+      - name_en
+      - fragment
+      - fragment_override
+      - enabled
+      - observed_columns
+      - created_at
+      - updated_at
+      title: KpiMeasurementUnitV8
+      type: object
+    KpiMetricResultV8:
+      additionalProperties: false
+      properties:
+        unit_id:
+          minLength: 1
+          title: Unit Id
+          type: string
+        source_column_key:
+          minLength: 1
+          title: Source Column Key
+          type: string
+        metric_resource_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Metric Resource Id
+        object_key:
+          minLength: 1
+          title: Object Key
+          type: string
+        object_name:
+          minLength: 1
+          title: Object Name
+          type: string
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          default: null
+          title: Value
+        unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Unit
+        evaluated_period:
+          minLength: 1
+          title: Evaluated Period
+          type: string
+        data_status:
+          $ref: '#/components/schemas/KpiDataStatusV8'
+        judgment:
+          $ref: '#/components/schemas/KpiJudgmentV8'
+        quality:
+          $ref: '#/components/schemas/KpiQualityV8'
+      required:
+      - unit_id
+      - source_column_key
+      - object_key
+      - object_name
+      - evaluated_period
+      - data_status
+      - judgment
+      - quality
+      title: KpiMetricResultV8
+      type: object
+    KpiObservedColumnV8:
+      additionalProperties: false
+      properties:
+        source_column_key:
+          minLength: 1
+          title: Source Column Key
+          type: string
+        raw_header:
+          minLength: 1
+          title: Raw Header
+          type: string
+        semantic_key:
+          minLength: 1
+          title: Semantic Key
+          type: string
+        display_unit:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Display Unit
+        matched_metric_resource_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Matched Metric Resource Id
+        match_state:
+          $ref: '#/components/schemas/KpiMatchStateV8'
+        ignored:
+          title: Ignored
+          type: boolean
+        source_files:
+          items:
+            minLength: 1
+            type: string
+          title: Source Files
+          type: array
+        data_status:
+          $ref: '#/components/schemas/KpiDataStatusV8'
+      required:
+      - source_column_key
+      - raw_header
+      - semantic_key
+      - match_state
+      - ignored
+      - source_files
+      - data_status
+      title: KpiObservedColumnV8
+      type: object
+    KpiPendingActionV8:
+      type: string
+      enum:
+      - ignore
+      - resolve
+    KpiPendingItemV8:
+      additionalProperties: false
+      properties:
+        item_id:
+          minLength: 1
+          title: Item Id
+          type: string
+        kind:
+          $ref: '#/components/schemas/KpiPendingKindV8'
+        task_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Task Id
+        title:
+          minLength: 1
+          title: Title
+          type: string
+        detail:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Detail
+        payload:
+          additionalProperties:
+            type: string
+          title: Payload
+          type: object
+        status:
+          $ref: '#/components/schemas/KpiPendingStatusV8'
+        created_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Created At
+          type: string
+      required:
+      - item_id
+      - kind
+      - title
+      - payload
+      - status
+      - created_at
+      title: KpiPendingItemV8
+      type: object
+    KpiPendingKindV8:
+      type: string
+      enum:
+      - unrecognized_unit
+      - metric_conflict
+      - discovered_metric
+      - format_error
+    KpiPendingPageV8:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiPendingItemV8'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiPendingPageV8
+      type: object
+    KpiPendingResolveV8:
+      additionalProperties: false
+      properties:
+        action:
+          $ref: '#/components/schemas/KpiPendingActionV8'
+        target_resource_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Target Resource Id
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Note
+      required:
+      - action
+      title: KpiPendingResolveV8
+      type: object
+    KpiPendingStatusV8:
+      type: string
+      enum:
+      - open
+      - resolved
+      - ignored
+    KpiQualityV8:
+      additionalProperties: false
+      properties:
+        total_rows:
+          minimum: 0
+          title: Total Rows
+          type: integer
+        reliable_rows:
+          minimum: 0
+          title: Reliable Rows
+          type: integer
+        invalid_rows:
+          minimum: 0
+          title: Invalid Rows
+          type: integer
+        missing_rows:
+          minimum: 0
+          title: Missing Rows
+          type: integer
+      required:
+      - total_rows
+      - reliable_rows
+      - invalid_rows
+      - missing_rows
+      title: KpiQualityV8
+      type: object
+    KpiResourceImportCountsV8:
+      additionalProperties: false
+      properties:
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+        created:
+          minimum: 0
+          title: Created
+          type: integer
+        updated:
+          minimum: 0
+          title: Updated
+          type: integer
+        skipped:
+          minimum: 0
+          title: Skipped
+          type: integer
+        errors:
+          minimum: 0
+          title: Errors
+          type: integer
+      required:
+      - total
+      - created
+      - updated
+      - skipped
+      - errors
+      title: KpiResourceImportCountsV8
+      type: object
+    KpiResourceImportErrorV8:
+      additionalProperties: false
+      properties:
+        row_number:
+          minimum: 0
+          title: Row Number
+          type: integer
+        column:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Column
+        resource_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Resource Id
+        code:
+          minLength: 1
+          title: Code
+          type: string
+        message:
+          minLength: 1
+          title: Message
+          type: string
+      required:
+      - row_number
+      - code
+      - message
+      title: KpiResourceImportErrorV8
+      type: object
+    KpiResourceImportResultV8:
+      additionalProperties: false
+      properties:
+        event_id:
+          minLength: 1
+          title: Event Id
+          type: string
+        file_sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: File Sha256
+          type: string
+        mode:
+          $ref: '#/components/schemas/KpiImportModeV8'
+        status:
+          $ref: '#/components/schemas/KpiImportStatusV8'
+        counts:
+          $ref: '#/components/schemas/KpiResourceImportCountsV8'
+        errors:
+          items:
+            $ref: '#/components/schemas/KpiResourceImportErrorV8'
+          title: Errors
+          type: array
+        resources:
+          items:
+            $ref: '#/components/schemas/KpiResourceV8'
+          title: Resources
+          type: array
+      required:
+      - event_id
+      - file_sha256
+      - mode
+      - status
+      - counts
+      - errors
+      - resources
+      title: KpiResourceImportResultV8
+      type: object
+    KpiResourcePageV8:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/KpiResourceV8'
+          title: Items
+          type: array
+        page:
+          minimum: 1
+          title: Page
+          type: integer
+        page_size:
+          minimum: 1
+          title: Page Size
+          type: integer
+        total:
+          minimum: 0
+          title: Total
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - total
+      title: KpiResourcePageV8
+      type: object
+    KpiResourceSourceV8:
+      type: string
+      enum:
+      - preset
+      - import
+      - manual
+    KpiResourceTypeV8:
+      type: string
+      enum:
+      - MU
+      - ME
+      - UNIT
+    KpiResourceV8:
+      additionalProperties: false
+      properties:
+        resource_id:
+          minLength: 1
+          title: Resource Id
+          type: string
+        type:
+          $ref: '#/components/schemas/KpiResourceTypeV8'
+        code:
+          minLength: 1
+          title: Code
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        name_en:
+          minLength: 1
+          title: Name En
+          type: string
+        semantic_key:
+          minLength: 1
+          title: Semantic Key
+          type: string
+        uom_code:
+          anyOf:
+          - minLength: 1
+            type: string
+          - type: 'null'
+          default: null
+          title: Uom Code
+        source:
+          $ref: '#/components/schemas/KpiResourceSourceV8'
+        created_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Created At
+          type: string
+        updated_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Updated At
+          type: string
+      required:
+      - resource_id
+      - type
+      - code
+      - name_zh
+      - name_en
+      - semantic_key
+      - source
+      - created_at
+      - updated_at
+      title: KpiResourceV8
+      type: object
+    KpiSeverityV8:
+      type: string
+      enum:
+      - warn
+      - fail
+    KpiTaskResultCountsV8:
+      additionalProperties: false
+      properties:
+        units_total:
+          minimum: 0
+          title: Units Total
+          type: integer
+        metrics_total:
+          minimum: 0
+          title: Metrics Total
+          type: integer
+        metric_results_total:
+          minimum: 0
+          title: Metric Results Total
+          type: integer
+        needs_attention_total:
+          minimum: 0
+          title: Needs Attention Total
+          type: integer
+        no_data_total:
+          minimum: 0
+          title: No Data Total
+          type: integer
+        conflict_total:
+          minimum: 0
+          title: Conflict Total
+          type: integer
+        ignored_columns_total:
+          minimum: 0
+          title: Ignored Columns Total
+          type: integer
+      required:
+      - units_total
+      - metrics_total
+      - metric_results_total
+      - needs_attention_total
+      - no_data_total
+      - conflict_total
+      - ignored_columns_total
+      title: KpiTaskResultCountsV8
+      type: object
+    KpiTaskResultV8:
+      additionalProperties: false
+      properties:
+        schema_version:
+          pattern: ^patrolx\.kpi\.result\.v8/\d+$
+          title: Schema Version
+          type: string
+        task_id:
+          minLength: 1
+          title: Task Id
+          type: string
+        generated_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Generated At
+          type: string
+        config_version:
+          maxLength: 128
+          minLength: 1
+          title: Config Version
+          type: string
+        status:
+          $ref: '#/components/schemas/KpiTaskStatusV8'
+        state_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: State Reason
+        units:
+          items:
+            $ref: '#/components/schemas/KpiUnitResultV8'
+          title: Units
+          type: array
+        counts:
+          $ref: '#/components/schemas/KpiTaskResultCountsV8'
+        pending_total:
+          minimum: 0
+          title: Pending Total
+          type: integer
+      required:
+      - schema_version
+      - task_id
+      - generated_at
+      - config_version
+      - status
+      - units
+      - counts
+      - pending_total
+      title: KpiTaskResultV8
+      type: object
+    KpiTaskStatusV8:
+      type: string
+      enum:
+      - ready
+      - partial
+      - failed
+    KpiThresholdSourceV8:
+      type: string
+      enum:
+      - preset
+      - managed
+      - none
+    KpiThresholdV8:
+      additionalProperties: false
+      properties:
+        unit_id:
+          minLength: 1
+          title: Unit Id
+          type: string
+        column_key:
+          minLength: 1
+          title: Column Key
+          type: string
+        success_rate_warn_below:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Success Rate Warn Below
+        success_rate_fail_below:
+          anyOf:
+          - maximum: 100
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Success Rate Fail Below
+        failure_count_warn_above:
+          anyOf:
+          - minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Failure Count Warn Above
+        failure_count_fail_above:
+          anyOf:
+          - minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Failure Count Fail Above
+        sustained_points:
+          minimum: 1
+          title: Sustained Points
+          type: integer
+        severity:
+          $ref: '#/components/schemas/KpiSeverityV8'
+        enabled:
+          title: Enabled
+          type: boolean
+      required:
+      - unit_id
+      - column_key
+      - sustained_points
+      - severity
+      - enabled
+      title: KpiThresholdV8
+      type: object
+    KpiThresholdsPutV8:
+      additionalProperties: false
+      properties:
+        config_version:
+          maxLength: 128
+          minLength: 1
+          title: Config Version
+          type: string
+        items:
+          items:
+            $ref: '#/components/schemas/KpiThresholdV8'
+          title: Items
+          type: array
+      required:
+      - config_version
+      - items
+      title: KpiThresholdsPutV8
+      type: object
+    KpiThresholdsV8:
+      additionalProperties: false
+      properties:
+        config_version:
+          maxLength: 128
+          minLength: 1
+          title: Config Version
+          type: string
+        updated_at:
+          pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$
+          title: Updated At
+          type: string
+        items:
+          items:
+            $ref: '#/components/schemas/KpiThresholdV8'
+          title: Items
+          type: array
+      required:
+      - config_version
+      - updated_at
+      - items
+      title: KpiThresholdsV8
+      type: object
+    KpiUnitResultV8:
+      additionalProperties: false
+      properties:
+        unit_id:
+          minLength: 1
+          title: Unit Id
+          type: string
+        code:
+          minLength: 1
+          title: Code
+          type: string
+        name_zh:
+          minLength: 1
+          title: Name Zh
+          type: string
+        object_count:
+          minimum: 0
+          title: Object Count
+          type: integer
+        metrics:
+          items:
+            $ref: '#/components/schemas/KpiMetricResultV8'
+          title: Metrics
+          type: array
+      required:
+      - unit_id
+      - code
+      - name_zh
+      - object_count
+      - metrics
+      title: KpiUnitResultV8
+      type: object
+
   securitySchemes:
     bearerAuth:
       type: http

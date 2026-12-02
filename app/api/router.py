@@ -112,6 +112,7 @@ v7_router.include_router(config.router)
 v7_router.include_router(audits.router)
 v7_router.include_router(baselines.router)
 v7_router.include_router(tags.router)
+v8_router = APIRouter(prefix="/api/v8")
 DICT_NAMES = ("province", "operator", "product")
 SCENE_CLEANED_REPORT_MESSAGE = "报告已随磁盘现场清理，不可查看；任务详情、规则结果与 KPI 等核心数据仍可在界面查询"
 SCENE_CLEANED_LOG_MESSAGE = "执行日志不入库，已随磁盘现场清理，不可查看"

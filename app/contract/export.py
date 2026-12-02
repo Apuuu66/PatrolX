@@ -18,8 +18,10 @@ from app.main import create_app
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.yaml"
 PENDING_V7_PATH = Path(__file__).resolve().parents[2] / "tests" / "contract" / "pending_kpi_v7_runtime.json"
+PENDING_V8_PATH = Path(__file__).resolve().parents[2] / "tests" / "contract" / "pending_kpi_v8_runtime.json"
 
 _V7_PREFIX = "/api/v7/"
+_V8_PREFIX = "/api/v8/"
 _HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete", "head", "options", "trace"})
 _DOCUMENTATION_KEYS = frozenset({"description", "summary", "title", "examples", "example", "deprecated", "tags"})
 _SCHEMA_MAPPING_KEYS = frozenset({"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"})
@@ -36,7 +38,7 @@ def generate_openapi() -> dict:
 
 
 def load_pending_manifest(path: Path | None = None) -> dict[str, Any]:
-    """读取 v7 运行时豁免清单；文件缺失时按空清单处理。"""
+    """读取运行时豁免清单；默认读取 v7 清单，文件缺失时按空清单处理。"""
     pending_path = path or PENDING_V7_PATH
     if not pending_path.exists():
         return {"operation_ids": [], "component_schemas": [], "reason": "清单不存在", "cleared_by": "T019C"}
@@ -55,20 +57,32 @@ def _path_method_sets(spec: dict) -> dict[str, set[str]]:
     return {path: set(methods) for path, methods in spec.get("paths", {}).items()}
 
 
+def _is_namespace_path(path: str, namespace: str) -> bool:
+    prefix = _V7_PREFIX if namespace == "v7" else _V8_PREFIX
+    return path.startswith(prefix)
+
+
 def _is_v7_path(path: str) -> bool:
     return path.startswith(_V7_PREFIX)
 
 
-def _v7_operations(spec: dict[str, Any]) -> dict[tuple[str, str], tuple[dict[str, Any], dict[str, Any]]]:
-    """枚举 v7 路径下的 operation，键为 (大写方法, 路径)。"""
+def _namespace_operations(
+    spec: dict[str, Any], namespace: str
+) -> dict[tuple[str, str], tuple[dict[str, Any], dict[str, Any]]]:
+    """枚举指定命名空间路径下的 operation，键为 (大写方法, 路径)。"""
     operations: dict[tuple[str, str], tuple[dict[str, Any], dict[str, Any]]] = {}
     for path, path_item in spec.get("paths", {}).items():
-        if not _is_v7_path(path) or not isinstance(path_item, dict):
+        if not _is_namespace_path(path, namespace) or not isinstance(path_item, dict):
             continue
         for method, operation in path_item.items():
             if method.lower() in _HTTP_METHODS and isinstance(operation, dict):
                 operations[(method.upper(), path)] = (path_item, operation)
     return operations
+
+
+def _v7_operations(spec: dict[str, Any]) -> dict[tuple[str, str], tuple[dict[str, Any], dict[str, Any]]]:
+    """向后兼容封装：枚举 v7 命名空间 operation。"""
+    return _namespace_operations(spec, "v7")
 
 
 def _v7_operation_ids(spec: dict[str, Any]) -> set[str]:
@@ -79,18 +93,22 @@ def _v7_operation_ids(spec: dict[str, Any]) -> set[str]:
     }
 
 
-def _is_v7_component_schema(name: str) -> bool:
-    """判断 component schema 是否属于 v7 命名空间。"""
-    return name.endswith("V7") or name in _V7_SCHEMA_EXCEPTIONS
+def _is_namespace_component_schema(name: str, namespace: str) -> bool:
+    """判断 component schema 是否属于指定命名空间。"""
+    if namespace == "v7":
+        return name.endswith("V7") or name in _V7_SCHEMA_EXCEPTIONS
+    return name.endswith("V8")
 
 
 def _contains_wildcard(value: str) -> bool:
     return "*" in value or "?" in value or "..." in value or value.endswith("/")
 
 
-def validate_pending_manifest(pending: dict[str, Any], contract: dict[str, Any]) -> list[str]:
-    """校验 pending 清单的精确性；返回所有违规说明。"""
+def validate_pending_manifest(pending: dict[str, Any], contract: dict[str, Any], *, namespace: str = "v7") -> list[str]:
+    """校验指定命名空间 pending 清单的精确性；返回所有违规说明。"""
     issues: list[str] = []
+    if namespace not in {"v7", "v8"}:
+        issues.append(f"未知命名空间: {namespace}")
     if set(pending) != _PENDING_KEYS:
         issues.append(f"pending 清单字段必须精确为 {sorted(_PENDING_KEYS)}，实际为 {sorted(pending)}")
     operation_ids = pending.get("operation_ids")
@@ -107,25 +125,29 @@ def validate_pending_manifest(pending: dict[str, Any], contract: dict[str, Any])
     if len(component_schemas) != len(set(component_schemas)):
         issues.append("pending component_schemas 存在重复项")
 
-    known_operation_ids = _v7_operation_ids(contract)
+    known_operation_ids = {
+        operation_id
+        for _, operation in _namespace_operations(contract, namespace).values()
+        if isinstance(operation_id := operation.get("operationId"), str)
+    }
     known_schemas = set(contract.get("components", {}).get("schemas", {}))
     for operation_id in operation_ids:
         if _contains_wildcard(operation_id):
             issues.append(f"pending operation 禁止通配符或前缀: {operation_id}")
         elif operation_id not in known_operation_ids:
-            issues.append(f"pending operation 未知或不属于 v7: {operation_id}")
+            issues.append(f"pending operation 未知或不属于 {namespace}: {operation_id}")
     for schema_name in component_schemas:
         if _contains_wildcard(schema_name):
             issues.append(f"pending component schema 禁止通配符或前缀: {schema_name}")
         elif schema_name not in known_schemas:
             issues.append(f"pending component schema 未知: {schema_name}")
-        elif not _is_v7_component_schema(schema_name):
-            issues.append(f"pending component schema 越权（非 v7）: {schema_name}")
+        elif not _is_namespace_component_schema(schema_name, namespace):
+            issues.append(f"pending component schema 越权（非 {namespace}）: {schema_name}")
 
     if not pending.get("reason"):
         issues.append("pending 清单必须说明 reason")
-    if pending.get("cleared_by") != "T019C":
-        issues.append("pending 清单 cleared_by 必须为 T019C")
+    if not isinstance(pending.get("cleared_by"), str) or not pending.get("cleared_by"):
+        issues.append("pending 清单 cleared_by 必须为非空任务 ID")
     return issues
 
 
@@ -394,15 +416,21 @@ def _diff_summary(expected: Any, actual: Any, *, limit: int = 3) -> str:
     return "; ".join(diffs)
 
 
-def _diff_v7(generated: dict[str, Any], contract: dict[str, Any], pending: dict[str, Any]) -> list[str]:
-    issues = validate_pending_manifest(pending, contract)
+def _diff_namespace(
+    generated: dict[str, Any],
+    contract: dict[str, Any],
+    pending: dict[str, Any],
+    *,
+    namespace: str = "v7",
+) -> list[str]:
+    issues = validate_pending_manifest(pending, contract, namespace=namespace)
     pending_operation_ids = set(pending.get("operation_ids", []))
     pending_schema_names = set(pending.get("component_schemas", []))
     consumed_operation_ids: set[str] = set()
     consumed_schema_names: set[str] = set()
 
-    generated_operations = _v7_operations(generated)
-    contract_operations = _v7_operations(contract)
+    generated_operations = _namespace_operations(generated, namespace)
+    contract_operations = _namespace_operations(contract, namespace)
 
     for (method, path), (path_item, operation) in sorted(contract_operations.items()):
         operation_id = operation.get("operationId")
@@ -411,7 +439,7 @@ def _diff_v7(generated: dict[str, Any], contract: dict[str, Any], pending: dict[
             if operation_id in pending_operation_ids:
                 consumed_operation_ids.add(str(operation_id))
             else:
-                issues.append(f"v7 缺少运行时 operation: {method} {path} ({operation_id})")
+                issues.append(f"{namespace} 缺少运行时 operation: {method} {path} ({operation_id})")
             continue
 
         if operation_id in pending_operation_ids:
@@ -427,7 +455,7 @@ def _diff_v7(generated: dict[str, Any], contract: dict[str, Any], pending: dict[
 
     for (method, path), (_, operation) in sorted(generated_operations.items()):
         if (method, path) not in contract_operations:
-            issues.append(f"运行时多出 v7 operation: {method} {path} ({operation.get('operationId')})")
+            issues.append(f"运行时多出 {namespace} operation: {method} {path} ({operation.get('operationId')})")
 
     common_keys = sorted(set(generated_operations) & set(contract_operations))
     closure_roots: list[Any] = []
@@ -445,7 +473,7 @@ def _diff_v7(generated: dict[str, Any], contract: dict[str, Any], pending: dict[
     for schema_name in sorted(static_closure):
         generated_schema = generated_schemas.get(schema_name)
         if generated_schema is None:
-            issues.append(f"v7 运行时缺少 component schema: {schema_name}")
+            issues.append(f"{namespace} 运行时缺少 component schema: {schema_name}")
             continue
         if schema_name in pending_schema_names:
             issues.append(f"pending component schema 已过期（运行时已存在）: {schema_name}")
@@ -468,10 +496,10 @@ def _diff_v7(generated: dict[str, Any], contract: dict[str, Any], pending: dict[
         generated_scheme = generated_security_schemes.get(scheme_name)
         contract_scheme = contract_security_schemes.get(scheme_name)
         if generated_scheme is None:
-            issues.append(f"v7 运行时缺少 security scheme: {scheme_name}")
+            issues.append(f"{namespace} 运行时缺少 security scheme: {scheme_name}")
             continue
         if contract_scheme is None:
-            issues.append(f"v7 运行时多出 security scheme: {scheme_name}")
+            issues.append(f"{namespace} 运行时多出 security scheme: {scheme_name}")
             continue
         if _normalize_plain(contract_scheme) != _normalize_plain(generated_scheme):
             issues.append(f"security scheme {scheme_name}: 深度契约不一致")
@@ -486,24 +514,44 @@ def _diff_v7(generated: dict[str, Any], contract: dict[str, Any], pending: dict[
     return issues
 
 
+def _diff_v7(generated: dict[str, Any], contract: dict[str, Any], pending: dict[str, Any]) -> list[str]:
+    """向后兼容封装：执行 v7 命名空间深度比较。"""
+    return _diff_namespace(generated, contract, pending, namespace="v7")
+
+
 def diff_contracts(
     generated: dict,
     contract: dict,
     *,
-    pending: dict[str, Any] | None = None,
+    pending: dict[str, Any] | dict[str, dict[str, Any]] | None = None,
 ) -> list[str]:
     issues: list[str] = []
-    pending_manifest = load_pending_manifest() if pending is None else pending
+    if pending is None:
+        pending_manifests: dict[str, dict[str, Any]] = {
+            "v7": load_pending_manifest(),
+            "v8": load_pending_manifest(PENDING_V8_PATH),
+        }
+    elif (
+        isinstance(pending, dict)
+        and pending.keys() <= {"v7", "v8"}
+        and all(isinstance(value, dict) for value in pending.values())
+    ):
+        # 显式传入按命名空间组织的清单。
+        pending_manifests = pending  # type: ignore[assignment]
+    else:
+        # 兼容既有调用：单个清单只作用于 v7，避免老测试被未来命名空间影响。
+        pending_manifests = {"v7": pending}
+
     gen_paths = _path_method_sets(generated)
     con_paths = _path_method_sets(contract)
     for path in sorted(set(gen_paths) | set(con_paths)):
-        if _is_v7_path(path):
+        if _is_v7_path(path) or _is_namespace_path(path, "v8"):
             continue
         gm, cm = gen_paths.get(path, set()), con_paths.get(path, set())
         if gm != cm:
             issues.append(f"path {path}: FastAPI={sorted(gm)} 契约={sorted(cm)}")
     for path in sorted(gen_paths):
-        if _is_v7_path(path):
+        if _is_v7_path(path) or _is_namespace_path(path, "v8"):
             continue
         for method in gen_paths[path]:
             gen_op = generated["paths"][path][method]
@@ -513,7 +561,10 @@ def diff_contracts(
                     f"{method.upper()} {path}: operationId "
                     f"FastAPI={gen_op.get('operationId')} 契约={con_op.get('operationId')}"
                 )
-    issues.extend(_diff_v7(generated, contract, pending_manifest))
+    for namespace in ("v7", "v8"):
+        pending_manifest = pending_manifests.get(namespace)
+        if pending_manifest is not None:
+            issues.extend(_diff_namespace(generated, contract, pending_manifest, namespace=namespace))
     return issues
 
 
