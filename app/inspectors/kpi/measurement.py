@@ -62,7 +62,7 @@ inspector = Inspector(
     category=RuleCategory.KPI,
     severity=Severity.MEDIUM,
     priority=Priority.P1,
-    rule_version="8.0.1",
+    rule_version="8.0.2",
     description="按测量单元发现 KPI CSV 并执行可配置阈值判定",
     recommendation="处理源文件格式错误、配置冲突、数据缺失与需处理的指标结果",
     source_refs=["kpi_all"],
@@ -135,7 +135,7 @@ def _discovery_inputs() -> tuple[
                         code=resource.resource_code,
                         name_zh=resource.name_zh,
                         name_en=resource.name_en,
-                        fragments=fragments or (resource.resource_code,),
+                        fragments=fragments or (resource.name_en,),
                         enabled=resource.enabled,
                     )
                 )

@@ -58,6 +58,16 @@ def test_discovers_unit_by_word_boundary_fragment(tmp_path: Path) -> None:
     assert result.units["MU_POD_METRIC_UNIT"].candidate_files == ("pod_metric_unit_15_0_202612030000.csv",)
 
 
+def test_discovers_unit_after_device_prefix(tmp_path: Path) -> None:
+    """真实导出文件常带设备前缀；下划线分词边界必须继续命中单元片段。"""
+    _file(tmp_path / "KPI/ne331_Pod_Metric_Unit_5_0_202610251728.csv", f"{_header()}\n{_rows()}\n")
+
+    result = discover_task(root=tmp_path, task_id="task-1", units=[_unit()])
+
+    assert result.files[0].status == "matched"
+    assert result.units["MU_POD_METRIC_UNIT"].candidate_files == ("KPI/ne331_Pod_Metric_Unit_5_0_202610251728.csv",)
+
+
 def test_ignores_non_kpi_structure_without_pending(tmp_path: Path) -> None:
     _file(tmp_path / "KPI/README.csv", "name,value\nCPU,CPU Usage\n")
 

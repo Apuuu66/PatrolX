@@ -10,7 +10,6 @@ from __future__ import annotations
 import csv
 import io
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -876,9 +875,20 @@ def discover_task(
 
 
 def _matches_fragment(path: str, fragment: str) -> bool:
-    normalized_path = unicodedata.normalize("NFKC", path).lower()
-    normalized_fragment = unicodedata.normalize("NFKC", fragment).strip().lower()
-    if not normalized_fragment:
+    """按下划线分词匹配，允许数字设备前缀并要求片段后是周期/文件边界。"""
+    filename = path.rsplit("/", 1)[-1]
+    fragment_tokens = tuple(normalize_text_key(fragment).split("_"))
+    if not fragment_tokens:
         return False
-    pattern = r"(?<![a-z_])" + re.escape(normalized_fragment) + r"(?![a-z])(?:$|(?=_\d)|(?=\.))"
-    return re.search(pattern, normalized_path) is not None
+    path_tokens = tuple(normalize_text_key(filename).split("_"))
+    window = len(fragment_tokens)
+    for index in range(len(path_tokens) - window + 1):
+        if path_tokens[index : index + window] != fragment_tokens:
+            continue
+        if index > 0 and not any(char.isdigit() for char in path_tokens[index - 1]):
+            continue
+        end = index + window
+        if end < len(path_tokens) and not path_tokens[end].isdigit():
+            continue
+        return True
+    return False

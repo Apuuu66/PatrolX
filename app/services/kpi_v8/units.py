@@ -107,7 +107,7 @@ def _unit_payload(
         key=lambda fragment: (_aware(fragment.updated_at), fragment.fragment),
         reverse=True,
     )
-    fragment = manual_fragments[0].fragment if manual_fragments else resource.resource_code
+    fragment = manual_fragments[0].fragment if manual_fragments else normalize_text_key(resource.name_en)
     return KpiMeasurementUnitV8(
         unit_id=resource.resource_id,
         code=resource.resource_code,

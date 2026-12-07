@@ -138,7 +138,7 @@ def test_inspector_publishes_v8_snapshot_results_and_evidence(tmp_path: Path, is
     assert prepare_state == "REBUILT"
     assert result.status == RuleStatus.PASS
     assert result.code == inspector.code
-    assert inspector.rule_version == "8.0.1"
+    assert inspector.rule_version == "8.0.2"
     assert "KPI v8" in result.summary
     assert result.metadata["metric_result_count"] == 2
     assert result.metadata["needs_attention_count"] == 0
