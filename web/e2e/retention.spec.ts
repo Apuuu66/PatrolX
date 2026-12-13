@@ -165,28 +165,21 @@ test("清理后的任务详情提示 KPI 已清理，但报告和日志仍可查
   ).toBeVisible();
 });
 
-test("最新任务可进入 v7 结果页并查看三点测量历史证据", async ({ page }) => {
+test("旧 v7 任务详情不渲染 v8 KPI 入口且 v8 结果返回清理态", async ({ page }) => {
   await loginAdmin(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  const headers = await authorizationHeaders(page);
+
+  const resultResponse = await page.request.get(
+    `/api/v8/kpi/tasks/${NEWEST_TASK_ID}/result`,
+    { headers },
+  );
+  expect(resultResponse.status()).toBe(410);
+  expect(((await resultResponse.json()) as Record<string, unknown>).code).toBe(
+    "kpi_result_gone",
+  );
 
   await page.goto(`/tasks/${NEWEST_TASK_ID}`);
-  const entry = page.getByTestId("task-kpi-entry");
-  await expect(entry).toBeVisible();
-  await expect(entry).toContainText("全部指标 1");
-  await expect(entry).toContainText("团队关注 1");
-  await expect(entry).toContainText("需要处理 1");
-
-  await entry.getByRole("button", { name: "查看 KPI 巡检结果" }).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${NEWEST_TASK_ID}/kpi$`));
-  await expect(page.getByRole("tablist", { name: "KPI 结果视图" })).toBeVisible();
-
-  const resultRow = page.getByTestId("kpi-v7-result-row");
-  await expect(resultRow).toBeVisible();
-  await expect(resultRow).toContainText("成功率");
-
-  await resultRow.getByRole("button", { name: "查看" }).click();
-  const drawer = page.locator('div[role="dialog"][aria-label="成功率证据"]');
-  await expect(drawer).toBeVisible();
-  await expect(drawer).toContainText("输入点数3");
-  await expect(drawer).toContainText("有效点数3");
+  await expect(page.getByTestId("task-kpi-cleaned")).toBeVisible();
+  await expect(page.getByTestId("task-kpi-entry")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "查看 KPI 巡检结果" })).toHaveCount(0);
 });

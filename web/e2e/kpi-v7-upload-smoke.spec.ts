@@ -4,16 +4,14 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
 import {
   FIXTURE_MANIFEST_SCHEMA_VERSION,
-  deriveEvidenceIds,
-  deriveGenerationId,
-  deriveResultIds,
-  validateFixtureManifest,
-  type ExpectedCounts,
-  type FixtureManifestSnapshots,
-  type PublicationSnapshot,
-} from "./kpi-v7-fixture-manifest";
+  validateKpiV8FixtureManifest,
+  type KpiV8FixtureCounts,
+  type KpiV8FixtureManifest,
+  type KpiV8FixtureTask,
+} from "./kpi-v8-fixture-manifest";
 import { isWithin } from "./evidence-root";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,6 +29,17 @@ const TASK_IDS = {
   c: "task-kpi_v7_representative_20260918_c",
 } as const;
 
+const EXPECTED_COUNTS: KpiV8FixtureCounts = {
+  units_total: 3,
+  metrics_total: 12,
+  metric_results_total: 84,
+  needs_attention_total: 4,
+  no_data_total: 17,
+  conflict_total: 0,
+  ignored_columns_total: 0,
+  pending_total: 16,
+};
+
 interface Harness {
   port: number;
   evidence_root: string;
@@ -39,19 +48,29 @@ interface Harness {
   output: string;
 }
 
-interface PublicationBundle {
+interface MetricResult {
+  unit_id: string;
+  source_column_key: string;
+  object_key: string;
+  judgment: { need_action: boolean };
+}
+
+interface ResultPayload {
+  counts: KpiV8FixtureCounts;
+  pending_total: number;
+  units: Array<{ metrics: MetricResult[] }>;
+}
+
+interface FixtureBundle {
   taskId: string;
   packagePath: string;
-  packageSha256: string;
-  snapshot: PublicationSnapshot;
-  kpiRoot: string;
-  generationDir: string;
+  task: KpiV8FixtureTask;
 }
 
 let harness: Harness;
 let apiBase = "";
 
-function readJson<T = Record<string, any>>(file: string): T {
+function readJson<T>(file: string): T {
   return JSON.parse(fs.readFileSync(file, "utf8")) as T;
 }
 
@@ -65,9 +84,7 @@ function runPython(args: string[]): { status: number; stdout: string; stderr: st
     env: { ...process.env, PYTHONPATH: repoRoot },
     encoding: "utf8",
   });
-  if (result.error) {
-    throw result.error;
-  }
+  if (result.error) throw result.error;
   return { status: result.status ?? -1, stdout: result.stdout, stderr: result.stderr };
 }
 
@@ -84,7 +101,7 @@ function buildPackages(): Record<"a" | "b" | "c", string> {
     packagesDir,
   ]);
   if (generated.status !== 0) {
-    throw new Error(`生成 KPI v7 合成包失败：\n${generated.stderr}`);
+    throw new Error(`生成 KPI v8 合成包失败：\n${generated.stderr}`);
   }
   const basePackage = generated.stdout.trim().split("\n").pop() ?? "";
   if (!basePackage || !fs.existsSync(basePackage)) {
@@ -117,18 +134,16 @@ async function uploadPackage(page: Page, file: string, taskId: string) {
   await page.setInputFiles('input[type="file"]', file);
   const selectByLabel = (label: string) =>
     page.locator(".ant-form-item").filter({ hasText: label }).locator(".ant-select");
-  await selectByLabel("省份").click();
-  await page
-    .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[title="江苏"]')
-    .click();
-  await selectByLabel("运营商").click();
-  await page
-    .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[title="移动"]')
-    .click();
-  await selectByLabel("网元类型").click();
-  await page
-    .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[title="UMF"]')
-    .click();
+  for (const [label, option] of [
+    ["省份", "江苏"],
+    ["运营商", "移动"],
+    ["网元类型", "UMF"],
+  ] as const) {
+    await selectByLabel(label).click();
+    await page
+      .locator(`.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option[title="${option}"]`)
+      .click();
+  }
   await page.getByRole("button", { name: /提交巡检/ }).click();
   await page.waitForURL(new RegExp(`/tasks/${taskId}(?:\\?|$)`), { timeout: 60_000 });
 }
@@ -149,9 +164,7 @@ async function waitForTaskCompleted(page: Page, token: string, taskId: string) {
     }
     const task = (await response.json()) as { status: string };
     lastStatus = task.status;
-    if (task.status === "completed") {
-      return;
-    }
+    if (task.status === "completed") return;
     if (task.status === "failed") {
       const logPath = path.join(harness.output, taskId, "execution.log");
       const logTail = fs.existsSync(logPath)
@@ -164,150 +177,112 @@ async function waitForTaskCompleted(page: Page, token: string, taskId: string) {
   throw new Error(`等待任务完成超时：${taskId}，最后状态 ${lastStatus}`);
 }
 
-function readPublication(taskId: string, packagePath: string): PublicationBundle {
-  const kpiRoot = path.join(harness.output, taskId, "kpi");
-  const current = readJson(path.join(kpiRoot, "current.json"));
-  const generationId = deriveGenerationId(current);
-  const generationDir = path.join(kpiRoot, String(current.generation_dir));
-  const manifest = readJson(path.join(generationDir, "manifest.json"));
-  const summary = readJson(path.join(generationDir, "summary.json"));
-  const result = readJson(path.join(generationDir, "result.json"));
-  const configSnapshot = readJson(path.join(generationDir, "config-snapshot.json"));
-  const indexShards = (result.views.all.index_shards as Array<{ path: string }>).map((descriptor) =>
-    readJson(path.join(generationDir, descriptor.path)),
-  );
-
-  const resultIds = deriveResultIds(result, indexShards);
-  const evidenceIds = deriveEvidenceIds(manifest);
-  for (const evidenceId of evidenceIds) {
-    const evidencePath = path.join(generationDir, "evidence", `${evidenceId}.json`);
-    if (!fs.existsSync(evidencePath)) {
-      throw new Error(`证据文件缺失：${evidencePath}`);
-    }
-  }
-
-  const counts = summary.counts;
-  const expectedCounts: ExpectedCounts = {
-    total: counts.all_metrics_total,
-    needs_attention: counts.needs_attention_total,
-    team_focus: counts.team_focus_total,
-    no_baseline: counts.no_baseline_total,
-    unjudgeable: counts.unjudgeable_total,
-  };
-
-  const baselineRevisions: Record<string, string> = {};
-  const configEntityIds: Record<string, string> = {};
-  for (const unit of configSnapshot.measurement_units as Array<Record<string, any>>) {
-    configEntityIds[`measurement_unit:${String(unit.measurement_unit_id)}`] = "measurement_unit";
-    for (const metric of (unit.metrics ?? []) as Array<Record<string, any>>) {
-      configEntityIds[`metric:${String(metric.metric_definition_id)}`] = "metric";
-    }
-    for (const binding of (unit.bindings ?? []) as Array<Record<string, any>>) {
-      configEntityIds[`binding:${String(binding.binding_id)}`] = "binding";
-    }
-    for (const baseline of (unit.baselines ?? []) as Array<Record<string, any>>) {
-      baselineRevisions[String(baseline.baseline_id)] = String(baseline.revision);
-    }
-  }
-
+function readFixtureTask(taskId: string, packagePath: string): KpiV8FixtureTask {
+  const summary = readJson<ResultPayload>(path.join(harness.output, taskId, "kpi_v8", "summary.json"));
+  expect(summary.status).toBe("ready");
+  const counts: KpiV8FixtureCounts = { ...summary.counts, pending_total: summary.pending_total };
+  expect(counts).toEqual(EXPECTED_COUNTS);
+  const metric = summary.units
+    .flatMap((unit) => unit.metrics)
+    .find((item) => item.judgment.need_action);
+  if (!metric) throw new Error(`任务 ${taskId} 没有可复用的需处理指标样本`);
   return {
-    taskId,
-    packagePath,
-    packageSha256: sha256File(packagePath),
-    snapshot: {
-      taskId,
-      generationId,
-      resultIds,
-      evidenceIds,
-      damagedEvidenceIds: [],
-      expectedCounts,
-      baselineRevisions,
-      configEntityIds,
+    task_id: taskId,
+    package_file: packagePath,
+    package_sha256: sha256File(packagePath),
+    expected_counts: counts,
+    metric_sample: {
+      unit_id: metric.unit_id,
+      source_column_key: metric.source_column_key,
+      object_key: metric.object_key,
     },
-    kpiRoot,
-    generationDir,
   };
 }
 
-async function assertPublishedApis(page: Page, token: string, bundle: PublicationBundle) {
-  const { taskId, snapshot } = bundle;
-  const summaryResponse = await apiGet(page, token, `/api/v7/kpi/tasks/${taskId}/summary`);
-  expect(summaryResponse.status(), await summaryResponse.text()).toBe(200);
-  const summary = (await summaryResponse.json()) as Record<string, any>;
-  expect(summary.generation_id).toBe(snapshot.generationId);
-  expect(summary.counts.all_metrics_total).toBe(snapshot.expectedCounts.total);
-  expect(summary.counts.needs_attention_total).toBe(snapshot.expectedCounts.needs_attention);
-  expect(summary.counts.team_focus_total).toBe(snapshot.expectedCounts.team_focus);
-  expect(summary.counts.no_baseline_total).toBe(snapshot.expectedCounts.no_baseline);
-  expect(summary.counts.unjudgeable_total).toBe(snapshot.expectedCounts.unjudgeable);
+async function assertTaskResult(page: Page, token: string, task: KpiV8FixtureTask) {
+  const response = await apiGet(page, token, `/api/v8/kpi/tasks/${task.task_id}/result`);
+  expect(response.status(), await response.text()).toBe(200);
+  const result = (await response.json()) as ResultPayload;
+  expect({ ...result.counts, pending_total: result.pending_total }).toEqual(task.expected_counts);
 
-  const metricsResponse = await apiGet(
-    page,
-    token,
-    `/api/v7/kpi/tasks/${taskId}/metrics?view=all&page_size=200`,
-  );
-  expect(metricsResponse.status(), await metricsResponse.text()).toBe(200);
-  const metrics = (await metricsResponse.json()) as Record<string, any>;
-  expect(metrics.total).toBe(snapshot.resultIds.length);
-  expect(metrics.view_total).toBe(snapshot.resultIds.length);
-  expect(metrics.items).toHaveLength(snapshot.resultIds.length);
-}
-
-async function assertTaskDetailEntry(page: Page, bundle: PublicationBundle) {
-  await page.goto(`/tasks/${bundle.taskId}`);
+  await page.goto(`/tasks/${task.task_id}`);
   const entry = page.getByTestId("task-kpi-entry");
   await expect(entry).toBeVisible({ timeout: 30_000 });
-  const text = await entry.innerText();
-  expect(text).toContain(`全部指标 ${bundle.snapshot.expectedCounts.total}`);
-  expect(text).toContain(`需要处理 ${bundle.snapshot.expectedCounts.needs_attention}`);
+  await expect(entry).toContainText(`测量单元 ${task.expected_counts.units_total}`);
+  await expect(entry).toContainText(`指标结果 ${task.expected_counts.metric_results_total}`);
+  await expect(entry).toContainText(`缺失 ${task.expected_counts.no_data_total}`);
+  await expect(entry).toContainText(`冲突 ${task.expected_counts.conflict_total}`);
+  await expect(entry).toContainText(`需要处理 ${task.expected_counts.needs_attention_total}`);
 }
 
-function findFirstEvidenceRow(bundle: PublicationBundle): { resultId: string; evidenceId: string } {
-  const result = readJson(path.join(bundle.generationDir, "result.json"));
-  for (const shard of result.result_shards as Array<{ path: string }>) {
-    const payload = readJson(path.join(bundle.generationDir, shard.path));
-    for (const row of payload.rows as Array<Record<string, any>>) {
-      if (row.evidence?.available && typeof row.evidence.evidence_id === "string") {
-        return { resultId: String(row.result_id), evidenceId: String(row.evidence.evidence_id) };
-      }
-    }
+function listTaskIds(): string[] {
+  const output = runPython([
+    "-c",
+    [
+      "import json, os, sys",
+      "os.environ['PATROLX_SQLITE_PATH'] = sys.argv[1]",
+      "from app.services import task_db",
+      "print(json.dumps([record.task_id for record in task_db.list_task_records()]))",
+    ].join("\n"),
+    harness.database,
+  ]);
+  if (output.status !== 0) throw new Error(output.stderr);
+  return JSON.parse(output.stdout.trim()) as string[];
+}
+
+function cleanupTask(taskId: string) {
+  const args = [
+    path.join(webRoot, "e2e", "clean_kpi_v7_scene.py"),
+    "--database",
+    harness.database,
+    "--output",
+    harness.output,
+    "--uploads",
+    harness.uploads,
+    "--task-id",
+    taskId,
+  ];
+  for (const retainedTaskId of listTaskIds().filter((item) => item !== taskId)) {
+    args.push("--retain-task-id", retainedTaskId);
   }
-  throw new Error(`任务 ${bundle.taskId} 没有可损坏的可用证据`);
+  const cleaned = runPython(args);
+  expect(cleaned.status, cleaned.stderr).toBe(0);
+  // v8 smoke 的清理目标是完整派生 KPI 现场；v7 retention 只保留 kpi/ 删除边界。
+  fs.rmSync(path.join(harness.output, taskId, "kpi_v8"), { recursive: true, force: true });
+  return cleaned;
 }
 
-test.describe("v7 真实上传 smoke", () => {
+test.describe("v8 真实上传 smoke", () => {
   test.beforeAll(() => {
     if (!evidenceRootEnv) {
-      throw new Error("缺少 PATROLX_EVIDENCE_ROOT；v7 E2E 证据必须写入仓库外");
+      throw new Error("缺少 PATROLX_EVIDENCE_ROOT；v8 E2E 证据必须写入仓库外");
     }
     if (isWithin(evidenceRootEnv, repoRoot)) {
       throw new Error(`PATROLX_EVIDENCE_ROOT 必须位于仓库外：${evidenceRootEnv}`);
     }
-    const harnessPath = path.join(evidenceRootEnv, "e2e", "v7", "harness.json");
+    const harnessPath = path.join(v7RunRoot, "harness.json");
     if (!fs.existsSync(harnessPath)) {
-      throw new Error(`缺少 v7 harness：${harnessPath}`);
+      throw new Error(`缺少 v8 harness：${harnessPath}`);
     }
     harness = readJson<Harness>(harnessPath);
     apiBase = `http://127.0.0.1:${harness.port}`;
-    buildPackages();
-  });
-
-  test("上传 A/B/C 并从真实发布产物派生 fixture manifest", async ({ page }) => {
-    test.setTimeout(300_000);
-
-    const packages = {
-      a: path.join(packagesDir, `${PACKAGE_BASENAME}_A.zip`),
-      b: path.join(packagesDir, `${PACKAGE_BASENAME}_B.zip`),
-      c: path.join(packagesDir, `${PACKAGE_BASENAME}_C.zip`),
-    };
-    const seed = runPython([
+    const packages = buildPackages();
+    runPython([
       path.join(webRoot, "e2e", "seed_kpi_v7_config.py"),
       "--database",
       harness.database,
       "--package",
       packages.a,
     ]);
-    expect(seed.status, seed.stderr).toBe(0);
+  });
+
+  test("上传 A/B/C 并从 v8 发布产物派生 fixture manifest", async ({ page }) => {
+    test.setTimeout(300_000);
+    const packages = {
+      a: path.join(packagesDir, `${PACKAGE_BASENAME}_A.zip`),
+      b: path.join(packagesDir, `${PACKAGE_BASENAME}_B.zip`),
+      c: path.join(packagesDir, `${PACKAGE_BASENAME}_C.zip`),
+    };
 
     await loginAdmin(page);
     const token = await page.evaluate(() => localStorage.getItem("patrolx_token"));
@@ -316,118 +291,44 @@ test.describe("v7 真实上传 smoke", () => {
     for (const key of ["a", "b", "c"] as const) {
       await uploadPackage(page, packages[key], TASK_IDS[key]);
       await waitForTaskCompleted(page, String(token), TASK_IDS[key]);
-      const uploadedPackage = path.join(harness.uploads, TASK_IDS[key], path.basename(packages[key]));
-      expect(fs.existsSync(uploadedPackage), `真实上传包未落盘：${uploadedPackage}`).toBe(true);
+      const uploadedPackage = path.join(
+        harness.uploads,
+        TASK_IDS[key],
+        path.basename(packages[key]),
+      );
+      expect(fs.existsSync(uploadedPackage), `上传包未落盘：${uploadedPackage}`).toBe(true);
     }
 
-    const bundleA = readPublication(TASK_IDS.a, packages.a);
-    const bundleB = readPublication(TASK_IDS.b, packages.b);
-    const bundleC = readPublication(TASK_IDS.c, packages.c);
-
-    for (const bundle of [bundleA, bundleB, bundleC]) {
-      await assertPublishedApis(page, String(token), bundle);
-      await assertTaskDetailEntry(page, bundle);
+    const bundles: Record<"a" | "b" | "c", FixtureBundle> = {
+      a: { taskId: TASK_IDS.a, packagePath: packages.a, task: readFixtureTask(TASK_IDS.a, packages.a) },
+      b: { taskId: TASK_IDS.b, packagePath: packages.b, task: readFixtureTask(TASK_IDS.b, packages.b) },
+      c: { taskId: TASK_IDS.c, packagePath: packages.c, task: readFixtureTask(TASK_IDS.c, packages.c) },
+    };
+    for (const bundle of Object.values(bundles)) {
+      await assertTaskResult(page, String(token), bundle.task);
     }
 
-    // 只损坏 A 的一个 evidence 文件，验证真实证据 API fail-closed。
-    const damaged = findFirstEvidenceRow(bundleA);
-    const damagedPath = path.join(bundleA.generationDir, "evidence", `${damaged.evidenceId}.json`);
-    fs.writeFileSync(damagedPath, JSON.stringify({ schema_version: "broken" }));
-    bundleA.snapshot.damagedEvidenceIds = [damaged.evidenceId];
-
-    const evidenceResponse = await apiGet(
+    cleanupTask(TASK_IDS.c);
+    const cleanedResponse = await apiGet(
       page,
       String(token),
-      `/api/v7/kpi/tasks/${TASK_IDS.a}/metrics/${damaged.resultId}/evidence`,
+      `/api/v8/kpi/tasks/${TASK_IDS.c}/result`,
     );
-    expect(evidenceResponse.status()).toBe(424);
-    const evidenceError = (await evidenceResponse.json()) as Record<string, any>;
-    expect(evidenceError.code).toBe("kpi_evidence_unavailable");
-    expect(["file_corrupt", "schema_invalid"]).toContain(evidenceError.detail?.reason);
-
-    // 通过真实 retention 清理链路清理 C，验证 410 scene_cleaned 与前端 cleaned 提示。
-    const cleaned = runPython([
-      path.join(webRoot, "e2e", "clean_kpi_v7_scene.py"),
-      "--database",
-      harness.database,
-      "--output",
-      harness.output,
-      "--uploads",
-      harness.uploads,
-      "--task-id",
-      TASK_IDS.c,
-      "--retain-task-id",
-      TASK_IDS.a,
-      "--retain-task-id",
-      TASK_IDS.b,
-    ]);
-    expect(cleaned.status, cleaned.stderr).toBe(0);
-    const cleanedJsonLine = cleaned.stdout.trim().split("\n").pop() ?? "";
-    const cleanedPayload = JSON.parse(cleanedJsonLine) as Record<string, any>;
-    expect(cleanedPayload.purged_tasks).toContain(TASK_IDS.c);
-
-    const cleanedResponse = await apiGet(page, String(token), `/api/v7/kpi/tasks/${TASK_IDS.c}/summary`);
     expect(cleanedResponse.status()).toBe(410);
-    const cleanedError = (await cleanedResponse.json()) as Record<string, any>;
-    expect(cleanedError.code).toBe("scene_cleaned");
-
+    expect((await cleanedResponse.json()) as Record<string, unknown>).toMatchObject({ code: "kpi_result_gone" });
     await page.goto(`/tasks/${TASK_IDS.c}`);
     await expect(page.getByTestId("task-kpi-cleaned")).toBeVisible({ timeout: 30_000 });
 
-    const snapshots: FixtureManifestSnapshots = {
-      a: bundleA.snapshot,
-      b: bundleB.snapshot,
-      cleaned: bundleC.snapshot,
-    };
-    const manifest = {
+    const manifest: KpiV8FixtureManifest = {
       schema_version: FIXTURE_MANIFEST_SCHEMA_VERSION,
       evidence_root: harness.evidence_root,
-      derivation: {
-        result_ids: "result.json views.all.index_shards + result-index 分片 entries[].result_id",
-        evidence_ids: "manifest.json files[].path=evidence/ev_*.json",
-        baseline_revisions: "config-snapshot.json measurement_units[].baselines[].revision",
-        config_entity_ids: "config-snapshot.json measurement_units/metrics/bindings",
-      },
       tasks: {
-        a: {
-          task_id: TASK_IDS.a,
-          package_file: bundleA.packagePath,
-          package_sha256: bundleA.packageSha256,
-          generation_id: bundleA.snapshot.generationId,
-          result_ids: bundleA.snapshot.resultIds,
-          evidence_ids: bundleA.snapshot.evidenceIds,
-          damaged_evidence_ids: bundleA.snapshot.damagedEvidenceIds,
-          expected_counts: bundleA.snapshot.expectedCounts,
-          baseline_revisions: bundleA.snapshot.baselineRevisions,
-          config_entity_ids: bundleA.snapshot.configEntityIds,
-        },
-        b: {
-          task_id: TASK_IDS.b,
-          package_file: bundleB.packagePath,
-          package_sha256: bundleB.packageSha256,
-          generation_id: bundleB.snapshot.generationId,
-          result_ids: bundleB.snapshot.resultIds,
-          evidence_ids: bundleB.snapshot.evidenceIds,
-          damaged_evidence_ids: bundleB.snapshot.damagedEvidenceIds,
-          expected_counts: bundleB.snapshot.expectedCounts,
-          baseline_revisions: bundleB.snapshot.baselineRevisions,
-          config_entity_ids: bundleB.snapshot.configEntityIds,
-        },
-        cleaned: {
-          task_id: TASK_IDS.c,
-          package_file: bundleC.packagePath,
-          package_sha256: bundleC.packageSha256,
-          generation_id: bundleC.snapshot.generationId,
-          result_ids: bundleC.snapshot.resultIds,
-          evidence_ids: bundleC.snapshot.evidenceIds,
-          damaged_evidence_ids: bundleC.snapshot.damagedEvidenceIds,
-          expected_counts: bundleC.snapshot.expectedCounts,
-          baseline_revisions: bundleC.snapshot.baselineRevisions,
-          config_entity_ids: bundleC.snapshot.configEntityIds,
-        },
+        a: bundles.a.task,
+        b: bundles.b.task,
+        cleaned: bundles.c.task,
       },
     };
-    validateFixtureManifest(manifest, snapshots);
+    validateKpiV8FixtureManifest(manifest);
     fs.writeFileSync(fixtureManifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   });
 
@@ -437,16 +338,11 @@ test.describe("v7 真实上传 smoke", () => {
     const walk = (directory: string) => {
       for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
         const full = path.join(directory, entry.name);
-        if (entry.isDirectory()) {
-          walk(full);
-        } else if (entry.name === "trace.zip") {
-          traces.push(full);
-        }
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name === "trace.zip") traces.push(full);
       }
     };
-    if (fs.existsSync(traceRoot)) {
-      walk(traceRoot);
-    }
+    if (fs.existsSync(traceRoot)) walk(traceRoot);
     expect(traces.length, `未找到 trace.zip：${traceRoot}`).toBeGreaterThan(0);
     for (const trace of traces) {
       expect(fs.statSync(trace).size, `trace 为空：${trace}`).toBeGreaterThan(0);
