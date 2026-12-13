@@ -928,7 +928,9 @@ export function TaskListPage() {
       <Modal
         title="上传数据包（一个压缩包 = 一个任务）"
         open={open}
+        centered
         confirmLoading={submitting}
+        styles={{ body: { maxHeight: "calc(100vh - 180px)", overflowY: "auto" } }}
         onOk={() => void submitUpload()}
         okButtonProps={{
           disabled: !file || !uploadPrecheck?.validation.valid || submitting,
