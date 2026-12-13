@@ -14,7 +14,7 @@
 
 ## 决策
 
-### D1 单一实现：新建无版本后缀的 `kpi` 模块，退役 v6/v7/v8 **[待用户确认]**
+### D1 单一实现：新建无版本后缀的 `kpi` 模块，退役 v6/v7/v8（用户已确认）
 
 - **决策**：新建 `app/services/kpi/`、`app/models/kpi.py`（DTO）与 `kpi_*` 长期表；`app/inspectors/kpi/measurement.py` 重写为 046 语义（`rule_version` 升为 `9.0.0`）。同一提交内删除 `app/services/kpi_v7`、`app/services/kpi_v8`、`app/api/kpi_v7`、`app/api/kpi_v8`、`app/models/kpi_v6.py`、`app/models/kpi_v7.py`、`app/models/kpi_v8.py`、`app/services/kpi_measurement_units.py`、`deploy/config/kpi_presets.yaml`，以及 v7/v8 的专属测试、契约快照、E2E 夹具和前端页面/组件；v7/v8 长期表通过既有「固定表名 drop」机制清理。
 - **理由**：宪法要求同一能力只能有一套实现和一个配置来源；v7/v8 的身份模型（预置单元、片段、跨单元指标、预置阈值、基线）与 046 规格正面冲突，保留它们等于保留第四套平行实现。
@@ -62,7 +62,7 @@
 
 - **测量单元资源目录 CSV**：必填列 `unit_code`、`name_en`、`network_element_types`；可选列 `name_zh`、`aliases`。多值用 `|` 分隔。表头接受中英文别名（如 `单元编码`、`英文名`、`归属网元类型`）。预览/提交复用 v8 的 `dry_run` + 原子提交 + 导入事件模式。
 - **指标名称对照表 CSV**：`metric_id,name_zh,name_en`，导入为全量替换（预览后整批替换，失败不写入）。对照匹配键为「去计量单位括号、去标点、小写」的英文名。
-- **[待用户确认]**：`network_element_types` 多值分隔符使用 `|`。
+- 分隔符（用户已确认）：`network_element_types` 多值使用 `|`。
 
 ### D10 阈值模型
 
