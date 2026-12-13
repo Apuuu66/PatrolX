@@ -58,7 +58,7 @@
 
 - [ ] T012 [US1] 在 `app/services/kpi/candidates.py` 实现候选 upsert（按 `name_norm` 去重、状态迁移、来源网元类型去重）
 - [ ] T013 [US1] 在 `app/services/kpi/snapshot.py` 实现私有 prepare：读取网元类型对应格式配置、解析全部 `kpi/` 文件、生成 `output/<task_id>/prepared/kpi.measurement_units/snapshot.json`（冻结结构按 data-model.md §10）、调用候选 upsert；prepare 缓存键为规则代码文件 SHA-256
-- [ ] T014 [US1] 重写 `app/inspectors/kpi/measurement.py`：声明完整元数据与 `rule_version="9.0.0"`、`source_refs=["kpi_all"]`、`run_on_no_match=True`；prepare 阶段执行 T013；无可用单元时返回 `skip` + 原因；INSPECT 阶段在本故事先返回占位结果（pass 不出现）
+- [ ] T014 [US1] 重写 `app/inspectors/kpi/measurement.py`：声明完整元数据与 `rule_version="9.0.0"`、`source_refs=["kpi_all"]`、`run_on_no_match=True`；prepare 阶段执行 T013；无可用单元时返回 `skip` + 原因；INSPECT 阶段在本故事先返回占位结果且状态不得为 `pass`（状态聚合语义见 research D15）
 - [ ] T015 [US1] 在 `app/services/executor.py` 删除 KPI 专属 selector/`KpiUnitBundleRef` 分支，让 KPI 规则按普通规则执行；同步更新 `tests/test_executor_kpi.py`（替代 `test_executor_kpi_v7.py` 的独立失败模式：KPI 规则不再走特殊文件收窄）
 - [ ] T016 [US1] 在 `app/services/kpi/task_summary.py` 实现 `attach_task_summary`（读取 `kpi/summary.json` 挂载紧凑计数），并在 `app/services/store.py` 接入；`skip` 场景摘要为 counts + skip_reason
 - [ ] T017 [US1] 跑通 `python build.py verify-one --rule kpi.measurement_units` 与样例包任务，确认 T010/T011 通过
@@ -82,7 +82,7 @@
 
 - [ ] T020 [US2] 在 `app/services/kpi/units.py` 实现确认新建单元（`source=confirm`、建议编码、别名写入、审计）与 `unit_code` 唯一性校验
 - [ ] T021 [US2] 在 `app/api/kpi.py` 实现候选接口：`GET /units` 前的 `GET /candidates`、`GET /candidates/{name_norm}/suggested-code`、`POST confirm|ignore|restore`
-- [ ] T022 [US2] 扩展 `app/services/kpi/snapshot.py`：matched 单元按 `unit_code` 生成 `results/<unit_code>.json` 占位对象（本故事先落对象维度骨架），并写 `summary.json`
+- [ ] T022 [US2] 扩展 `app/services/kpi/snapshot.py`：matched 单元按 `unit_code` 生成 `results/<unit_code>.json` 占位对象（本故事先落对象维度骨架），并写 `summary.json`；规则状态按 research D15 聚合（全部未判定 → `skip` + 原因）
 - [ ] T023 [US2] 在 `web/e2e/kpi-046-units-result.spec.ts` 建立 E2E：上传样例包 → 打开测量单元页 → 候选页签确认新建（≤3 步）→ 单元出现在列表（覆盖 SC-005 完整入口）
 - [ ] T024 [US2] 在 `web/src/pages/MeasurementUnitsPage.tsx` 重写候选页签（列表、筛选、确认/归入/忽略/恢复，使用生成客户端），并更新 `web/src/App.tsx` 移除 `/metrics-labels` 路由
 
@@ -209,7 +209,7 @@
 ### 用户故事 8 的实现
 
 - [ ] T052 [US8] 在 `app/services/kpi/evaluator.py` 实现读取快照文件（标准库 `csv`、统一解码）、对象维度推导（`Period(Minute)` 之前减时间/质量列，全空 → `__all__`）、逐采样判定与聚合，原子写 `kpi/results/<unit_code>.json` 与 `kpi/summary.json`；单文件解析失败记 `format_error` 不中断
-- [ ] T053 [US8] 更新 `app/inspectors/kpi/measurement.py` INSPECT：调用 evaluator 并生成 `RuleResult`（状态、指标计数、紧凑 counts）；`app/services/report.py` 的 `kpi_report_context` 改读 `kpi/summary.json` + `results/`，删除 v8 引用
+- [ ] T053 [US8] 更新 `app/inspectors/kpi/measurement.py` INSPECT：调用 evaluator 并生成 `RuleResult`（状态按 research D15 聚合：fail > warn > pass；全部未判定 → `skip` + 原因、指标计数、紧凑 counts）；`app/services/report.py` 的 `kpi_report_context` 改读 `kpi/summary.json` + `results/`，删除 v8 引用
 - [ ] T054 [US8] 在 `app/api/kpi.py` 实现 `GET /tasks/{task_id}/result`、`GET /tasks/{task_id}/result/units/{unit_code}`（对象分页 + tag/状态/关键字过滤）、`GET /tasks/{task_id}/result/files`；任务派生数据清理后返回 410 `TASK_DATA_PURGED`，扩展 `tests/test_kpi_results_api.py`（含 skip 任务与已清理任务两个边界）
 - [ ] T055 [US8] 在 `web/src/pages/TaskKpiResultPage.tsx` 重写结果页：首屏 counts、单元卡片、对象表（状态色 pass 绿/warn 黄/fail 红/not_judged/unreliable/no_data 区分）、证据抽屉；无「重跑」「修改归属」入口（FR-028）
 - [ ] T056 [US8] 扩展 `web/e2e/kpi-046-units-result.spec.ts`：确认候选 → 设置阈值 → 结果页出现 warn/fail/未判定/不可靠状态且证据可打开
@@ -242,9 +242,9 @@
 
 ## 阶段 12：收尾与横切关注点
 
-- [ ] T063 退役旧实现：删除 `app/services/kpi_v7/`、`kpi_v8/`、`kpi_measurement_units.py`、`app/api/kpi_v7/`、`kpi_v8/`、`app/models/kpi_v6.py|kpi_v7.py|kpi_v8.py`、`app/services/kpi_measurement_units.py`、`deploy/config/kpi_presets.yaml`、`app/contract/export.py` 的 pending 运行时文件逻辑、`build.py` 的 v7 perf 入口；`app/models/db.py` 删除 `ensure_kpi_v7_schema` 与 v7 标签种子、把 v7/v8 表名加入 `_LEGACY_KPI_DROP_GROUPS`
-- [ ] T064 删除旧测试与前端：`tests/test_kpi_v7_*`、`test_kpi_v8_*`、`tests/contract/test_kpi_v7|v8_*`、`tests/kpi_v7_*` 辅助、`web/src/api/kpiV7.ts|kpiV8.ts`、`web/src/components/kpi-v7/`、`MetricsLabelsPage`、`BaselineManagementPage`、`KpiMetricMaintenancePanel`、`web/e2e/kpi-v7-*` 与 v8 夹具清单；全仓 `rg "kpi_v7|kpi_v8|kpi_v6|KpiV7|KpiV8"` 无业务引用
-- [ ] T065 在 `docs/api/openapi.yaml` 删除 `/api/v7/kpi`、`/api/v8/kpi` 全部路径与仅被其引用的 Schema，运行 `python build.py contract && python build.py gen-web-api`
+- [ ] T063 退役旧实现（零兼容，research D16：不做迁移/别名/开关，只保留固定表名 drop）：删除 `app/services/kpi_v7/`、`kpi_v8/`、`kpi_measurement_units.py`、`app/api/kpi_v7/`、`kpi_v8/`、`app/models/kpi_v6.py|kpi_v7.py|kpi_v8.py`、`app/services/kpi_measurement_units.py`、`deploy/config/kpi_presets.yaml`、`app/contract/export.py` 的 pending 运行时文件逻辑、`build.py` 的 v7 perf 入口；`app/models/db.py` 删除 `ensure_kpi_v7_schema` 与 v7 标签种子、把 v7/v8 表名加入 `_LEGACY_KPI_DROP_GROUPS`
+- [ ] T064 删除旧测试与前端（不保留任何 v7/v8 兼容别名或重定向）：`tests/test_kpi_v7_*`、`test_kpi_v8_*`、`tests/contract/test_kpi_v7|v8_*`、`tests/kpi_v7_*` 辅助、`web/src/api/kpiV7.ts|kpiV8.ts`、`web/src/components/kpi-v7/`、`MetricsLabelsPage`、`BaselineManagementPage`、`KpiMetricMaintenancePanel`、`web/e2e/kpi-v7-*` 与 v8 夹具清单；全仓 `rg "kpi_v7|kpi_v8|kpi_v6|KpiV7|KpiV8"` 无业务引用
+- [ ] T065 在 `docs/api/openapi.yaml` 删除 `/api/v7/kpi`、`/api/v8/kpi` 全部路径与仅被其引用的 Schema（直接删除，不加 deprecated 标记或兼容路由），运行 `python build.py contract && python build.py gen-web-api`
 - [ ] T066 改造 `tools/verify_real_package.py`：调用 `app/services/kpi/` 完成发现与判定汇总输出（候选数、各类归属文件数、每单元周期与指标登记数、判定汇总），保持真实包只读与 SHA-256 前后核对、隔离运行目录
 - [ ] T067 收敛 `tests/fixtures/make_real_package.py`：内联 `CALL_METRIC_COLUMNS` 等原 v7 常量，既有样例包保持可生成（`test_kpi_v7_fixture` 对应新名 `test_kpi_fixtures.py`），046 两个样例包进入看护测试（固定时间戳、幂等）
 - [ ] T068 [P] 更新文档：`docs/architecture.md`、`docs/data-model.md`、`docs/design/mechanisms.md`、`docs/roadmap.md`、`docs/example/real-package-structure.md`、`.specify/memory/constitution.md` 不需改；`AGENTS.md` 权威文档索引如涉及

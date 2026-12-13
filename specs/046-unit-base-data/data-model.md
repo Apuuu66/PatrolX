@@ -124,7 +124,8 @@
     }
   ],
   "files": [
-    {"path": "kpi/…csv", "unit_code": "pod_metric_unit", "outcome": "matched", "period_minutes": 15, "fragment": 0},
+    {"path": "kpi/…csv", "unit_code": "pod_metric_unit", "outcome": "matched", "period_minutes": 15, "fragment": 0, "excluded_reason": null},
+    {"path": "kpi/…csv", "unit_code": "pod_metric_unit", "outcome": "matched", "period_minutes": 5, "fragment": 0, "excluded_reason": "other_period"},
     {"path": "kpi/…csv", "outcome": "pending_candidate", "candidate_name": "…"}
   ],
   "counts": {
@@ -136,7 +137,7 @@
 }
 ```
 
-`outcome` 枚举（FR-016 的八类 + 两个「已匹配单元但不读取」的计数）：`matched`、`unit_out_of_scope`、`pending_candidate`、`ignored_unit`、`unit_disabled`、`ne_type_mismatch`、`format_error`、`unrecognized`、`other_fragment`、`other_period`。每个 KPI 文件恰好一个结果。
+`outcome` 枚举固定为 FR-016 的八类：`matched`、`unit_out_of_scope`、`pending_candidate`、`ignored_unit`、`unit_disabled`、`ne_type_mismatch`、`format_error`、`unrecognized`。每个 KPI 文件恰好一个结果。已匹配但不读取的文件（分卷非 0、非选中周期）`outcome=matched`，并用 `excluded_reason` 字段（`other_fragment` / `other_period`）说明未读取原因；`counts` 中相应计数由 `outcome + excluded_reason` 聚合得出。
 
 ### `results/<unit_code>.json`
 
