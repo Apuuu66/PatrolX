@@ -21,14 +21,16 @@ from app.api import rule_network_assignments_v2
 from app.api.errors import AppError
 from app.core.config import settings
 from app.inspectors.base import Inspector
-from app.models import kpi_v6 as schemas
+from app.models import rule_assignments as schemas
 from app.models.db import (
     KpiRuleAssignmentAudit,
     KpiRuleAssignmentGlobalState,
-    KpiRuleAssignmentState,
     KpiRuleNetworkAssignment,
     RuleState,
     session_factory,
+)
+from app.models.db import (
+    KpiRuleAssignmentState as RuleAssignmentState,
 )
 from app.models.schemas import Error, Priority, RuleCategory, Severity
 from app.services.auth import AuthSession, get_current_user
@@ -128,8 +130,8 @@ def _patch_request(
     *,
     expected_revision: int = 0,
     confirm_unassign: bool = False,
-) -> schemas.KpiRuleAssignmentPatchRequestV6:
-    return schemas.KpiRuleAssignmentPatchRequestV6(
+) -> schemas.RuleAssignmentPatchRequest:
+    return schemas.RuleAssignmentPatchRequest(
         expected_revision=expected_revision,
         network_element_types=network_element_types,
         confirm_unassign=confirm_unassign,
@@ -142,8 +144,8 @@ def _batch_item(
     *,
     expected_revision: int,
     confirm_unassign: bool = False,
-) -> schemas.KpiRuleAssignmentBatchItemV6:
-    return schemas.KpiRuleAssignmentBatchItemV6(
+) -> schemas.RuleAssignmentBatchItem:
+    return schemas.RuleAssignmentBatchItem(
         rule_code=rule_code,
         expected_revision=expected_revision,
         network_element_types=network_element_types,
@@ -181,13 +183,13 @@ def test_initial_catalog_is_unassigned_and_ignores_legacy_rule_state(
         "kpi.measurement_units",
         "kpi.media.unassigned",
     ]
-    assert {item.assignment_state for item in page.items} == {schemas.KpiRuleAssignmentState.UNASSIGNED}
+    assert {item.assignment_state for item in page.items} == {schemas.RuleAssignmentState.UNASSIGNED}
     assert all(item.network_element_types == [] for item in page.items)
     assert all(item.revision == 0 for item in page.items)
 
     with session_factory() as session:
         assert session.query(KpiRuleNetworkAssignment).count() == 0
-        assert session.query(KpiRuleAssignmentState).count() == 0
+        assert session.query(RuleAssignmentState).count() == 0
 
 
 def test_single_patch_replaces_multiple_types_and_appends_audit(
@@ -203,7 +205,7 @@ def test_single_patch_replaces_multiple_types_and_appends_audit(
         registry_override=assignment_registry,
     )
 
-    assert assigned.assignment_state == schemas.KpiRuleAssignmentState.ASSIGNED
+    assert assigned.assignment_state == schemas.RuleAssignmentState.ASSIGNED
     assert assigned.network_element_types == ["UMF", "CSP"]
     assert assigned.revision == 1
     assert assigned.global_revision == 1
@@ -264,7 +266,7 @@ def test_stale_revision_is_rejected_without_writing(
     }
 
     with session_factory() as session:
-        state = session.get(KpiRuleAssignmentState, "kpi.measurement_units")
+        state = session.get(RuleAssignmentState, "kpi.measurement_units")
         assert state is not None
         assert state.revision == 1
         assert [
@@ -282,7 +284,7 @@ def test_batch_is_atomic_and_increments_global_revision_once(
     from app.services import rule_network_assignments
 
     response = rule_network_assignments.batch_update_rule_assignments(
-        schemas.KpiRuleAssignmentBatchRequestV6(
+        schemas.RuleAssignmentBatchRequest(
             items=[
                 _batch_item(
                     "kpi.measurement_units",
@@ -304,7 +306,7 @@ def test_batch_is_atomic_and_increments_global_revision_once(
     assert response.global_revision == 1
     assert len(response.audit_ids) == 2
     assert [item.revision for item in response.items] == [1, 1]
-    assert response.items[1].assignment_state == schemas.KpiRuleAssignmentState.UNASSIGNED
+    assert response.items[1].assignment_state == schemas.RuleAssignmentState.UNASSIGNED
 
 
 def test_batch_conflict_applies_nothing(
@@ -322,7 +324,7 @@ def test_batch_conflict_applies_nothing(
 
     with pytest.raises(rule_network_assignments.RuleAssignmentError) as exc_info:
         rule_network_assignments.batch_update_rule_assignments(
-            schemas.KpiRuleAssignmentBatchRequestV6(
+            schemas.RuleAssignmentBatchRequest(
                 items=[
                     _batch_item(
                         "kpi.measurement_units",
@@ -366,7 +368,7 @@ def test_duplicate_rule_batch_is_rejected_before_writes(
 
     with pytest.raises(rule_network_assignments.RuleAssignmentError) as exc_info:
         rule_network_assignments.batch_update_rule_assignments(
-            schemas.KpiRuleAssignmentBatchRequestV6(
+            schemas.RuleAssignmentBatchRequest(
                 items=[
                     _batch_item(
                         "kpi.measurement_units",
@@ -397,7 +399,7 @@ def test_empty_assignment_requires_explicit_confirmation(
     with pytest.raises(ValidationError, match="清空最后归属必须显式确认"):
         _patch_request([])
 
-    unconfirmed = schemas.KpiRuleAssignmentPatchRequestV6.model_construct(
+    unconfirmed = schemas.RuleAssignmentPatchRequest.model_construct(
         expected_revision=0,
         network_element_types=[],
         confirm_unassign=False,
@@ -424,7 +426,7 @@ def test_public_scope_values_are_rejected(
         with pytest.raises(ValidationError):
             _patch_request([invalid])
 
-    forged = schemas.KpiRuleAssignmentPatchRequestV6.model_construct(
+    forged = schemas.RuleAssignmentPatchRequest.model_construct(
         expected_revision=0,
         network_element_types=["GENERIC"],
         confirm_unassign=False,
@@ -494,7 +496,7 @@ def test_catalog_filters_search_and_audits(
     assert [item.rule_code for item in umf.items] == ["kpi.measurement_units"]
 
     unassigned = rule_network_assignments.list_rule_assignments(
-        assignment_state=schemas.KpiRuleAssignmentState.UNASSIGNED,
+        assignment_state=schemas.RuleAssignmentState.UNASSIGNED,
         actor=_ADMIN,
         registry_override=assignment_registry,
     )
@@ -597,7 +599,7 @@ def test_v2_router_declares_exactly_four_rule_assignment_operations() -> None:
 
 def test_v2_migration_preserves_four_rule_assignment_asset_tables(isolated_db) -> None:
     assert {
-        KpiRuleAssignmentState.__tablename__,
+        RuleAssignmentState.__tablename__,
         KpiRuleNetworkAssignment.__tablename__,
         KpiRuleAssignmentGlobalState.__tablename__,
         KpiRuleAssignmentAudit.__tablename__,
@@ -619,12 +621,12 @@ def test_v2_rule_assignment_contract_is_not_polluted_by_v7_kpi_dtos() -> None:
     assert not [ref for ref in refs if "V7" in ref]
     ref_names = {ref.rsplit("/", 1)[-1] for ref in refs}
     assert {
-        "KpiRuleNetworkAssignmentPageV6",
-        "KpiRuleAssignmentBatchRequestV6",
-        "KpiRuleAssignmentBatchResponseV6",
-        "KpiRuleAssignmentAuditPageV6",
-        "KpiRuleAssignmentPatchRequestV6",
-        "KpiRuleAssignmentWriteResultV6",
+        "RuleNetworkAssignmentPage",
+        "RuleAssignmentBatchRequest",
+        "RuleAssignmentBatchResponse",
+        "RuleAssignmentAuditPage",
+        "RuleAssignmentPatchRequest",
+        "RuleAssignmentWriteResult",
     } <= ref_names
 
     v7_text = json.dumps(

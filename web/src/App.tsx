@@ -27,18 +27,10 @@ const DictsPage = lazy(() => import("./pages/DictsPage").then(({ DictsPage }) =>
 const MeasurementUnitsPage = lazy(() =>
   import("./pages/MeasurementUnitsPage").then(({ MeasurementUnitsPage }) => ({ default: MeasurementUnitsPage })),
 );
-const MetricsLabelsPage = lazy(() =>
-  import("./pages/MetricsLabelsPage").then(({ MetricsLabelsPage }) => ({ default: MetricsLabelsPage })),
-);
-const BaselineManagementPage = lazy(() =>
-  import("./pages/BaselineManagementPage").then(({ BaselineManagementPage }) => ({
-    default: BaselineManagementPage,
-  })),
-);
+const UsersPage = lazy(() => import("./pages/UsersPage").then(({ UsersPage }) => ({ default: UsersPage })));
 const TagDictionaryPage = lazy(() =>
   import("./pages/TagDictionaryPage").then(({ TagDictionaryPage }) => ({ default: TagDictionaryPage })),
 );
-const UsersPage = lazy(() => import("./pages/UsersPage").then(({ UsersPage }) => ({ default: UsersPage })));
 const InventoryPage = lazy(() =>
   import("./pages/InventoryPage").then(({ InventoryPage }) => ({ default: InventoryPage })),
 );
@@ -65,9 +57,7 @@ function buildRouter() {
         { path: "inventory/devices/:deviceId", element: <InventoryDevicePage /> },
         { path: "inspectors", element: <InspectorsPage /> },
         { path: "measurement-units", element: <MeasurementUnitsPage /> },
-        { path: "metrics-labels", element: <MetricsLabelsPage /> },
-        { path: "baselines", element: <BaselineManagementPage /> },
-        { path: "tag-dictionary", element: <TagDictionaryPage /> },
+        { path: "tags", element: <TagDictionaryPage /> },
         { path: "dicts", element: <DictsPage /> },
         { path: "users", element: <UsersPage /> },
       ],

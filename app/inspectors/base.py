@@ -1,6 +1,7 @@
 """Inspector 基类与规则契约。"""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -22,6 +23,7 @@ class PrepareSpec:
     code: str
     owner_code: str
     run: Any
+    cache_signature: Callable[[], str] | None = None
 
 
 @dataclass(slots=True)

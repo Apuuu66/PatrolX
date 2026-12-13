@@ -1,6 +1,8 @@
 """规则私有 prepare 的路径、缓存 marker 与规则文件校验 helper。"""
 
+import hashlib
 import inspect
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
@@ -47,3 +49,12 @@ def rule_python_path(rule: Inspector) -> Path:
 def rule_file_sha256(rule: Inspector) -> str:
     """计算当前规则 Python 文件的 SHA-256。"""
     return sha256_file(rule_python_path(rule))
+
+
+def prepare_cache_value(rule: Inspector, cache_signature: Callable[[], str] | None) -> str:
+    """合并规则文件与 owner 基础数据指纹，形成 prepare 缓存 marker。"""
+    file_sha256 = rule_file_sha256(rule)
+    if cache_signature is None:
+        return file_sha256
+    signature = cache_signature()
+    return hashlib.sha256(f"{file_sha256}\0{signature}".encode()).hexdigest()

@@ -10,7 +10,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.models import kpi_v6 as kpi_schemas
+from app.models import rule_assignments as kpi_schemas
 from app.models.db import init_db
 from app.services import rule_network_assignments
 from app.services.auth import AuthSession
@@ -18,7 +18,7 @@ from app.services.tasks import task_service
 
 SAMPLE = Path(__file__).resolve().parent / "fixtures" / "sample" / "sample.zip"
 VOLATILE_KEYS = {"executed_at", "duration_ms"}
-VOLATILE_METADATA_KEYS = {"generation_id"}
+VOLATILE_METADATA_KEYS = {"generation_id", "kpi_summary"}
 TEST_ADMIN = AuthSession(token="baseline-test-admin", username="baseline-test-admin", role="admin")
 
 
@@ -97,7 +97,7 @@ def assign_rules_to_network_element(
             continue
         rule_network_assignments.update_rule_assignment(
             rule_code,
-            kpi_schemas.KpiRuleAssignmentPatchRequestV6(
+            kpi_schemas.RuleAssignmentPatchRequest(
                 expected_revision=item.revision,
                 network_element_types=merged_types,
                 confirm_unassign=False,

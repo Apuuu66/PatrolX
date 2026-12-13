@@ -100,3 +100,44 @@ def test_prepare_cache_hit_rebuild_on_rule_file_change_and_ignore_output_missing
 def prepare_globals(rule: Inspector) -> dict:
     assert rule.prepare is not None
     return rule.prepare.run.__globals__
+
+
+def test_prepare_cache_rebuilds_when_cache_signature_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """基础数据指纹是 prepare 缓存契约的一部分；指纹变化必须触发重建。"""
+    registry = RuleRegistry()
+    calls: list[str] = []
+    rule = make_rule(registry, calls)
+    owner_file = tmp_path / "owner_rule.py"
+    owner_file.write_text("version = 1\n", encoding="utf-8")
+    monkeypatch.setitem(prepare_globals(rule), "__file__", str(owner_file))
+    signature = "asset-v1"
+    if rule.prepare is not None:
+        rule.prepare.cache_signature = lambda: signature
+
+    path = tmp_path / "logs" / "a.log"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("log", encoding="utf-8")
+    write_catalog_manifest(tmp_path, ["logs/a.log"])
+
+    def log(_level: str, message: str, _detail: dict | None = None) -> None:
+        return None
+
+    ctx = RuleContext(
+        task_id="task-cache-signature",
+        data_dir=tmp_path,
+        log=log,
+        result_dir=tmp_path / "rules",
+        prepared_dir=tmp_path / "prepared",
+    )
+    executor = Executor(registry)
+    executor.run_all(ctx)
+    assert calls == ["prepare", "inspect"]
+    assert (ctx.prepared_dir / "rule.owner" / ".prepare.sha256").read_text(encoding="utf-8")
+
+    signature = "asset-v2"
+    executor.run_all(ctx)
+    assert calls == ["prepare", "inspect", "prepare", "inspect"]
+
+    signature = "asset-v2"
+    executor.run_all(ctx)
+    assert calls == ["prepare", "inspect", "prepare", "inspect", "inspect"]

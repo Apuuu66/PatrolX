@@ -15,8 +15,6 @@ from uuid import uuid4
 from sqlalchemy.orm import Session
 
 from app.cli import (
-    _kpi_publication_expected,
-    _verify_kpi_v7_snapshot,
     generate_task_id,
     run_incremental_rebuild,
     run_single_rule,
@@ -212,7 +210,7 @@ class TaskService:
                 self._queue.task_done()
 
     def _publish_terminal(self, task: InspectionTask) -> None:
-        """在线任务终态发布：先验证 KPI v7 提交，再落库与写 task.json。
+        """在线任务终态发布：落库并写入 task.json。
 
         终态发布是任务现场的最后一次写入：读方看到 completed 时，报告、收尾日志、
         台账归档、任务行、规则结果与准备摘要均已就绪。
@@ -227,13 +225,7 @@ class TaskService:
                 "duration_ms": task_db.elapsed_ms(last_run_at or task.last_run_at, completed_at),
             }
         )
-        # 终态提交前必须验证 KPI v7 提交；KPI 与留存清理仍由当前 worker
-        # 持有执行锁完成，其他操作会等待锁释放而不是误报任务仍在运行。
-        if published.package_kind == PackageKind.INSPECTION and _kpi_publication_expected(
-            published.task_id,
-            output_root=settings.output,
-        ):
-            _verify_kpi_v7_snapshot(published.task_id, output_root=settings.output)
+        # 终态提交仍由当前 worker 持有执行锁完成，其他操作等待锁释放。
         task_db.publish_from_scene(published, output=settings.output)
         store.save_task_meta(settings.output, published)
         with self._state_lock:

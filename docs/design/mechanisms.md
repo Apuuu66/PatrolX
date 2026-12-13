@@ -318,96 +318,47 @@ GET /api/v2/inspectors   调用 registry.all(include_hidden=...) 返回规则元
 3. 阈值继续收敛到可配置参数，并保持结果契约稳定。
 4. 为 KPI 大文件解析补充流式处理和内存边界测试。
 
-## 12. KPI 测量单元、团队关注与结果工作台
+## 12. KPI 测量单元基础数据与结果机制
 
 ### 目标设计
 
-KPI v7 以固定 Pod/Container/呼叫会话测量单元为范围，以任务私有文件快照解释结果：
+KPI 是一条可扩展的普通巡检规则，而不是版本化平行系统。测量单元、指标、阈值、标签是全局长期资产；
+任务快照和判定结果是任务派生文件。规则只按自己的 `source_patterns` 读取 KPI CSV，核心调度器不理解 KPI 业务。
 
-1. 测量范围固定为 `pod_metric_unit`、`container_metric_unit` 与 `call_session_api_statistics`；
-   selector 只按路径粗筛，不读取 CSV。
-2. 长期配置保存在 SQLite v7 表族，任务计算前冻结为 `config-snapshot.json`。
-3. 任务结果只写入 `output/<task_id>/kpi/`，不向数据库写入任务级指标结果、日聚合或原始点。
-4. 团队关注由 `team_focus` 标签推导，只影响查看，不改变执行计划或结果判定。
-5. `current.json` 是唯一活动 generation 指针，发布采用 staging → 校验 → 原子切换 → 提交标记协议。
+### 资产来源与归属
 
-### 当前实现
+- 测量单元只有两个来源：资源目录导入、任务识别后人工确认；不预置单元、指标、阈值或 `kpi_presets.yaml`。
+- 候选按规范化单元名全局去重；重复任务只更新首次/最近看到信息，不新增行。确认动作要么归入已有单元，
+  要么创建新单元，并同时设置归属网元类型、启用状态和 `unit_code`。
+- 单元别名保存中英文名和导入别名；`name_norm` 全局唯一。单元没有删除操作，只能停用或修改网元归属。
+- 指标从属于测量单元，`(unit_id, column_norm)` 唯一。不同单元同名指标不合并，阈值分别维护。
+- 标签只用于筛选和关注；`team_focus`、`media`、`core_metric`、`on_call` 启动时只补缺失，不覆盖人工修改。
 
-#### selector 与 parser
+### 文件识别与 prepare
 
-- 规则 `kpi.measurement_units`（`rule_version=7.0.1`）只接受
-  `{measurement_unit_id}_{period}_0_{12位}.csv`，且 `measurement_unit_id` 必须是三个固定单元之一；
-  其他文件记录 `out_of_scope_csv` 并跳过。
-- selector 只使用冻结配置、manifest 路径和路径中已知的单元/周期/分卷信息做粗筛，不 `open`、`stat`、
-  hash 或读取 CSV 内容。
-- parser 对每个最终选中 CSV 完整解析一次；全部解析完成后，只以范围内、分卷 0、冻结周期内且
-  `Reliability == "Reliable"`、`Cause.strip() == ""` 的最新有效 `StarTime` 确定
-  `Asia/Shanghai` 自然日窗口，并取该日与前两日作为三天窗口，不得为求窗口重新打开 CSV。
-- 呼叫会话 CSV 以 `Service Name` 作为对象键；32 个系统预置呼叫指标默认分配 `team_focus` 标签。
-- 单个 CSV 解析失败只产生该单元的 `data_error` 或 `skip`，不中断任务。
+- 格式对照来自 `deploy/config/kpi_formats.yaml`，按网元类型 profile 覆盖默认英文配置；当前英文可用，
+  中文表头和元数据对照预留为空，后续由管理员按网元类型补齐。
+- 任务只处理上传时选择的一个网元类型。文件内 NE 类型不匹配时优先记为 `ne_type_mismatch`。
+- CSV 读取分两段：先在元数据行中定位测量单元名，再在表头中定位周期列。周期列之后全部是指标列，
+  不使用固定下标；时间列和质量列由格式配置识别。
+- 文件名识别周期和分卷。同一测量单元只取分卷 0，周期优先级为 15 → 5 → 30 → 1440 分钟；其他分卷和周期
+  进入归属明细，不得混入判定样本。
+- 未确认单元进入候选；已确认单元在 prepare 阶段自动登记 `Period(Minute)` 后出现的新指标。候选和指标
+  upsert 保证不会随任务数量增长。格式错误、网元不匹配、未识别、忽略、停用或超出范围都写入文件归属明细。
+- prepare 最终写入 `prepared/kpi.measurement_units/snapshot.json`，冻结规则版本、网元类型、文件归属、
+  选中周期、指标、阈值、标签和计数。单个文件格式错误只计数，不中断任务。
 
-#### 配置、发现与冻结
+### 快照指纹、INSPECT 与留存
 
-- 配置实体为测量单元、对象、指标定义、绑定、标签、基线和 revision；所有写操作带审计，并支持
-  `Idempotency-Key` 幂等。
-- discovery 只登记候选：未知指标先创建 `pending` 指标定义，再创建 `candidate` 绑定；已确认绑定
-  不被候选覆盖；`display_only` 指标不创建基线。
-- 任务计算开始前生成 `config-snapshot.json`，冻结测量单元、对象、指标、绑定、标签和基线值/revision；
-  其 SHA-256 同时进入 `manifest.json`、`current.json`、`summary.json` 和 `result.json`。
-- 清空基线原子进入 `no_baseline` 并递增 revision；并发写同一 `expected_revision` 通过条件更新
-  只允许一个事务成功，另一个返回 `409 kpi_baseline_revision_conflict`。
-- 配置在任务执行中变化只影响后续任务；已发布 generation 不可变，重建才生成新快照。
-
-#### 结果发布与读取
-
-- 结果目录为 `output/<task_id>/kpi/`：`current.json` 指向 `generations/<generation_id>/`，
-  generation 内含 `config-snapshot.json`、`manifest.json`、`summary.json`、有界 `result.json`
-  根索引、`result-shards/`、`result-index/` 和按需 `evidence/`。
-- 发布顺序为 staging 校验 → generation 原子 rename + fsync → `publish-intent.json` →
-  `current.json` 原子替换 + `kpi/` fsync → `publish-commit.json`；提交标记持久化后任务才 completed。
-- 读取持 `output/<task_id>/.kpi-result.lock` 共享锁，发布/GC/purge 持独占锁；读等待 2 秒、写等待 30 秒，
-  超时返回 `409 kpi_result_busy`。
-- summary 只读 `current.json + summary.json`；metrics 每页只读 `current.json + result.json` 根索引和
-  至多 8 个 shard；evidence 最多读根索引、1 个 lookup shard、1 个 result row shard、manifest 与
-  单个目标 evidence。summary/metrics 不读 manifest、config-snapshot、evidence、CSV 或原始点。
-- 逻辑结果行、根索引、shard 数量/大小和 row shard 行数均有固定预算；任一上限先到即 fail-closed，
-  禁止分页全扫或无界 shard 枚举。
-- 证据窗口内没有点返回 `200 + points=[] + empty_state="no_points"`；文件缺失/损坏/Schema 非法/
-  读取失败返回 `424 kpi_evidence_unavailable`。
-
-#### 结果工作台
-
-- 任务详情只有一个 KPI 入口 `/tasks/:taskId/kpi`，固定“需处理 / 团队关注 / 全部指标”三个视图，
-  默认“需处理”；需处理只包含 `attention`、`unjudgeable`、`data_error`。
-- 团队关注由冻结标签 `code="team_focus"` 推导；没有该标签的结果不得因状态、主行为或历史关系进入。
-- 汇总、视图计数、筛选和排序由服务端统一计算；组内固定排序为
-  `当前判定 → 昨日趋势 → 重要级别 → 稳定标识`。前端不复制第二套判定。
-- 证据按指标按需打开，展示最近三天趋势、今日/昨日值、变化、原因、阈值、有效点、对象/周期和来源文件；
-  单个证据失败只影响当前指标，不阻断汇总或其他行。
-- 旧任务没有 v7 snapshot 时只显示重建提示；不提供 v5/v6 回退、降级展示或旧结果兼容面板。
-
-#### 规则网元归属
-
-- 业务规则没有公共范围；`kpi_rule_network_assignments` 为每个 `rule_code` 保存一个或多个网元类型，
-  零行表示未归属，不进入执行计划，也不生成 `skip`。
-- 在线入口为 `/api/v2/rule-network-assignments`（含 batch、单规则与 audits）；旧 v6 路由退役。
-- 任务开始时冻结普通规则代码、版本、priority、归属 revision 与注册表指纹；单规则/增量重跑只允许
-  原快照中的规则。
-
-#### 清理与恢复
-
-- retention 只删除 `output/<task_id>/kpi/`，保留父目录、`uploads/<task_id>/`、
-  `.kpi-result.lock`、报告、任务元数据、`task_data_purge_jobs` 与 v7 配置资产。
-- completed fence 持久化在 `task_data_purge_jobs`；只有当前 completed fence 成立且 KPI 目录缺失时
-  才返回 `410 scene_cleaned`。未 completed、半清理或重启恢复不得误判。
-- 发布恢复闸门以 `publish-intent.json` / `publish-commit.json` 判定；无法判定时返回
-  `409 kpi_publish_state_uncertain`，不得读取候选 generation。
-
-### 差异
-
-v6 的任务级 KPI 入库、日聚合、Parquet generation 索引、7 日趋势、团队关注表和 `/api/v6/kpi/*`
-主入口均已退出执行与读取路径，按 `legacy-cleanup-allowlist.json` 精确退役。v5 表与接口只作为
-冻结兼容面保留，不得作为 v7 的读取、写入或回退来源。
+- prepare 缓存指纹合并规则文件 SHA-256 与基础数据签名；签名覆盖格式配置、单元、指标、阈值、标签、
+  候选和名称对照，不纳入运行态 `first_seen_at` / `last_seen_at`，避免任务重跑误判缓存失效。
+- INSPECT 不重新发现文件、不读取数据库资产，只读取冻结快照并逐文件判定。对象键来自周期列之前的身份列；
+  空身份聚合为 `__all__`，不引入跨任务对象模型。
+- `Reliability` 为 `Unreliable` / `不可靠` 的样本进入不可靠计数，不作为阈值判定值。有阈值时按方向
+  `above` / `below` 取最差样本；无阈值显示 `not_judged`。单文件解析失败记录日志并继续其他文件。
+- 结果写入 `kpi/summary.json` 与 `kpi/results/<unit_code>.json`；读取 API 不解析 CSV、不重建结果。
+- KPI-only retention 只删除 `kpi/` 与 `prepared/kpi.measurement_units/`，保留任务、普通规则结果、报告、
+  日志和长期资产。任务派生 KPI 数据缺失时返回 `410 TASK_DATA_PURGED`。
 
 ## 13. SQLite 数据库文件使用注意
 
@@ -531,12 +482,12 @@ SQLite 单文件数据库（`data/patrolx.db`）在程序空闲时可直接复�
 - 时间轴联动（把闪断结论叠加到设备时间轴）不在本版范围，后续版本必须通过既有 `RuleResult` 读取，
   不得让其他普通规则直接消费本规则产物。
 
-## 17. KPI v8 资源—表头—快照机制
+## 17. KPI 快照指纹与任务数据边界
 
-状态：**后端已落地（045），前端收敛中**。
+状态：**046 已落地**。
 
-- 资源导入只导入 `MU_/ME_/UNIT_` 资源本身；`ME_211` 及纯数字变体归一到同一指标编码，未知前缀整批拒绝。
-- 片段匹配以词边界和 CSV 内单元名交叉校验；周期/时间列结构判定是否为 KPI 文件，非 KPI 进入忽略清单。
-- 多文件、多周期表头取并集；规范化碰撞、重复列和多命中冲突 fail-open 为待处理项，不伪造绑定。
-- 任务发布前冻结 snapshot，评估结果、证据、导出和跨任务对比只读冻结数据；后续资源导入不改写历史任务。
-- 长期配置和任务派生数据分离；任务清理删除 `kpi_v8/`，长期资源、阈值、基线、审计保留。
+- 长期资产在 SQLite `kpi_*` 表族；任务文件归属、选中周期、指标、阈值、标签和计数冻结在规则私有 prepare 目录。
+- prepare 签名由规则 Python 文件、`kpi_formats.yaml`、单元、指标、阈值、标签、候选和名称对照组成；
+  运行态首次/最近看到时间不参与签名。
+- INSPECT 只消费快照，任务执行中的资产变更只影响后续任务，不改写当前结果。
+- 任务派生数据只有 `kpi/` 与 `prepared/kpi.measurement_units/`；清理它们不影响长期资产。

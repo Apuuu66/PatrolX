@@ -12,13 +12,8 @@ const ROLE_LABELS: Record<string, string> = {
   viewer: "浏览者",
 };
 
-/** “基础指标”父菜单固定四个配置入口，不保留旧的单项 KPI 入口。 */
-const KPI_BASE_ITEMS = [
-  { key: "/measurement-units", label: "测量单元" },
-  { key: "/metrics-labels", label: "指标与标签" },
-  { key: "/baselines", label: "基线管理" },
-  { key: "/tag-dictionary", label: "标签字典" },
-] as const;
+/** 046 后测量单元是唯一的基础数据配置入口。 */
+const MEASUREMENT_UNITS_KEY = "/measurement-units";
 
 /**
  * 路由 → 顶栏标题映射（FR-020、R14）。
@@ -26,17 +21,15 @@ const KPI_BASE_ITEMS = [
  */
 const PAGE_TITLE_RULES: readonly { pattern: RegExp; title: string }[] = [
   { pattern: /^\/tasks\/[^/]+\/rules\/[^/]+$/, title: "规则详情" },
-  { pattern: /^\/tasks\/[^/]+\/kpi$/, title: "KPI 结果工作台" },
+  { pattern: /^\/tasks\/[^/]+\/kpi$/, title: "KPI 结果" },
   { pattern: /^\/tasks\/[^/]+\/report$/, title: "巡检报告" },
   { pattern: /^\/tasks\/[^/]+\/logs$/, title: "执行日志" },
   { pattern: /^\/tasks\/[^/]+$/, title: "任务详情" },
   { pattern: /^\/tasks?$/, title: "巡检任务" },
   { pattern: /^\/inventory\/devices\/[^/]+$/, title: "设备详情" },
   { pattern: /^\/inventory$/, title: "设备台账" },
-  { pattern: /^\/measurement-units$/, title: "基础指标" },
-  { pattern: /^\/metrics-labels$/, title: "指标与标签" },
-  { pattern: /^\/baselines$/, title: "基线管理" },
-  { pattern: /^\/tag-dictionary$/, title: "标签字典" },
+  { pattern: /^\/measurement-units$/, title: "测量单元" },
+  { pattern: /^\/tags$/, title: "标签字典" },
   { pattern: /^\/inspectors$/, title: "规则管理" },
   { pattern: /^\/dicts$/, title: "数据字典" },
   { pattern: /^\/users$/, title: "用户管理" },
@@ -148,19 +141,18 @@ export function MainLayout() {
   const location = useLocation();
   const { user, logout } = useAuth();
   const [loginOpen, setLoginOpen] = useState(false);
-  const [kpiBaseOpen, setKpiBaseOpen] = useState(true);
-  const isKpiBaseActive = KPI_BASE_ITEMS.some(
-    (item) =>
-      location.pathname === item.key || location.pathname.startsWith(`${item.key}/`),
-  );
   const selectedKey =
     location.pathname === "/" || location.pathname.startsWith("/tasks")
       ? "/tasks"
       : location.pathname.startsWith("/inventory")
         ? "/inventory"
-        : location.pathname.startsWith("/inspectors")
-          ? "/inspectors"
-          : location.pathname.startsWith("/users")
+        : location.pathname.startsWith(MEASUREMENT_UNITS_KEY)
+          ? MEASUREMENT_UNITS_KEY
+          : location.pathname.startsWith("/tags")
+            ? "/tags"
+            : location.pathname.startsWith("/inspectors")
+            ? "/inspectors"
+            : location.pathname.startsWith("/users")
             ? "/users"
             : "/dicts";
 
@@ -184,38 +176,18 @@ export function MainLayout() {
             label="设备台账"
             active={selectedKey === "/inventory"}
           />
-          <div className="app-nav-group">
-            <button
-              type="button"
-              className={`app-nav-link app-nav-group-toggle${isKpiBaseActive ? " is-selected" : ""}`}
-              aria-expanded={kpiBaseOpen}
-              onClick={() => setKpiBaseOpen((open) => !open)}
-            >
-              <ShellIcon name="measurement" />
-              <span>基础指标</span>
-              <span className="app-nav-group-chevron" aria-hidden="true">
-                ⌄
-              </span>
-            </button>
-            {kpiBaseOpen ? (
-              <div className="app-nav-group-items">
-                {KPI_BASE_ITEMS.map((item) => {
-                  const active =
-                    location.pathname === item.key || location.pathname.startsWith(`${item.key}/`);
-                  return (
-                    <Link
-                      key={item.key}
-                      to={item.key}
-                      className={`app-nav-link app-nav-sublink${active ? " is-selected" : ""}`}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      <span>{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
+          <SidenavLink
+            to={MEASUREMENT_UNITS_KEY}
+            icon="measurement"
+            label="测量单元"
+            active={selectedKey === MEASUREMENT_UNITS_KEY}
+          />
+          <SidenavLink
+            to="/tags"
+            icon="measurement"
+            label="标签字典"
+            active={selectedKey === "/tags"}
+          />
           <SidenavLink
             to="/inspectors"
             icon="inspectors"

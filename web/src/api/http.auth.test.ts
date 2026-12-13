@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { ApiError, api, v7Client } from "./http.ts";
+import { ApiError, api } from "./http.ts";
 import { setSession } from "./auth.ts";
 
 test("普通 API 请求自动携带登录 token", async () => {
@@ -131,58 +131,4 @@ test("无本地会话的 401 不重载页面，避免未登录访问受保护接
   }
 
   assert.equal(reloadCount, 0);
-});
-
-test("KPI 证据 424 响应保留结构化不可用原因", async () => {
-  const localStorageMock = {
-    getItem: (_key: string) => null,
-    setItem: (_key: string, _value: string) => undefined,
-    removeItem: (_key: string) => undefined,
-    clear: () => undefined,
-    key: (_index: number) => null,
-    length: 0,
-  };
-  Object.defineProperty(globalThis, "localStorage", { value: localStorageMock, configurable: true });
-
-  const detail = {
-    reason: "file_corrupt",
-    retryable: false,
-    recovery_hint: "KPI 明细文件已损坏，请重建该任务",
-    task_id: "task-umf",
-    result_id: "ME_MEDIA_CREATION_SUCCESS_RATE",
-    generation_id: "g_20261101T000000Z_evidence_auth",
-  };
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response(
-      JSON.stringify({
-        code: "kpi_evidence_unavailable",
-        message: "KPI 明细不可用",
-        detail,
-      }),
-      { status: 424, headers: { "Content-Type": "application/json" } },
-    )) as typeof fetch;
-
-  try {
-    await assert.rejects(
-      v7Client.GET("/api/v7/kpi/tasks/{task_id}/metrics/{metric_result_id}/evidence", {
-        params: {
-          path: {
-            task_id: "task-umf",
-            metric_result_id: "ME_MEDIA_CREATION_SUCCESS_RATE",
-          },
-          query: { generation_id: "g_20261101T000000Z_evidence_auth" },
-        },
-      }),
-      (error: Error) => {
-        assert.ok(error instanceof ApiError);
-        assert.equal(error.code, "kpi_evidence_unavailable");
-        assert.equal(error.status, 424);
-        assert.deepEqual(error.detail, detail);
-        return true;
-      },
-    );
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
 });

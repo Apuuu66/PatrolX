@@ -19,7 +19,41 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from app.services.kpi_v7.call_metrics import CALL_METRIC_COLUMNS
+CALL_METRIC_COLUMNS: tuple[str, ...] = (
+    "Number of Media Resource Creation Requests(times)",
+    "Number of Success Responses to Media Resource Creation Requests(times)",
+    "Number of Failure Responses to Media Resource Creation Requests(times)",
+    "Number of Media Resource Modification Requests(times)",
+    "Number of Success Responses to Media Resource Modification Requests(times)",
+    "Number of Failure Responses to Media Resource Modification Requests(times)",
+    "Number of Media Resource Deletion Requests(times)",
+    "Number of Success Responses to Media Resource Deletion Requests(times)",
+    "Number of Failure Responses to Media Resource Deletion Requests(times)",
+    "Number of Audio/Video Termination Resource Update Requests(times)",
+    "Number of Success Responses to Audio/Video Termination Resource Update Requests(times)",
+    "Number of Failure Responses to Audio/Video Termination Resource Update Requests(times)",
+    "Number of Requests for Setting Associations Between Audio and Video Stream Resources(times)",
+    "Number of Success Responses to Requests for Setting Associations Between Audio and Video Stream Resources(times)",
+    "Number of Failure Responses to Requests for Setting Associations Between Audio and Video Stream Resources(times)",
+    "Number of Data Channel Resource Update Requests(times)",
+    "Number of Success Responses to Data Channel Resource Update Requests(times)",
+    "Number of Failure Responses to Data Channel Resource Update Requests(times)",
+    "Number of Requests for Querying Media Resource Status(times)",
+    "Number of Success Responses to Requests for Querying Media Resource Status(times)",
+    "Number of Failure Responses to Requests for Querying Media Resource Status(times)",
+    "Number of DC Channel Creation Requests(times)",
+    "Number of Success Responses to DC Channel Creation Requests(times)",
+    "Number of Failure Responses to DC Channel Creation Requests(times)",
+    "Number of BDC Stream Creation Requests(times)",
+    "Number of Success Responses to BDC Stream Creation Requests(times)",
+    "Number of Failure Responses to BDC Stream Creation Requests(times)",
+    "Number of ADC Stream Creation Requests(times)",
+    "Number of Success Responses to ADC Stream Creation Requests(times)",
+    "Number of Failure Responses to ADC Stream Creation Requests(times)",
+    "Media Resource Creation Success Rate(%)",
+    "DC Resource Update Success Rate(%)",
+)
+
 
 PACKAGE_NAME = "ZZapp01BCN_app_Problem_scene_333.zip"
 NO_KPI_PACKAGE_NAME = "ZZapp01BCN_app_Problem_scene_333_without_kpi.zip"
@@ -207,6 +241,110 @@ KPI_V6_WORKBENCH_PACKAGE_NAMES = {
 KPI_V6_LOG_SUPPLEMENT_PACKAGE_NAME = "KPI_V6_Log_Supplement_20261105.zip"
 KPI_V6_WORKBENCH_MANIFEST_PATH = "KPI/v6-workbench-fixture-manifest.json"
 KPI_V8_BOUNDARY_PACKAGE_NAME = "KPI_V8_Boundary_20261203.zip"
+KPI_046_UNIT_BASE_PACKAGE_NAME = "KPI_046_Unit_Base_UMF_20261214.zip"
+KPI_046_UNIT_BASE_ZH_PACKAGE_NAME = "KPI_046_Unit_Base_UMF_zh_20261214.zip"
+KPI_046_UNIT_BASE_DATE = (2026, 12, 14)
+
+
+def _kpi_046_unit_base_members(*, zh: bool = False) -> dict[str, bytes]:
+    """生成 046 测量单元识别与判定的代表性合成 KPI 包。"""
+    start = "2026-12-14 09:00:00"
+    end = "2026-12-14 09:15:00"
+    timestamp = "202612140900"
+
+    def name(stem: str, period: int, fragment: int) -> str:
+        return f"kpi/ne333_{stem}_{period}_{fragment}_{timestamp}.csv"
+
+    if zh:
+        unit_line = "测量单元名称：{unit}"
+        ne_line = "网元类型：{ne}"
+        period_header = "周期(分钟)"
+        reliability = "可靠性"
+        cause = "原因"
+    else:
+        unit_line = 'Measurement Unit Name:"{unit}"'
+        ne_line = "NE Type:{ne}"
+        period_header = "Period(Minute)"
+        reliability = "Reliability"
+        cause = "Cause"
+
+    def meta(unit: str, ne: str = "UMF") -> str:
+        lines = []
+        if ne:
+            lines.append(ne_line.format(ne=ne))
+        lines.append(unit_line.format(unit=unit))
+        return "\n".join(lines) + "\n"
+
+    call_header = (
+        f"Service,Instance,StarTime,EndTime,{period_header},{reliability},{cause},Call Requests,Call Success Rate(%)"
+    )
+    call_row = "service-a,inst-a," + start + "," + end + ",15,Reliable,,1200,99.90"
+    pod_header = (
+        f"Pod Name,Node Name,StarTime,EndTime,{period_header},{reliability},{cause},"
+        "CPU Usage(%),Physical Memory Usage(%)"
+    )
+    pod_rows = "\n".join(
+        [
+            "pod-a,node-a," + start + "," + end + ",15,Reliable,,70.00,65.00",
+            "pod-b,node-a," + start + "," + end + ",15,Reliable,,94.80,66.00",
+            "pod-c,node-a," + start + "," + end + ",15,Reliable,,95.60,67.00",
+            "pod-unreliable,node-a," + start + "," + end + ",15,Unreliable,timeout,88.00,61.00",
+            ",,            " + start + "," + end + ",15,Reliable,,74.00,63.00",
+        ]
+    )
+    container_header = f"Container Name,Pod Name,StarTime,EndTime,{period_header},{reliability},{cause},Memory Usage(%)"
+    container_row = "container-a,pod-a," + start + "," + end + ",5,Reliable,,80.00"
+    media_header = f"Channel Name,StarTime,EndTime,{period_header},{reliability},{cause},Media Success Rate(%)"
+    media_row = "media-a," + start + "," + end + ",1440,Reliable,,98.00"
+
+    members = {
+        name("Call_Session_5_0", 15, 0): (meta("Call Session 5 0") + call_header + "\n" + call_row + "\n").encode(
+            "utf-8"
+        ),
+        name("Call_Session_5_1", 15, 1): (meta("Call Session 5 0") + call_header + "\n" + call_row + "\n").encode(
+            "utf-8"
+        ),
+        name("Pod_Metric_Unit", 15, 0): (meta("Pod Metric Unit") + pod_header + "\n" + pod_rows + "\n").encode("utf-8"),
+        name("Pod_Metric_Unit", 15, 1): (meta("Pod Metric Unit") + pod_header + "\n" + pod_rows + "\n").encode("utf-8"),
+        name("Pod_Metric_Unit", 5, 0): (meta("Pod Metric Unit") + pod_header + "\n" + pod_rows + "\n").encode("utf-8"),
+        name("Container_Metric_Unit", 5, 0): (
+            meta("Container Metric Unit") + container_header + "\n" + container_row + "\n"
+        ).encode("utf-8"),
+        name("Media_Metric_Unit", 1440, 0): (meta("Media Metric Unit") + media_header + "\n" + media_row + "\n").encode(
+            "utf-8"
+        ),
+        name("Format_Error_Unit", 15, 0): (meta("Format Error Unit") + "Pod Name,CPU Usage(%)\npod-a,70.00\n").encode(
+            "utf-8"
+        ),
+        name("Ne_Type_Mismatch_Unit", 15, 0): (
+            meta("Ne Type Mismatch Unit", "CSP") + pod_header + "\n" + pod_rows + "\n"
+        ).encode("utf-8"),
+    }
+    if zh:
+        for path, content in list(members.items()):
+            members[path] = content.replace(b"StarTime", "测量开始时间".encode()).replace(
+                b"EndTime", "测量结束时间".encode()
+            )
+    return members
+
+
+def build_kpi_046_unit_base_fixture(directory: Path, *, zh: bool = False) -> Path:
+    """生成幂等的 046 合成样例包；既有样例只增不减。"""
+    directory.mkdir(parents=True, exist_ok=True)
+    package_name = KPI_046_UNIT_BASE_ZH_PACKAGE_NAME if zh else KPI_046_UNIT_BASE_PACKAGE_NAME
+    output = directory / package_name
+    performance_date = (*KPI_046_UNIT_BASE_DATE, 9, 0, 0)
+    performance = _zip_bytes(_kpi_046_unit_base_members(zh=zh), performance_date)
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        _add_bytes(
+            archive,
+            f"{UMF_SCENE_ROOT}/Performance Measurement Results/PerfResult_20261214090000.zip",
+            performance,
+            performance_date,
+        )
+    return output
+
+
 KPI_V8_BOUNDARY_MANIFEST_PATH = "KPI/v8-boundary-fixture-manifest.json"
 KPI_V8_BOUNDARY_PERF_MEMBER = (
     "Outer Device/Problem 038/wrapper/UMF Problem Scene/Performance Measurement Results/PerfResult.zip"

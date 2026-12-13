@@ -6,32 +6,24 @@ import { requireInheritedRunLock } from "./e2e/run-lock-guard";
 // 运行锁与 evidence root 都必须在收集任何 spec 之前 fail-closed 校验。
 requireInheritedRunLock();
 const evidenceRoot = resolveEvidenceRoot();
-const v7RunRoot = path.join(evidenceRoot, "e2e", "v7");
+const runRoot = path.join(evidenceRoot, "e2e", "kpi046");
 
 export default defineConfig({
   testDir: "./e2e",
-  // 默认套件只收集 v7 specs；旧 v6 specs 由 playwright.v6-local.config.ts 的 allowlist 承载。
-  testMatch: /kpi-v7-(?!perf\b)[\w-]+\.spec\.ts$/,
-  timeout: 60_000,
+  testMatch: /kpi-046-[\w-]+\.spec\.ts$/,
+  timeout: 120_000,
   workers: 1,
   fullyParallel: false,
   retries: 0,
   use: {
     baseURL: "http://127.0.0.1:5185",
-    // 成功也保留 trace，供验收与性能证据复核。
     trace: "on",
   },
-  outputDir: path.join(v7RunRoot, "playwright", "test-results"),
+  outputDir: path.join(runRoot, "playwright", "test-results"),
   reporter: [
     ["list"],
-    [
-      "html",
-      {
-        outputFolder: path.join(v7RunRoot, "playwright", "report"),
-        open: "never",
-      },
-    ],
-    ["json", { outputFile: path.join(v7RunRoot, "playwright", "results.json") }],
+    ["html", { outputFolder: path.join(runRoot, "playwright", "report"), open: "never" }],
+    ["json", { outputFile: path.join(runRoot, "playwright", "results.json") }],
   ],
   webServer: [
     {

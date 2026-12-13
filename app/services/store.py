@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.models.schemas import InspectionTask, RuleResult, RuleStatus, Summary, SystemInspection
-from app.services.kpi_v8.task_summary import KPI_RULE_CODE, SUMMARY_METADATA_KEY, attach_task_summary
+from app.services.kpi.task_summary import KPI_RULE_CODE, SUMMARY_METADATA_KEY, attach_task_summary
 
 
 def now_utc() -> str:
@@ -44,12 +44,14 @@ def write_json_atomic(path: Path, data: object) -> None:
         raise
 
 
-def save_rule_result(output: Path, task_id: str, result: RuleResult) -> None:
-    result = attach_task_summary(result, task_dir(output, task_id))
+def save_rule_result(output: Path, task_id: str, result: RuleResult) -> RuleResult:
+    """保存并返回契约化结果，保证本地/在线内存视图一致。"""
+    saved = attach_task_summary(result, task_dir(output, task_id))
     write_json_atomic(
-        rule_path(output, task_id, result.code),
-        result.model_dump(by_alias=True, mode="json"),
+        rule_path(output, task_id, saved.code),
+        saved.model_dump(by_alias=True, mode="json"),
     )
+    return saved
 
 
 def compute_summary(results: list[RuleResult]) -> Summary:

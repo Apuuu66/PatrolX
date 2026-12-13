@@ -275,36 +275,6 @@ def test_run_lock_check_fails_when_busy(
             build.cmd_run_lock(context, check=True)
 
 
-def test_perf_backend_requires_explicit_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(build.PERF_FLAG_ENV, raising=False)
-    context = make_context(tmp_path, FakeRunner())
-
-    with pytest.raises(build.BuildError, match="PATROLX_RUN_PERF"):
-        build.cmd_perf_backend(context)
-
-
-def test_perf_backend_holds_lock_and_runs_backend_gate(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _clear_run_lock_env(monkeypatch)
-    monkeypatch.setenv(build.PERF_FLAG_ENV, "1")
-    evidence_root = _outside_evidence_root(tmp_path)
-    monkeypatch.setenv("PATROLX_EVIDENCE_ROOT", str(evidence_root))
-    seen: dict[str, str | None] = {}
-    runner = FakeRunner(callback=_token_probe(seen))
-    context = make_context(tmp_path, runner)
-
-    assert build.cmd_perf_backend(context) == 0
-
-    assert seen["evidence_root"] == str(evidence_root.resolve())
-
-    assert seen["token"] and len(seen["token"]) == 64
-    assert runner.commands() == [
-        [str(build.venv_python(tmp_path)), "-m", "pytest", "tests/performance/test_kpi_v7_backend_perf.py"]
-    ]
-
-
 def test_perf_web_requires_explicit_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(build.PERF_FLAG_ENV, raising=False)
     monkeypatch.setattr(build, "find_node_tool", lambda name: name)

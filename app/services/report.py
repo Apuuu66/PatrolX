@@ -1,13 +1,12 @@
 """HTML 报告渲染（Jinja2 模板）。"""
 
+import json
 from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from app.api.errors import AppError
 from app.models.schemas import RuleResult, Severity, SystemInspection
-from app.services.kpi_v8.results import result_service
 
 SEVERITY_ORDER = {
     Severity.CRITICAL: 0,
@@ -108,64 +107,92 @@ def active_alarm_report_context(system: SystemInspection) -> dict[str, Any] | No
     }
 
 
-def kpi_v8_report_context(output: Path, task_id: str) -> dict[str, object] | None:
-    """读取 KPI v8 派生结果；清理态、结构不兼容或未发布时不渲染独立章节。"""
+KPI_REPORT_OBJECT_LIMIT = 20
+"""HTML 报告每个测量单元展示的对象上限，完整明细交给结果页。"""
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
     try:
-        result = result_service.get_result(task_id, output)
-    except (AppError, OSError):
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
         return None
-    units: list[dict[str, object]] = []
-    actions: list[dict[str, object]] = []
-    for unit in result.units:
-        metric_views: list[dict[str, object]] = []
-        unit_status = "pass"
-        for metric in unit.metrics:
-            judgment = metric.judgment
-            status = judgment.status.value
-            if metric.data_status.value != "with_data":
-                status = "no_data"
-            elif judgment.status.value == "fail":
-                status = "fail"
-            elif judgment.need_action or judgment.status.value != "pass":
-                status = "warn"
-            if status != "pass" and unit_status == "pass":
-                unit_status = status
-            metric_view: dict[str, object] = {
-                "source_column_key": metric.source_column_key,
-                "metric_resource_id": metric.metric_resource_id,
-                "object_key": metric.object_key,
-                "object_name": metric.object_name,
-                "value": metric.value,
-                "unit": metric.unit,
-                "evaluated_period": metric.evaluated_period,
-                "data_status": metric.data_status.value,
-                "status": status,
-                "judgment_status": judgment.status.value,
-                "quality": metric.quality,
-                "evidence_path": (
-                    f"kpi_v8/evidence/{metric.unit_id}/{metric.source_column_key}/{metric.object_key}.json"
-                ),
-            }
-            metric_views.append(metric_view)
-            if status != "pass":
-                actions.append(metric_view)
+    return value if isinstance(value, dict) else None
+
+
+def kpi_report_context(task_dir: Path) -> dict[str, Any] | None:
+    """读取 046 冻结 KPI 结果，为 HTML 报告构建只读展示上下文。"""
+    summary = _read_json(task_dir / "kpi" / "summary.json")
+    if summary is None:
+        return None
+
+    counts = summary.get("counts") if isinstance(summary.get("counts"), dict) else {}
+    summary_units = summary.get("units") if isinstance(summary.get("units"), list) else []
+    units: list[dict[str, Any]] = []
+    for summary_unit in summary_units:
+        if not isinstance(summary_unit, dict):
+            continue
+        unit_code = str(summary_unit.get("unit_code") or "")
+        unit_result = _read_json(task_dir / "kpi" / "results" / f"{unit_code}.json")
+        raw_objects = (
+            unit_result.get("objects")
+            if isinstance(unit_result, dict) and isinstance(unit_result.get("objects"), list)
+            else []
+        )
+        objects: list[dict[str, Any]] = []
+        for raw_object in raw_objects[:KPI_REPORT_OBJECT_LIMIT]:
+            if not isinstance(raw_object, dict):
+                continue
+            raw_metrics = raw_object.get("metrics") if isinstance(raw_object.get("metrics"), list) else []
+            attention_metrics = [
+                str(metric.get("column_name"))
+                for metric in raw_metrics
+                if isinstance(metric, dict)
+                and str(metric.get("status")) in {"warn", "fail"}
+                and metric.get("column_name")
+            ]
+            attention_samples: list[str] = []
+            for metric in raw_metrics:
+                if not isinstance(metric, dict) or str(metric.get("status")) not in {"warn", "fail"}:
+                    continue
+                sample = metric.get("worst_sample")
+                if not isinstance(sample, dict):
+                    continue
+                column_name = str(metric.get("column_name") or "未知指标")
+                attention_samples.append(
+                    f"{column_name} = {metric.get('worst_value')} @ {sample.get('start_time')} ({sample.get('path')})"
+                )
+            objects.append(
+                {
+                    "object_key": str(raw_object.get("object_key") or "对象未知"),
+                    "status": str(raw_object.get("status") or "no_data"),
+                    "metric_count": len(raw_metrics),
+                    "attention_metrics": attention_metrics,
+                    "attention_samples": attention_samples,
+                }
+            )
         units.append(
             {
-                "unit_id": unit.unit_id,
-                "code": unit.code,
-                "name_zh": unit.name_zh,
-                "object_count": unit.object_count,
-                "status": unit_status,
-                "metrics": metric_views,
+                "unit_code": unit_code,
+                "name": str(summary_unit.get("name") or unit_code or "未知测量单元"),
+                "status": str(summary_unit.get("status") or "no_data"),
+                "period_minutes": summary_unit.get("period_minutes"),
+                "judged_metrics": summary_unit.get("judged_metrics"),
+                "display_only_metrics": summary_unit.get("display_only_metrics"),
+                "fail_objects": summary_unit.get("fail_objects"),
+                "warn_objects": summary_unit.get("warn_objects"),
+                "new_metrics": summary_unit.get("new_metrics"),
+                "total_objects": len(raw_objects),
+                "objects": objects,
+                "objects_truncated": len(raw_objects) > KPI_REPORT_OBJECT_LIMIT,
             }
         )
-    counts = result.counts
+
     return {
-        "generated_at": result.generated_at,
+        "generated_at": str(summary.get("generated_at") or "—"),
+        "rule_status": str(summary.get("rule_status") or "skip"),
+        "skip_reason": summary.get("skip_reason"),
         "counts": counts,
-        "pending_total": result.pending_total,
         "units": units,
-        "actions": actions,
     }
 
 
@@ -178,7 +205,7 @@ def render_report(output: Path, task_id: str, system: SystemInspection, complete
         findings=ordered_findings(system),
         completed_at=completed_at,
         alarm_active=active_alarm_report_context(system),
-        kpi_v8=kpi_v8_report_context(output, task_id),
+        kpi=kpi_report_context(output / task_id),
     )
     path = output / task_id / "report.html"
     path.parent.mkdir(parents=True, exist_ok=True)

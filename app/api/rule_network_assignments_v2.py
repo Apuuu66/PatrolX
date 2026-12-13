@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi import Path as PathParam
 
 from app.api.errors import AppError
-from app.models import kpi_v6 as schemas
+from app.models import rule_assignments as schemas
 from app.services import rule_network_assignments
 from app.services.auth import AuthSession, get_current_user
 
@@ -32,7 +32,7 @@ def _raise_rule_assignment_error(
 
 @router.get(
     "",
-    response_model=schemas.KpiRuleNetworkAssignmentPageV6,
+    response_model=schemas.RuleNetworkAssignmentPage,
     operation_id="listRuleNetworkAssignmentsV2",
 )
 def list_rule_network_assignments_v2(
@@ -44,10 +44,10 @@ def list_rule_network_assignments_v2(
         max_length=32,
         pattern=_NETWORK_ELEMENT_TYPE_PATTERN,
     ),
-    assignment_state: schemas.KpiRuleAssignmentState | None = Query(default=None),
+    assignment_state: schemas.RuleAssignmentState | None = Query(default=None),
     search: str | None = Query(default=None, max_length=256),
     _auth: AuthSession = Depends(get_current_user),
-) -> schemas.KpiRuleNetworkAssignmentPageV6:
+) -> schemas.RuleNetworkAssignmentPage:
     try:
         return rule_network_assignments.list_rule_assignments(
             page=page,
@@ -63,13 +63,13 @@ def list_rule_network_assignments_v2(
 
 @router.post(
     "/batch",
-    response_model=schemas.KpiRuleAssignmentBatchResponseV6,
+    response_model=schemas.RuleAssignmentBatchResponse,
     operation_id="batchUpdateRuleNetworkAssignmentsV2",
 )
 def batch_update_rule_network_assignments_v2(
-    body: schemas.KpiRuleAssignmentBatchRequestV6,
+    body: schemas.RuleAssignmentBatchRequest,
     _auth: AuthSession = Depends(get_current_user),
-) -> schemas.KpiRuleAssignmentBatchResponseV6:
+) -> schemas.RuleAssignmentBatchResponse:
     try:
         return rule_network_assignments.batch_update_rule_assignments(
             body,
@@ -81,7 +81,7 @@ def batch_update_rule_network_assignments_v2(
 
 @router.get(
     "/audits",
-    response_model=schemas.KpiRuleAssignmentAuditPageV6,
+    response_model=schemas.RuleAssignmentAuditPage,
     operation_id="listRuleNetworkAssignmentAuditsV2",
 )
 def list_rule_network_assignment_audits_v2(
@@ -94,10 +94,10 @@ def list_rule_network_assignment_audits_v2(
         max_length=32,
         pattern=_NETWORK_ELEMENT_TYPE_PATTERN,
     ),
-    result: schemas.KpiRuleAssignmentAuditResult | None = Query(default=None),
-    source: schemas.KpiRuleAssignmentAuditSource | None = Query(default=None),
+    result: schemas.RuleAssignmentAuditResult | None = Query(default=None),
+    source: schemas.RuleAssignmentAuditSource | None = Query(default=None),
     _auth: AuthSession = Depends(get_current_user),
-) -> schemas.KpiRuleAssignmentAuditPageV6:
+) -> schemas.RuleAssignmentAuditPage:
     try:
         return rule_network_assignments.list_rule_assignment_audits(
             page=page,
@@ -113,14 +113,14 @@ def list_rule_network_assignment_audits_v2(
 
 @router.patch(
     "/{rule_code}",
-    response_model=schemas.KpiRuleAssignmentWriteResultV6,
+    response_model=schemas.RuleAssignmentWriteResult,
     operation_id="updateRuleNetworkAssignmentV2",
 )
 def update_rule_network_assignment_v2(
-    body: schemas.KpiRuleAssignmentPatchRequestV6,
+    body: schemas.RuleAssignmentPatchRequest,
     rule_code: str = PathParam(..., min_length=1, max_length=128, pattern=_RULE_CODE_PATTERN),
     _auth: AuthSession = Depends(get_current_user),
-) -> schemas.KpiRuleAssignmentWriteResultV6:
+) -> schemas.RuleAssignmentWriteResult:
     try:
         return rule_network_assignments.update_rule_assignment(
             rule_code,

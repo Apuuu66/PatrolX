@@ -39,12 +39,12 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 type AssignmentFilter = `network:${string}` | "unassigned";
 
-type KpiRuleNetworkAssignment = components["schemas"]["KpiRuleNetworkAssignmentV6"];
+type KpiRuleNetworkAssignment = components["schemas"]["RuleNetworkAssignment"];
 type KpiRuleNetworkAssignmentQuery = NonNullable<
   import("../api/client").operations["listRuleNetworkAssignmentsV2"]["parameters"]
 >["query"];
-type KpiRuleAssignmentWriteResult = components["schemas"]["KpiRuleAssignmentWriteResultV6"];
-type KpiRuleAssignmentBatchRequest = components["schemas"]["KpiRuleAssignmentBatchRequestV6"];
+type KpiRuleAssignmentWriteResult = components["schemas"]["RuleAssignmentWriteResult"];
+type KpiRuleAssignmentBatchRequest = components["schemas"]["RuleAssignmentBatchRequest"];
 
 interface SingleUnassignPending {
   kind: "single";

@@ -1,22 +1,26 @@
-"""KPI v7 retention 清理边界、独占锁、purge fence 与恢复语义。"""
+"""046 KPI 现场留存清理：只清理 KPI 目录并保护任务边界资产。"""
 
 from __future__ import annotations
 
-import ast
 import hashlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from app.models.db import KpiV7MeasurementUnit, TaskDataPurgeJob, TaskRecord, session_factory
-from app.services import retention, task_db
-from app.services.kpi_v7.result_lock import task_result_lock
+from app.models.db import TaskDataPurgeJob, TaskRecord, session_factory
+from app.services import retention
+from app.services.kpi.result_lock import task_result_lock
 from tests.baseline_helpers import Env, setup_env
 
 BASE = datetime(2026, 9, 1, 0, 0, tzinfo=UTC)
 
 
-def _seed_record(index: int, *, status: str = "completed") -> str:
+def _seed_record(
+    index: int,
+    *,
+    status: str = "completed",
+    package_file: str | None = None,
+) -> str:
     task_id = f"task-{index:02d}"
     created_at = BASE + timedelta(minutes=index)
     with session_factory() as session:
@@ -27,7 +31,7 @@ def _seed_record(index: int, *, status: str = "completed") -> str:
                 mode="online",
                 status=status,
                 trigger="api",
-                package_file=f"{task_id}.zip",
+                package_file=package_file or f"{task_id}.zip",
                 customer={"product": "UMF"},
                 package_kind="inspection",
                 stats={},
@@ -41,18 +45,20 @@ def _seed_record(index: int, *, status: str = "completed") -> str:
 
 
 def _seed_scene(env: Env, task_id: str) -> Path:
-    """创建一个仅用于清理边界验证的 v7 任务现场。"""
     upload_root = env.uploads / task_id
     output_root = env.output / task_id
     kpi_root = output_root / "kpi"
+    kpi_root.mkdir(parents=True, exist_ok=True)
+    prepared_root = output_root / "prepared/kpi.measurement_units"
+    prepared_root.mkdir(parents=True, exist_ok=True)
     upload_root.mkdir(parents=True, exist_ok=True)
     output_root.mkdir(parents=True, exist_ok=True)
     (upload_root / f"{task_id}.zip").write_bytes(b"PK\x03\x04original-package")
     (output_root / "task.json").write_text(f'{{"task_id":"{task_id}"}}', encoding="utf-8")
     (output_root / "report.html").write_text("<html>report</html>", encoding="utf-8")
     (output_root / "execution.log").write_text("execution\n", encoding="utf-8")
-    (kpi_root / "generations" / "g_partial").mkdir(parents=True, exist_ok=True)
-    (kpi_root / "generations" / "g_partial" / "part.json").write_text("{}\n", encoding="utf-8")
+    (kpi_root / "summary.json").write_text('{"schema_version":"1"}\n', encoding="utf-8")
+    (prepared_root / "snapshot.json").write_text('{"schema_version":"1"}\n', encoding="utf-8")
     lock_path = output_root / ".kpi-result.lock"
     lock_path.touch()
     return lock_path
@@ -72,48 +78,24 @@ def _fences(task_id: str) -> list[TaskDataPurgeJob]:
     with session_factory() as session:
         return (
             session.query(TaskDataPurgeJob)
-            .filter(TaskDataPurgeJob.task_id == task_id, TaskDataPurgeJob.job_kind == "kpi_v7")
+            .filter(TaskDataPurgeJob.task_id == task_id, TaskDataPurgeJob.job_kind == "kpi")
             .order_by(TaskDataPurgeJob.requested_at, TaskDataPurgeJob.job_id)
             .all()
         )
-
-
-def _make_retained_after(index: int) -> str:
-    """创建一个比目标任务更新的 DB 任务，把目标推出最近 50 个保留集合。"""
-    return _seed_record(index)
-
-
-def test_retention_has_no_legacy_kpi_dependencies() -> None:
-    """v7 retention 不得再导入旧点存储模型或旧发布服务。"""
-    source = Path(retention.__file__).read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    imported_modules: set[str] = set()
-    imported_names: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            imported_modules.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            if node.module:
-                imported_modules.add(node.module)
-            imported_names.update(alias.name for alias in node.names)
-    assert "app.services.kpi_point_publish" not in imported_modules
-    assert not any(name.startswith("TaskKpiPoint") for name in imported_names)
 
 
 def test_retention_purges_only_kpi_directory_and_preserves_boundary_assets(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
-    """清理根严格是 output/<task_id>/kpi/，上传包、报告、元数据、锁与 v7 配置资产保留。"""
+    """清理根是 KPI 结果与 prepare 冻结现场；上传包、报告、元数据、锁与长期资产保留。"""
     env = setup_env(tmp_path, monkeypatch)
     task_id = _seed_record(0)
     _seed_scene(env, task_id)
     [_seed_record(index) for index in range(1, 51)]
     fingerprint = _package_fingerprint(env, task_id)
-    unit_count = 0
     with session_factory() as session:
-        unit_count = session.query(KpiV7MeasurementUnit).count()
-        assert unit_count == 3
+        assert session.query(TaskRecord).count() == 51
 
     result = retention.cleanup()
 
@@ -121,6 +103,8 @@ def test_retention_purges_only_kpi_directory_and_preserves_boundary_assets(
     assert task_id not in result.failed_tasks
     assert task_id not in result.blocked_tasks
     assert not (env.output / task_id / "kpi").exists()
+    assert not (env.output / task_id / "prepared/kpi.measurement_units").exists()
+    assert (env.output / task_id / "prepared").is_dir()
     assert (env.output / task_id).is_dir()
     assert (env.output / task_id / ".kpi-result.lock").is_file()
     assert (env.output / task_id / "task.json").is_file()
@@ -129,40 +113,56 @@ def test_retention_purges_only_kpi_directory_and_preserves_boundary_assets(
     assert _package_fingerprint(env, task_id) == fingerprint
     with session_factory() as session:
         assert session.get(TaskRecord, task_id) is not None
-        assert session.query(KpiV7MeasurementUnit).count() == unit_count
     fences = _fences(task_id)
     assert len(fences) == 1
     fence = fences[0]
-    assert fence.job_kind == "kpi_v7"
-    assert fence.scope_key == "kpi_v7"
+    assert fence.job_kind == "kpi"
+    assert fence.scope_key == "kpi"
     assert fence.status == "completed"
     assert fence.completed_at is not None
-    assert fence.paths == ["kpi/"]
+    assert fence.paths == ["kpi/", "prepared/kpi.measurement_units/"]
     assert fence.run_id
     assert fence.run_epoch >= 0
-    assert task_db.has_kpi_v7_purge_fence(task_id, run_id=fence.run_id, run_epoch=fence.run_epoch)
+
+
+def test_retention_uses_record_package_file_when_task_name_differs(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    """留存清理必须按任务记录的原始包文件名校验指纹，而不是任务名称。"""
+    env = setup_env(tmp_path, monkeypatch)
+    task_id = _seed_record(0, package_file="original-package.zip")
+    _seed_scene(env, task_id)
+    # 用与任务名和 task_id 都不同的原始包名覆盖默认夹具。
+    (env.uploads / task_id / f"{task_id}.zip").unlink()
+    (env.uploads / task_id / "original-package.zip").write_bytes(b"PK\x03\x04original-package")
+    [_seed_record(index) for index in range(1, 51)]
+
+    result = retention.cleanup()
+
+    assert task_id in result.purged_tasks
+    assert task_id not in result.failed_tasks
+    assert not (env.output / task_id / "kpi").exists()
 
 
 def test_retention_recover_half_cleaned_kpi_directory(monkeypatch, tmp_path: Path) -> None:
-    """只删了一半的 kpi/ 必须继续完成删除，且不允许暴露混合 generation。"""
+    """只删了一半的 kpi/ 必须继续完成删除。"""
     env = setup_env(tmp_path, monkeypatch)
     task_id = _seed_record(0)
     _seed_scene(env, task_id)
     [_seed_record(index) for index in range(1, 51)]
     kpi_root = env.output / task_id / "kpi"
-    (kpi_root / "current.json").unlink(missing_ok=True)
-    (kpi_root / "publish-intent.json").write_text('{"schema_version":"broken"}\n', encoding="utf-8")
+    (kpi_root / "summary.json").unlink()
 
     result = retention.cleanup()
 
     assert task_id in result.purged_tasks
     assert not kpi_root.exists()
-    fence = _fences(task_id)[0]
-    assert task_db.has_kpi_v7_purge_fence(task_id, run_id=fence.run_id, run_epoch=fence.run_epoch)
+    assert len(_fences(task_id)) == 1
 
 
 def test_retention_is_idempotent_after_completed_fence(monkeypatch, tmp_path: Path) -> None:
-    """kpi/ 已删除且精确 completed fence 成立时，重复清理不再产生新 job。"""
+    """kpi/ 已删除且精确 completed fence 成立时，重复清理不产生新 job。"""
     env = setup_env(tmp_path, monkeypatch)
     task_id = _seed_record(0)
     _seed_scene(env, task_id)
@@ -174,36 +174,13 @@ def test_retention_is_idempotent_after_completed_fence(monkeypatch, tmp_path: Pa
 
     assert task_id in first.purged_tasks
     assert task_id not in second.purged_tasks
+    assert task_id in second.already_cleaned
     assert second.job_ids == []
     assert [fence.job_id for fence in _fences(task_id)] == [fence.job_id for fence in fences]
 
 
-def test_retention_clears_stale_completed_fence_before_new_purge(monkeypatch, tmp_path: Path) -> None:
-    """KPI 目录仍存在时，新 purge 必须明确清除旧 completed fence，避免历史 fence 伪装清理态。"""
-    env = setup_env(tmp_path, monkeypatch)
-    task_id = _seed_record(0)
-    _seed_scene(env, task_id)
-    [_seed_record(index) for index in range(1, 51)]
-    task_db.mark_kpi_v7_purge_completed(
-        task_id,
-        job_id="stale-fence",
-        run_id="stale-run",
-        run_epoch=0,
-        request_fingerprint="stale",
-        paths=["kpi/"],
-    )
-
-    result = retention.cleanup()
-
-    assert task_id in result.purged_tasks
-    fences = _fences(task_id)
-    assert len(fences) == 1
-    assert fences[0].job_id != "stale-fence"
-    assert fences[0].run_id != "stale-run"
-
-
 def test_retention_is_blocked_by_exclusive_result_lock(monkeypatch, tmp_path: Path) -> None:
-    """共享 reader 或发布进程持锁时，purge 必须阻塞，不得删除 kpi/ 或写 fence。"""
+    """其他进程持锁时，purge 必须阻塞，不得删除 kpi/ 或写 fence。"""
     env = setup_env(tmp_path, monkeypatch)
     task_id = _seed_record(0)
     _seed_scene(env, task_id)

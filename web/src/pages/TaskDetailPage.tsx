@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, App, Button, Card, Collapse, Descriptions, Flex, Tag, Tabs, Typography } from "antd";
+import { Alert, Button, Card, Collapse, Descriptions, Flex, Tag, Tabs, Typography } from "antd";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  api,
-  ApiError,
   type DataPreparation,
   type PreparationItem,
   type RuleStatus,
 } from "../api/http";
-import { getKpiTaskResultV8, type KpiTaskResultV8 } from "../api/kpiV8";
+import { loadKpiTaskResult, type KpiTaskSummary } from "../api/kpi046";
 import { EmptyState, LoadErrorState, PageSkeleton } from "../components/PageState";
 import { DensitySegmented } from "../components/DensitySegmented";
 import { useTableDensity } from "../hooks/useTableDensity";
@@ -55,16 +53,13 @@ const PREPARATION_STATUS_COLORS: Record<PreparationItem["status"], string> = {
   skip: "blue",
 };
 
-const KPI_RESULT_STATUS_LABELS: Record<KpiTaskResultV8["status"], string> = {
-  ready: "结果完整",
-  partial: "部分结果",
-  failed: "执行失败",
-};
-
-const KPI_RESULT_STATUS_COLORS: Record<KpiTaskResultV8["status"], string> = {
-  ready: "success",
-  partial: "warning",
-  failed: "default",
+const KPI_RESULT_STATUS_COLORS: Record<string, string> = {
+  pass: "green",
+  warn: "gold",
+  fail: "red",
+  no_data: "default",
+  not_judged: "purple",
+  unreliable: "volcano",
 };
 
 function PreparationUnits({ preparation }: { preparation: DataPreparation }) {
@@ -103,12 +98,11 @@ export function TaskDetailPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const navigate = useNavigate();
-  const { message, modal } = App.useApp();
   const { filters, updateFilters } = useTaskDetailFilters();
   const [attentionExpanded, setAttentionExpanded] = useState(false);
-  const [kpiResult, setKpiResult] = useState<KpiTaskResultV8 | null>(null);
+  const [kpiResult, setKpiResult] = useState<KpiTaskSummary | null>(null);
   const [kpiLoading, setKpiLoading] = useState(false);
-  const [kpiError, setKpiError] = useState<{ code?: string; message: string } | null>(null);
+  const [kpiError, setKpiError] = useState<string | null>(null);
   const { density, tableSize, setDensity } = useTableDensity();
 
   const { data, loading, busy, reload } = useTaskDetailData(taskId);
@@ -134,13 +128,10 @@ export function TaskDetailPage() {
     setKpiLoading(true);
     setKpiError(null);
     try {
-      setKpiResult(await getKpiTaskResultV8(taskId));
+      setKpiResult(await loadKpiTaskResult(taskId));
     } catch (error) {
       setKpiResult(null);
-      setKpiError({
-        code: error instanceof ApiError ? error.code : undefined,
-        message: error instanceof Error ? error.message : "KPI 巡检结果加载失败",
-      });
+      setKpiError(error instanceof Error ? error.message : "KPI 巡检结果加载失败");
     } finally {
       setKpiLoading(false);
     }
@@ -160,32 +151,6 @@ export function TaskDetailPage() {
     }
     void loadKpiResult();
   }, [loadKpiResult, task?.status, user]);
-
-  const confirmKpiRebuild = useCallback(() => {
-    modal.confirm({
-      title: "重建该任务？",
-      content:
-        "将删除并重建任务输出，重新解压并重算全部规则和 KPI 快照；该操作不可撤销。原始上传包只读，不会被修改。",
-      okText: "重建",
-      okButtonProps: { danger: true },
-      cancelText: "取消",
-      onOk: async () => {
-        try {
-          await api.rebuildTask(taskId, {
-            mode: "full",
-            confirmed: true,
-            trigger_source: "ui",
-          });
-          message.success("已受理重建");
-          await reload();
-          await loadKpiResult();
-        } catch (error) {
-          message.error(error instanceof Error ? error.message : "重建失败");
-          throw error;
-        }
-      },
-    });
-  }, [loadKpiResult, message, modal, reload, taskId]);
 
   const handleStatusClick = useCallback(
     (status: RuleStatus) => {
@@ -286,55 +251,14 @@ export function TaskDetailPage() {
         }
       />
 
-      {kpiError?.code === "kpi_result_not_ready" ? (
-        <Alert
-          type="warning"
-          showIcon
-          className="task-detail-alert"
-          data-testid="task-kpi-rebuild-required"
-          message="任务结果需要重建"
-          description={
-            <span>
-              kpi_result_not_ready：{kpiError.message}。旧任务不迁移结果，需按当前配置全量重建。
-            </span>
-          }
-          action={
-            <Button danger onClick={confirmKpiRebuild}>
-              重建任务
-            </Button>
-          }
-        />
-      ) : kpiError?.code === "kpi_result_gone" ? (
-        <Alert
-          type="warning"
-          showIcon
-          className="task-detail-alert"
-          data-testid="task-kpi-cleaned"
-          message="任务数据已清理"
-          description="该任务的 KPI 结果文件已按保留策略清理，历史快照不可再查看。"
-        />
-      ) : kpiError?.code === "kpi_result_busy" ? (
-        <Alert
-          type="warning"
-          showIcon
-          className="task-detail-alert"
-          data-testid="task-kpi-busy"
-          message="KPI 结果正在发布"
-          description="结果正在发布或被其他请求占用，请稍后重试。"
-          action={
-            <Button size="small" loading={kpiLoading} onClick={() => void loadKpiResult()}>
-              重试
-            </Button>
-          }
-        />
-      ) : kpiError ? (
+      {kpiError ? (
         <Alert
           type="error"
           showIcon
           className="task-detail-alert"
           data-testid="task-kpi-load-error"
           message="KPI 巡检结果加载失败"
-          description={kpiError.message}
+          description={kpiError}
           action={
             <Button size="small" loading={kpiLoading} onClick={() => void loadKpiResult()}>
               重试
@@ -352,17 +276,23 @@ export function TaskDetailPage() {
             </Button>
           }
         >
-          <Flex align="center" gap={20} wrap>
-            <Tag color={KPI_RESULT_STATUS_COLORS[kpiResult.status]}>
-              {KPI_RESULT_STATUS_LABELS[kpiResult.status]}
+          <Flex align="center" gap={12} wrap>
+            <Tag color={KPI_RESULT_STATUS_COLORS[kpiResult.rule_status] ?? "default"}>
+              {kpiResult.rule_status}
             </Tag>
-            <Typography.Text type="secondary">
-              测量单元 {kpiResult.counts.units_total}
+            <Typography.Text>测量单元 {(kpiResult.units ?? []).length}</Typography.Text>
+            <Typography.Text>匹配文件 {kpiResult.counts?.files_matched ?? 0}</Typography.Text>
+            <Typography.Text>新识别测量单元 {kpiResult.counts?.new_candidates ?? 0}</Typography.Text>
+            <Typography.Text>新登记指标 {kpiResult.counts?.new_metrics ?? 0}</Typography.Text>
+            <Typography.Text>待确认文件 {kpiResult.counts?.files_pending_candidate ?? 0}</Typography.Text>
+          </Flex>
+          <Flex className="task-kpi-entry-second" align="center" gap={12} wrap>
+            <Typography.Text>失败对象 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.fail_objects, 0)}</Typography.Text>
+            <Typography.Text>告警对象 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.warn_objects, 0)}</Typography.Text>
+            <Typography.Text strong>
+              需处理对象{' '}
+              {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.fail_objects + unit.warn_objects, 0)}
             </Typography.Text>
-            <Typography.Text>指标结果 {kpiResult.counts.metric_results_total}</Typography.Text>
-            <Typography.Text>缺失 {kpiResult.counts.no_data_total}</Typography.Text>
-            <Typography.Text>冲突 {kpiResult.counts.conflict_total}</Typography.Text>
-            <Typography.Text strong>需要处理 {kpiResult.counts.needs_attention_total}</Typography.Text>
           </Flex>
         </Card>
       ) : null}

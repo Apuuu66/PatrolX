@@ -15,13 +15,15 @@ from sqlalchemy.orm import Session
 from app.core.dicts import load_dicts
 from app.inspectors.base import Inspector
 from app.inspectors.registry import RuleRegistry, registry
-from app.models import kpi_v6 as schemas
+from app.models import rule_assignments as schemas
 from app.models.db import (
     KpiRuleAssignmentAudit,
     KpiRuleAssignmentGlobalState,
-    KpiRuleAssignmentState,
     KpiRuleNetworkAssignment,
     session_factory,
+)
+from app.models.db import (
+    KpiRuleAssignmentState as RuleAssignmentState,
 )
 from app.services.auth import AuthSession
 
@@ -132,7 +134,7 @@ def _ensure_global_state(session: Session, now: datetime) -> KpiRuleAssignmentGl
 
 
 def _rule_revision(session: Session, rule_code: str) -> int:
-    state = session.get(KpiRuleAssignmentState, rule_code)
+    state = session.get(RuleAssignmentState, rule_code)
     return state.revision if state is not None else 0
 
 
@@ -159,8 +161,8 @@ def _assignment_item(
     *,
     updated_at: datetime | None = None,
     updated_by: str | None = None,
-) -> schemas.KpiRuleNetworkAssignmentV6:
-    return schemas.KpiRuleNetworkAssignmentV6(
+) -> schemas.RuleNetworkAssignment:
+    return schemas.RuleNetworkAssignment(
         rule_code=rule.code,
         name=rule.name,
         category=str(rule.category.value if hasattr(rule.category, "value") else rule.category),
@@ -169,9 +171,7 @@ def _assignment_item(
         description=rule.description,
         recommendation=rule.recommendation,
         assignment_state=(
-            schemas.KpiRuleAssignmentState.ASSIGNED
-            if network_element_types
-            else schemas.KpiRuleAssignmentState.UNASSIGNED
+            schemas.RuleAssignmentState.ASSIGNED if network_element_types else schemas.RuleAssignmentState.UNASSIGNED
         ),
         network_element_types=network_element_types,
         revision=revision,
@@ -186,12 +186,12 @@ def list_rule_assignments(
     page: int = 1,
     page_size: int = 20,
     network_element_type: str | None = None,
-    assignment_state: schemas.KpiRuleAssignmentState | None = None,
+    assignment_state: schemas.RuleAssignmentState | None = None,
     search: str | None = None,
     registry_override: RuleRegistry | Any | None = None,
-) -> schemas.KpiRuleNetworkAssignmentPageV6:
+) -> schemas.RuleNetworkAssignmentPage:
     """返回普通业务规则目录及当前归属，不读取旧 RuleState。"""
-    if network_element_type is not None and assignment_state == schemas.KpiRuleAssignmentState.UNASSIGNED:
+    if network_element_type is not None and assignment_state == schemas.RuleAssignmentState.UNASSIGNED:
         raise RuleAssignmentError(
             "invalid_rule_assignment_filter",
             "unassigned 筛选不能与 network_element_type 同时使用",
@@ -212,15 +212,15 @@ def list_rule_assignments(
         states = (
             {
                 row.rule_code: row
-                for row in session.query(KpiRuleAssignmentState)
-                .filter(KpiRuleAssignmentState.rule_code.in_(rule_codes))
+                for row in session.query(RuleAssignmentState)
+                .filter(RuleAssignmentState.rule_code.in_(rule_codes))
                 .all()
             }
             if rule_codes
             else {}
         )
 
-    items: list[schemas.KpiRuleNetworkAssignmentV6] = []
+    items: list[schemas.RuleNetworkAssignment] = []
     for rule in rules:
         types = assignments.get(rule.code, [])
         state = states.get(rule.code)
@@ -245,7 +245,7 @@ def list_rule_assignments(
 
     total = len(items)
     offset = (page - 1) * page_size
-    return schemas.KpiRuleNetworkAssignmentPageV6(
+    return schemas.RuleNetworkAssignmentPage(
         global_revision=global_revision,
         page=page,
         page_size=page_size,
@@ -303,9 +303,9 @@ def _upsert_rule_state(
     actor: AuthSession,
     now: datetime,
 ) -> None:
-    state = session.get(KpiRuleAssignmentState, rule_code)
+    state = session.get(RuleAssignmentState, rule_code)
     if state is None:
-        state = KpiRuleAssignmentState(
+        state = RuleAssignmentState(
             rule_code=rule_code,
             revision=revision,
             assignment_state="unassigned",
@@ -360,13 +360,11 @@ def _write_result(
     global_revision: int,
     audit_id: str,
     now: datetime,
-) -> schemas.KpiRuleAssignmentWriteResultV6:
-    return schemas.KpiRuleAssignmentWriteResultV6(
+) -> schemas.RuleAssignmentWriteResult:
+    return schemas.RuleAssignmentWriteResult(
         rule_code=rule.code,
         assignment_state=(
-            schemas.KpiRuleAssignmentState.ASSIGNED
-            if network_element_types
-            else schemas.KpiRuleAssignmentState.UNASSIGNED
+            schemas.RuleAssignmentState.ASSIGNED if network_element_types else schemas.RuleAssignmentState.UNASSIGNED
         ),
         network_element_types=network_element_types,
         revision=revision,
@@ -379,12 +377,12 @@ def _write_result(
 
 def update_rule_assignment(
     rule_code: str,
-    body: schemas.KpiRuleAssignmentPatchRequestV6,
+    body: schemas.RuleAssignmentPatchRequest,
     *,
     actor: AuthSession,
     registry_override: RuleRegistry | Any | None = None,
     source: str = "api",
-) -> schemas.KpiRuleAssignmentWriteResultV6:
+) -> schemas.RuleAssignmentWriteResult:
     """以完整集合替换一条规则的网元归属，并原子追加状态与审计。"""
     _require_admin(actor)
     rule = _rule_or_error(rule_code, registry_override)
@@ -460,12 +458,12 @@ def _batch_conflict_error(conflicts: list[dict[str, object]]) -> RuleAssignmentE
 
 
 def batch_update_rule_assignments(
-    body: schemas.KpiRuleAssignmentBatchRequestV6,
+    body: schemas.RuleAssignmentBatchRequest,
     *,
     actor: AuthSession,
     registry_override: RuleRegistry | Any | None = None,
     source: str = "api",
-) -> schemas.KpiRuleAssignmentBatchResponseV6:
+) -> schemas.RuleAssignmentBatchResponse:
     """在一个事务内原子替换多条规则归属，全局 revision 只递增一次。"""
     _require_admin(actor)
     codes = [item.rule_code for item in body.items]
@@ -516,7 +514,7 @@ def batch_update_rule_assignments(
         before_by_code = _assignments_for_rules(session, seen)
         global_state = _ensure_global_state(session, now)
         next_global_revision = global_state.revision + 1
-        results: list[schemas.KpiRuleAssignmentWriteResultV6] = []
+        results: list[schemas.RuleAssignmentWriteResult] = []
         audit_ids: list[str] = []
         for item in body.items:
             normalized = normalized_by_code[item.rule_code]
@@ -561,7 +559,7 @@ def batch_update_rule_assignments(
         global_state.revision = next_global_revision
         global_state.updated_at = now
         session.commit()
-        return schemas.KpiRuleAssignmentBatchResponseV6(
+        return schemas.RuleAssignmentBatchResponse(
             global_revision=next_global_revision,
             items=results,
             audit_ids=audit_ids,
@@ -574,14 +572,14 @@ def list_rule_assignment_audits(
     page_size: int = 20,
     rule_code: str | None = None,
     network_element_type: str | None = None,
-    result: schemas.KpiRuleAssignmentAuditResult | None = None,
-    source: schemas.KpiRuleAssignmentAuditSource | None = None,
-) -> schemas.KpiRuleAssignmentAuditPageV6:
+    result: schemas.RuleAssignmentAuditResult | None = None,
+    source: schemas.RuleAssignmentAuditSource | None = None,
+) -> schemas.RuleAssignmentAuditPage:
     """按追加时间倒序返回不可变规则归属审计。"""
     requested_type = _normalize_types([network_element_type])[0] if network_element_type is not None else None
     with session_factory() as session:
         rows = session.query(KpiRuleAssignmentAudit).all()
-    filtered: list[schemas.KpiRuleAssignmentAuditV6] = []
+    filtered: list[schemas.RuleAssignmentAudit] = []
     for row in rows:
         if rule_code is not None and row.rule_code != rule_code:
             continue
@@ -594,7 +592,7 @@ def list_rule_assignment_audits(
         if source is not None and row.source != source.value:
             continue
         filtered.append(
-            schemas.KpiRuleAssignmentAuditV6(
+            schemas.RuleAssignmentAudit(
                 audit_id=row.audit_id,
                 rule_code=row.rule_code,
                 before_network_element_types=before,
@@ -602,8 +600,8 @@ def list_rule_assignment_audits(
                 rule_revision=row.rule_revision,
                 global_revision=row.global_revision,
                 actor=row.actor,
-                source=schemas.KpiRuleAssignmentAuditSource(row.source),
-                result=schemas.KpiRuleAssignmentAuditResult(row.result),
+                source=schemas.RuleAssignmentAuditSource(row.source),
+                result=schemas.RuleAssignmentAuditResult(row.result),
                 error_code=row.error_code,
                 idempotency_key=row.idempotency_key,
                 created_at=_iso_utc(row.created_at),
@@ -612,7 +610,7 @@ def list_rule_assignment_audits(
     filtered.sort(key=lambda item: (item.created_at, item.audit_id), reverse=True)
     total = len(filtered)
     offset = (page - 1) * page_size
-    return schemas.KpiRuleAssignmentAuditPageV6(
+    return schemas.RuleAssignmentAuditPage(
         total=total,
         page=page,
         page_size=page_size,

@@ -14,7 +14,7 @@ from sqlalchemy import inspect as sa_inspect
 from app.cli import run_incremental_rebuild, run_task
 from app.inspectors.base import Inspector
 from app.inspectors.registry import registry
-from app.models import kpi_v6 as kpi_schemas
+from app.models import rule_assignments as kpi_schemas
 from app.models.db import (
     InventoryChangeAudit,
     InventoryDevice,
@@ -49,7 +49,7 @@ def _assign(rule_code: str, network_element_types: list[str]) -> None:
     item = next(candidate for candidate in current.items if candidate.rule_code == rule_code)
     rule_network_assignments.update_rule_assignment(
         rule_code,
-        kpi_schemas.KpiRuleAssignmentPatchRequestV6(
+        kpi_schemas.RuleAssignmentPatchRequest(
             expected_revision=item.revision,
             network_element_types=network_element_types,
             confirm_unassign=not network_element_types,

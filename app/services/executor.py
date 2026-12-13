@@ -16,13 +16,10 @@ from typing import Any
 from app.core.metrics import RULES_TOTAL
 from app.inspectors.base import Inspector, PrepareSpec
 from app.inspectors.registry import RuleRegistry
-from app.models.kpi_v7 import KpiUnitBundleRef
 from app.models.schemas import RuleResult, RuleStatus
 from app.services.extraction.manifest import read_manifest as read_manifest_v5
-from app.services.kpi_v7 import selector
-from app.services.kpi_v7.config_snapshot import load_config_snapshot
 from app.services.parallel import STAGE_INSPECT, STAGE_PREPARE, ParallelPolicy, StageRunner, UnitPlan
-from app.services.prepare import marker_path, rule_file_sha256
+from app.services.prepare import marker_path, prepare_cache_value
 from app.services.scanning import validate_patterns
 from app.services.unit_runtime import (
     PREPARE_FAILED,
@@ -38,10 +35,7 @@ from app.services.unit_runtime import (
     log_entry,
     make_result,
     run_inspect_call,
-    validate_bundle_refs,
 )
-
-KPI_RULE_CODE = "kpi.measurement_units"
 
 __all__ = [
     "Executor",
@@ -99,7 +93,6 @@ class Executor:
         self.collected: dict[str, RuleResult] = {}
         self.policy = policy or ParallelPolicy()
         self._worker_setup = worker_setup
-        self.bundle_refs: dict[str, tuple[KpiUnitBundleRef, ...]] = {}
 
     def extract_plan(self) -> list[str]:
         """解压阶段计划：主包最先，其余 pkg.extract.* 按 code 排序。"""
@@ -179,22 +172,6 @@ class Executor:
         """兼容内部调用；统一使用 manifest v5 审计原因构造。"""
         return build_no_match_reason(rule, ctx)
 
-    def _kpi_selected_files(self, code: str, ctx: RuleContext) -> list[Path] | None:
-        """KPI 规则接入冻结 selector；未冻结配置时保持既有匹配行为。"""
-        if code != KPI_RULE_CODE:
-            return None
-        snapshot_path = ctx.prepared_dir / code / "config-snapshot.json"
-        if not snapshot_path.is_file():
-            return None
-        snapshot = load_config_snapshot(snapshot_path)
-        selections = selector.select_measurement_units(snapshot, ctx.ensure_catalog(), task_id=ctx.task_id)
-        selected: list[Path] = []
-        for result in selections.values():
-            if result.selection is None:
-                continue
-            selected.extend(Path(item.relative_path) for item in result.selection.source_files)
-        return sorted(set(selected), key=lambda path: path.as_posix())
-
     def _plan_prepare(
         self,
         owner: Inspector,
@@ -205,7 +182,6 @@ class Executor:
     ) -> UnitPlan:
         """规划一个私有 prepare：匹配文件、缓存命中判定与载荷组装。"""
         plan = UnitPlan(unit_kind=UnitKind.PREPARE, code=prepare.code, owner_code=owner.code)
-        force_rebuild = force_rebuild or owner.code == KPI_RULE_CODE
         try:
             matched = self._matched_files(owner, ctx, sink=plan.logs)
         except ValueError:
@@ -230,12 +206,9 @@ class Executor:
             )
             return plan
 
-        # KPI 范围由 selector 在快照冻结后收敛；prepare 规划不得为并行阈值
-        # 触盘 source_patterns 覆盖的范围外 CSV。
-        if owner.code != KPI_RULE_CODE:
-            plan.matched_bytes = self._matched_bytes(ctx, matched)
+        plan.matched_bytes = self._matched_bytes(ctx, matched)
         marker = marker_path(ctx, owner.code)
-        expected_sha256 = rule_file_sha256(owner)
+        expected_sha256 = prepare_cache_value(owner, prepare.cache_signature)
         if not force_rebuild and marker.exists() and marker.read_text(encoding="utf-8") == expected_sha256:
             plan.prepare_state = PREPARE_HIT
             ctx.prepare_states[owner.code] = PREPARE_HIT
@@ -273,8 +246,12 @@ class Executor:
         """prepare 结束后由父进程写缓存 marker 与状态：worker 不写任何结果产物。"""
         if outcome.prepare_state == PREPARE_REBUILT:
             owner = self.registry.get(plan.owner_code)
-            if plan.owner_code != KPI_RULE_CODE:
-                marker_path(ctx, plan.owner_code).write_text(rule_file_sha256(owner), encoding="utf-8")
+            marker = marker_path(ctx, plan.owner_code)
+            prepare = owner.prepare
+            marker.write_text(
+                prepare_cache_value(owner, prepare.cache_signature if prepare else None),
+                encoding="utf-8",
+            )
             ctx.prepare_states[plan.owner_code] = PREPARE_REBUILT
             ctx.log(
                 "info",
@@ -318,10 +295,6 @@ class Executor:
 
         try:
             matched = self._matched_files(rule, ctx, sink=plan.logs)
-            selected = self._kpi_selected_files(code, ctx)
-            if selected is not None:
-                selected_set = set(selected)
-                matched = [path for path in matched if path in selected_set]
         except ValueError as exc:
             plan.short_circuit = build_result(
                 rule,
@@ -332,10 +305,7 @@ class Executor:
             )
             return plan
 
-        # KPI 范围由 selector 在快照冻结后收敛；inspect 规划不得为并行阈值
-        # 触盘 source_patterns 覆盖的范围外 CSV。
-        if code != KPI_RULE_CODE:
-            plan.matched_bytes = self._matched_bytes(ctx, matched)
+        plan.matched_bytes = self._matched_bytes(ctx, matched)
         plan.logs.append(
             log_entry(
                 "info",
@@ -382,29 +352,6 @@ class Executor:
         )
         return plan
 
-    def _bundle_ref_error(self, rule: Inspector, ctx: RuleContext, error: str) -> RuleResult:
-        """把父进程 bundle 校验失败转为稳定单元 error。"""
-        ctx.log("error", "bundle_ref_invalid", task_id=ctx.task_id, rule_code=rule.code, error=error)
-        return build_result(
-            rule,
-            status=RuleStatus.ERROR,
-            summary="bundle ref 校验失败",
-            duration_ms=0,
-            metadata={"error": f"bundle_ref_invalid: {error}"},
-        )
-
-    def _set_bundle_refs(
-        self, rule: Inspector, ctx: RuleContext, refs: Sequence[KpiUnitBundleRef]
-    ) -> RuleResult | None:
-        """父进程校验并保存单个 inspect 单元的 bundle refs。"""
-        try:
-            verified = validate_bundle_refs(ctx.data_dir, rule.code, refs)
-        except ValueError as exc:
-            self.bundle_refs.pop(rule.code, None)
-            return self._bundle_ref_error(rule, ctx, str(exc))
-        self.bundle_refs[rule.code] = verified
-        return None
-
     def _store_result(self, result: RuleResult, *, collect: bool = True) -> RuleResult:
         """结果收集与 RULES_TOTAL 自增只发生在父进程。"""
         if collect:
@@ -420,14 +367,10 @@ class Executor:
             return self._store_result(plan.short_circuit, collect=collect)
         rule = self.registry.get(code)
         ctx.files = [Path(item) for item in (plan.request.files if plan.request is not None else ())]
-        ctx.bundle_refs.clear()
         logs: list[dict[str, Any]] = []
         started = time.monotonic()
         result = run_inspect_call(rule, ctx, logs, started)
         flush_logs(ctx, logs)
-        validation_error = self._set_bundle_refs(rule, ctx, tuple(ctx.bundle_refs))
-        if validation_error is not None:
-            result = validation_error
         return self._store_result(result, collect=collect)
 
     def _stage_runner(self) -> StageRunner:
@@ -484,9 +427,7 @@ class Executor:
                     metadata={"error": WORKER_RESULT_MISSING},
                 )
             if outcome is not None and outcome.result is result:
-                validation_error = self._set_bundle_refs(rule, ctx, outcome.bundle_refs)
-                if validation_error is not None:
-                    result = validation_error
+                pass
             results[plan.code] = self._store_result(result)
         return results
 

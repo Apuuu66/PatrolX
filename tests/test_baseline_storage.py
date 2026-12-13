@@ -317,17 +317,19 @@ def test_single_rule_rerun_keeps_task_system_summary_only(tmp_path: Path, monkey
     run_task(SAMPLE, task_id=task_id, customer={"product": "UMF"})
     task_path = env.task_dir(task_id) / "task.json"
 
-    def metadata_size(payload: dict) -> int:
+    def metadata(payload: dict) -> dict:
         rule = next(item for item in payload["system"]["rules"] if item["code"] == "kpi.measurement_units")
-        return len(json.dumps(rule.get("metadata", {}), ensure_ascii=False))
+        return rule.get("metadata", {})
 
     before = json.loads(task_path.read_text(encoding="utf-8"))
-    assert metadata_size(before) <= 2
+    assert set(metadata(before)) == {"kpi_summary"}
+    assert set(metadata(before)["kpi_summary"]["counts"])
 
     run_single_rule("kpi.measurement_units", package=SAMPLE, task_id=task_id, product="UMF")
 
     after = json.loads(task_path.read_text(encoding="utf-8"))
-    assert metadata_size(after) <= 2
+    assert set(metadata(after)) == {"kpi_summary"}
+    assert metadata(after)["kpi_summary"]["rule_status"] == "skip"
 
 
 def test_concurrent_json_write_uses_unique_temp_files(tmp_path: Path, monkeypatch) -> None:

@@ -40,6 +40,10 @@
     .status-warn { color: #ad6800; background: #fffbe6; }
     .status-fail { color: #cf1322; background: #fff1f0; }
     .status-no_data { color: #595959; background: #f0f0f0; }
+    .status-not_judged { color: #531dab; background: #f9f0ff; }
+    .status-unreliable { color: #8c8c8c; background: #f5f5f5; }
+    .status-error { color: #595959; background: #f0f0f0; }
+    .status-skip { color: #0958d9; background: #e6f4ff; }
     code { background: #f5f5f5; padding: 1px 4px; border-radius: 3px; }
   </style>
 </head>
@@ -98,59 +102,46 @@
   </div>
   {% endif %}
 
-  {% if kpi_v8 %}
-  <h2>KPI v8 巡检结果</h2>
+  {% if kpi %}
+  <h2>KPI 巡检</h2>
   <div class="kpi">
     <div class="stats">
-      <div class="stat">测量单元 <b>{{ kpi_v8.counts.units_total }}</b> 个</div>
-      <div class="stat">指标结果 <b>{{ kpi_v8.counts.metric_results_total }}</b> 项</div>
-      <div class="stat" style="color:#ad6800">需处理 <b>{{ kpi_v8.counts.needs_attention_total }}</b> 项</div>
-      <div class="stat" style="color:#8c8c8c">无数据 <b>{{ kpi_v8.counts.no_data_total }}</b> 项</div>
-      <div class="stat" style="color:#cf1322">冲突 <b>{{ kpi_v8.counts.conflict_total }}</b> 项</div>
-      <div class="stat" style="color:#1677ff">待确认 <b>{{ kpi_v8.pending_total }}</b> 项</div>
+      <div class="stat">测量单元 <b>{{ kpi.units | length }}</b> 个</div>
+      <div class="stat">匹配文件 <b>{{ kpi.counts.files_matched or 0 }}</b> 个</div>
+      <div class="stat" style="color:#1677ff">新识别测量单元 <b>{{ kpi.counts.new_candidates or 0 }}</b> 个</div>
+      <div class="stat" style="color:#1677ff">新登记指标 <b>{{ kpi.counts.new_metrics or 0 }}</b> 个</div>
+      <div class="stat" style="color:#ad6800">待确认文件 <b>{{ kpi.counts.files_pending_candidate or 0 }}</b> 个</div>
+      <div class="stat" style="color:#8c8c8c">格式错误 <b>{{ kpi.counts.files_format_error or 0 }}</b> 个</div>
+      <div class="stat" style="color:#8c8c8c">无法识别 <b>{{ kpi.counts.files_unrecognized or 0 }}</b> 个</div>
     </div>
-    <p class="alarm-note">生成时间：{{ kpi_v8.generated_at }}。以下状态由冻结的 KPI v8 结果派生，不重建评估。</p>
-
-    {% for unit in kpi_v8.units %}
+    {% if kpi.skip_reason %}
+    <p class="alarm-note">KPI 状态：{{ kpi.rule_status }}；原因：{{ kpi.skip_reason }}</p>
+    {% endif %}
+    <p class="alarm-note">生成时间：{{ kpi.generated_at }}。以下状态由冻结的 KPI 结果派生，不重建评估。</p>
+    {% for unit in kpi.units %}
     <div class="kpi-unit">
-      <h3>{{ unit.name_zh }}<span class="kpi-status status-{{ unit.status }}">{{ unit.status }}</span></h3>
+      <h3>{{ unit.name }}<span class="kpi-status status-{{ unit.status }}">{{ unit.status }}</span></h3>
+      <p class="alarm-note">
+        周期 {{ unit.period_minutes }} 分钟 ｜ 判定指标 {{ unit.judged_metrics }} 个 ｜ 仅展示 {{ unit.display_only_metrics }} 个 ｜
+        失败对象 {{ unit.fail_objects }} 个 ｜ 告警对象 {{ unit.warn_objects }} 个 ｜ 本次新登记指标 {{ unit.new_metrics }} 个
+      </p>
       <table>
+        <tr><th>对象</th><th>状态</th><th>指标数</th><th>需关注指标</th><th>最差采样</th></tr>
+        {% for object in unit.objects %}
         <tr>
-          <th>指标列</th><th>资源</th><th>对象</th><th>值</th><th>质量</th><th>状态</th><th>证据</th>
-        </tr>
-        {% for metric in unit.metrics %}
-        <tr>
-          <td><code>{{ metric.source_column_key }}</code></td>
-          <td>{{ metric.metric_resource_id or "—" }}</td>
-          <td>{{ metric.object_name }}</td>
-          <td>{{ metric.value if metric.value is not none else "—" }}{{ (" " + metric.unit) if metric.unit else "" }}</td>
-          <td>{{ metric.quality.reliable_rows }}/{{ metric.quality.total_rows }} 可靠</td>
-          <td><span class="kpi-status status-{{ metric.status }}">{{ metric.status }}</span></td>
-          <td><code>{{ metric.evidence_path }}</code></td>
+          <td><code>{{ object.object_key }}</code></td>
+          <td><span class="kpi-status status-{{ object.status }}">{{ object.status }}</span></td>
+          <td>{{ object.metric_count }}</td>
+          <td>{{ object.attention_metrics | join("、") or "—" }}</td>
+          <td>{{ object.attention_samples | join("；") or "—" }}</td>
         </tr>
         {% endfor %}
       </table>
+      {% if unit.objects_truncated %}
+      <p class="alarm-note">对象状态仅显示前 20 个；完整明细见 KPI 结果页。</p>
+      {% endif %}
     </div>
     {% endfor %}
-
-    {% if kpi_v8.actions %}
-    <h3>需处理项</h3>
-    <table>
-      <tr><th>测量单元</th><th>指标</th><th>对象</th><th>状态</th><th>建议证据</th></tr>
-      {% for action in kpi_v8.actions %}
-      <tr>
-        {% set owner = kpi_v8.units | selectattr("metrics", "defined") | list %}
-        <td>
-          {% for unit in kpi_v8.units if action in unit.metrics %}{{ unit.name_zh }}{% endfor %}
-        </td>
-        <td><code>{{ action.source_column_key }}</code></td>
-        <td>{{ action.object_name }}</td>
-        <td><span class="kpi-status status-{{ action.status }}">{{ action.status }}</span></td>
-        <td><code>{{ action.evidence_path }}</code></td>
-      </tr>
-      {% endfor %}
-    </table>
-    {% endif %}
   </div>
   {% endif %}
 

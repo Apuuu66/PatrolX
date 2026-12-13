@@ -1,13 +1,9 @@
-import { configure, render, screen, waitFor, within } from "@testing-library/react";
+import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
-import type {
-  KpiMeasurementUnitV8,
-  KpiObservedColumnV8,
-  KpiPendingItemV8,
-} from "../api/kpiV8";
+import type { KpiCandidate, KpiMetric, KpiTag, KpiUnit } from "../api/kpi046";
 import { MeasurementUnitsPage } from "./MeasurementUnitsPage";
 
 configure({ asyncUtilTimeout: 5000 });
@@ -27,136 +23,149 @@ vi.mock("../auth/AuthContext", () => ({
 }));
 
 const mocks = vi.hoisted(() => ({
-  create: vi.fn(),
-  ignore: vi.fn(),
-  listPending: vi.fn(),
+  listCandidates: vi.fn(),
   listUnits: vi.fn(),
-  resolve: vi.fn(),
-  restore: vi.fn(),
-  update: vi.fn(),
+  suggestUnitCode: vi.fn(),
+  confirmCandidate: vi.fn(),
+  ignoreCandidate: vi.fn(),
+  restoreCandidate: vi.fn(),
+  patchUnit: vi.fn(),
+  disableUnit: vi.fn(),
+  listUnitMetrics: vi.fn(),
+  putThreshold: vi.fn(),
+  listTagOptions: vi.fn(),
+  setMetricTags: vi.fn(),
 }));
 
-vi.mock("../api/kpiV8", async () => {
-  const actual = await vi.importActual<typeof import("../api/kpiV8")>("../api/kpiV8");
-  return {
-    ...actual,
-    createKpiMeasurementUnitV8: mocks.create,
-    ignoreKpiUnitColumnV8: mocks.ignore,
-    listKpiMeasurementUnitsV8: mocks.listUnits,
-    listKpiPendingItemsV8: mocks.listPending,
-    resolveKpiPendingItemV8: mocks.resolve,
-    restoreKpiUnitColumnV8: mocks.restore,
-    updateKpiMeasurementUnitV8: mocks.update,
-  };
-});
+vi.mock("../api/kpi046", () => ({
+  listKpiCandidates: mocks.listCandidates,
+  listKpiUnits: mocks.listUnits,
+  suggestKpiCandidateUnitCode: mocks.suggestUnitCode,
+  confirmKpiCandidate: mocks.confirmCandidate,
+  ignoreKpiCandidate: mocks.ignoreCandidate,
+  restoreKpiCandidate: mocks.restoreCandidate,
+  patchKpiUnit: mocks.patchUnit,
+  disableKpiUnit: mocks.disableUnit,
+  listKpiUnitMetrics: mocks.listUnitMetrics,
+  putKpiThreshold: mocks.putThreshold,
+  patchKpiMetric: mocks.patchMetric,
+  enableKpiUnit: mocks.enableUnit,
+  listKpiTagOptions: mocks.listTagOptions,
+  setKpiMetricTags: mocks.setMetricTags,
+}));
 
-function makeColumn(values: Partial<KpiObservedColumnV8> = {}): KpiObservedColumnV8 {
-  return {
-    source_column_key: "cpu_util",
-    raw_header: "CPU_UTIL",
-    semantic_key: "cpu_util",
-    display_unit: "%",
-    matched_metric_resource_id: "ME_211",
-    match_state: "matched",
-    ignored: false,
-    source_files: ["kpi/pod_metric_unit_15m_0.csv"],
-    data_status: "with_data",
-    ...values,
-  };
+function page<T>(items: T[], total = items.length) {
+  return { items, total, page: 1, page_size: 10 };
 }
 
-function makeUnit(values: Partial<KpiMeasurementUnitV8> = {}): KpiMeasurementUnitV8 {
+function makeCandidate(values: Partial<KpiCandidate> = {}): KpiCandidate {
   return {
-    unit_id: "MU_POD_METRIC_UNIT",
-    code: "MU_POD_METRIC_UNIT",
+    name_norm: "container_metric_unit",
+    display_name: "Container Metric Unit",
+    status: "pending",
+    unit_id: null,
+    network_element_types: ["UMF"],
+    first_seen_at: "2026-12-14T09:32:00Z",
+    last_seen_at: "2026-12-14T10:20:00Z",
+    occurrence_count: 2,
+    example_path: "kpi/ne331_Container_Metric_Unit_5_0_20261214092800.csv",
+    last_task_id: "task-1",
+    ...values,
+  } as unknown as KpiCandidate;
+}
+
+function makeUnit(values: Partial<KpiUnit> = {}): KpiUnit {
+  return {
+    unit_id: "pod_unit",
+    unit_code: "pod_metric_unit",
     name_zh: "Pod 指标单元",
     name_en: "Pod Metric Unit",
-    fragment: "pod_metric_unit",
-    fragment_override: false,
+    network_element_types: ["UMF"],
     enabled: true,
-    observed_columns: [makeColumn()],
-    last_matched_file_count: 4,
-    created_at: "2026-12-03T00:00:00Z",
-    updated_at: "2026-12-03T00:00:00Z",
+    source: "confirm",
+    revision: 3,
+    created_by: "admin",
+    updated_by: "admin",
+    created_at: "2026-12-14T10:00:00Z",
+    updated_at: "2026-12-14T10:02:00Z",
+    aliases: [
+      {
+        alias_id: "alias-1",
+        unit_id: "pod_unit",
+        name_raw: "Pod Unit",
+        name_norm: "pod_unit",
+        created_at: "2026-12-14T10:00:00Z",
+      },
+    ],
+    metric_count: 2,
+    judged_metric_count: 1,
     ...values,
-  };
+  } as unknown as KpiUnit;
 }
 
-function makePending(values: Partial<KpiPendingItemV8> = {}): KpiPendingItemV8 {
+function makeTag(values: Partial<KpiTag> = {}): KpiTag {
   return {
-    item_id: "pending-1",
-    kind: "metric_conflict",
-    task_id: "task-1",
-    title: "CPU_UTIL 存在多个资源命中",
-    detail: "请确认资源后再参与后续判定",
-    payload: { unit_id: "MU_POD_METRIC_UNIT" },
-    status: "open",
-    created_at: "2026-12-03T00:00:00Z",
+    tag_id: "tag-1",
+    preset_key: "core_metric",
+    name: "核心指标",
+    color: "#722ED1",
+    sort_order: 30,
+    enabled: true,
+    created_at: "2026-12-14T10:00:00Z",
+    updated_at: "2026-12-14T10:00:00Z",
     ...values,
-  };
+  } as unknown as KpiTag;
 }
 
-const podUnit = makeUnit({
-  observed_columns: [
-    makeColumn(),
-    makeColumn({
-      source_column_key: "NEW_COLUMN",
-      raw_header: "NEW_COLUMN",
-      semantic_key: "new_column",
-      matched_metric_resource_id: null,
-      match_state: "discovered",
-      display_unit: null,
-      ignored: false,
-    }),
-    makeColumn({
-      source_column_key: "NOISY",
-      raw_header: "NOISY",
-      semantic_key: "noisy",
-      matched_metric_resource_id: null,
-      match_state: "conflict",
-      display_unit: null,
-      ignored: false,
-    }),
-    makeColumn({
-      source_column_key: "DISABLED",
-      raw_header: "DISABLED",
-      semantic_key: "disabled",
-      matched_metric_resource_id: "ME_212",
-      match_state: "ignored",
-      ignored: true,
-    }),
-  ],
-});
+function makeMetric(values: Partial<KpiMetric> = {}): KpiMetric {
+  return {
+    metric_id: "metric-cpu",
+    unit_id: "pod_unit",
+    column_name: "CPU Usage(%)",
+    column_norm: "cpu_usage",
+    display_name: "CPU Usage(%)",
+    lookup_metric_id: null,
+    name_zh: null,
+    unit_text: "%",
+    ignored: false,
+    first_seen_at: "2026-12-14T10:00:00Z",
+    last_seen_at: "2026-12-14T10:00:00Z",
+    last_task_id: "task-1",
+    threshold: { comparison: "above", warn_value: 90, fail_value: 95, revision: 2 },
+    tags: [],
+    ...values,
+  } as unknown as KpiMetric;
+}
+
+const podUnit = makeUnit();
 const containerUnit = makeUnit({
-  unit_id: "MU_CONTAINER_METRIC_UNIT",
-  code: "MU_CONTAINER_METRIC_UNIT",
-  name_zh: "Container 指标单元",
+  unit_id: "container_unit",
+  unit_code: "container_metric_unit",
+  name_zh: "容器指标单元",
   name_en: "Container Metric Unit",
-  fragment: "container_metric_unit",
-  enabled: false,
-  last_matched_file_count: 0,
-  observed_columns: [makeColumn({ source_column_key: "MEM", raw_header: "MEM_UTIL" })],
+  revision: 1,
+  metric_count: 3,
+  judged_metric_count: 0,
 });
+const pendingCandidate = makeCandidate();
 
-const pendingItem = makePending();
+function installHappyPath() {
+  mocks.listCandidates.mockResolvedValue(page([pendingCandidate]));
+  mocks.listUnits.mockResolvedValue(page([podUnit, containerUnit]));
+}
 
-function installHappyPath(options: {
-  units?: KpiMeasurementUnitV8[];
-  pending?: KpiPendingItemV8[];
-} = {}) {
-  const units = options.units ?? [podUnit, containerUnit];
-  const pending = options.pending ?? [pendingItem];
-  mocks.listUnits.mockResolvedValue({
-    items: units,
-    page: 1,
-    page_size: 200,
-    total: units.length,
-  });
-  mocks.listPending.mockResolvedValue({
-    items: pending,
-    page: 1,
-    page_size: 200,
-    total: pending.length,
+async function chooseSelectOption(label: string, option: string) {
+  const user = userEvent.setup();
+  const combobox = screen.getByRole("combobox", { name: label });
+  const selector = combobox.closest(".ant-select")?.querySelector(".ant-select-selector");
+  expect(selector).not.toBeNull();
+  fireEvent.mouseDown(selector as Element);
+  const optionLabel = await screen.findByTitle(option);
+  const optionItem = optionLabel.closest(".ant-select-item-option");
+  expect(optionItem).not.toBeNull();
+  await user.click(optionItem as Element);
+  await waitFor(() => {
+    expect(combobox.closest(".ant-select")?.textContent).toContain(option);
   });
 }
 
@@ -172,103 +181,153 @@ beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset());
   authState.user = { username: "admin", role: "admin" };
   authState.canWrite = true;
+  installHappyPath();
+  mocks.suggestUnitCode.mockResolvedValue("container_metric_unit");
+  mocks.confirmCandidate.mockResolvedValue({
+    unit: containerUnit,
+    candidate: { ...pendingCandidate, status: "confirmed", unit_id: containerUnit.unit_id },
+  });
+  mocks.listUnitMetrics.mockResolvedValue(
+    page([makeMetric(), makeMetric({ metric_id: "metric-mem", column_name: "Memory Usage(%)", threshold: null })]),
+  );
+  mocks.putThreshold.mockResolvedValue(makeMetric());
+  const coreTag: KpiTag = {
+    tag_id: "tag-core",
+    preset_key: "core_metric",
+    name: "核心指标",
+    color: "#722ED1",
+    sort_order: 30,
+    enabled: true,
+    created_at: "2026-12-14T00:00:00Z",
+    updated_at: "2026-12-14T00:00:00Z",
+  };
+  mocks.listTagOptions.mockResolvedValue([coreTag]);
+  mocks.setMetricTags.mockResolvedValue(makeMetric());
 });
 
-describe("MeasurementUnitsPage v8", () => {
-  it("展示动态测量单元、观测指标列和待处理总览", async () => {
-    installHappyPath();
+describe("MeasurementUnitsPage 046", () => {
+  it("展示候选去重结果、全局单元统计与基础信息", async () => {
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "Pod 指标单元" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Container 指标单元" })).toBeTruthy();
-    expect(screen.getByTestId("kpi-v8-unit-total").textContent).toBe("2");
-    expect(screen.getByTestId("kpi-v8-unit-enabled").textContent).toBe("1");
-    expect(screen.getByTestId("kpi-v8-pending-total").textContent).toBe("1");
-    expect(screen.getByText("CPU_UTIL")).toBeTruthy();
-    expect(screen.getByText("NEW_COLUMN")).toBeTruthy();
-    expect(screen.getByText("4 个最近匹配文件")).toBeTruthy();
-    expect(screen.getAllByText(/资源目录只描述资源本身，不建立单元与指标关系/).length).toBeGreaterThan(0);
-    expect(mocks.listUnits).toHaveBeenCalledWith({ page: 1, page_size: 200 });
-    expect(mocks.listPending).toHaveBeenCalledWith({ page: 1, page_size: 200, status: "open" });
+    expect(await screen.findByTestId("kpi046-unit-total").then((node) => node.textContent)).toBe("2");
+    expect(screen.getByTestId("kpi046-pending-total").textContent).toBe("1");
+    expect(screen.getByTestId("kpi046-candidate-row").textContent).toContain("Container Metric Unit");
+    expect(screen.getByTestId("kpi046-candidate-row").textContent).toContain("2 次");
+    expect(screen.getByTestId("kpi046-unit-row-pod_unit").textContent).toContain("pod_metric_unit");
+    expect(screen.getByTestId("kpi046-unit-row-pod_unit").textContent).toContain("UMF");
+    expect(screen.getByTestId("kpi046-unit-row-pod_unit").textContent).toContain("判定 1");
   });
 
-  it("管理员可修改文件识别片段并提示影响范围", async () => {
-    installHappyPath();
-    const updated = { ...podUnit, fragment: "pod_prod", fragment_override: true };
-    mocks.update.mockResolvedValue(updated);
+  it("确认候选为新建测量单元时使用建议编码并选择归属网元类型", { timeout: 12000 }, async () => {
+    const user = userEvent.setup();
     renderPage();
 
-    const card = (await screen.findByRole("region", { name: /Pod 指标单元/ })).closest(
-      "[data-testid='kpi-v8-unit-card']",
-    ) as HTMLElement;
-    await userEvent.click(within(card).getByRole("button", { name: "编辑片段" }));
-    const input = within(card).getByLabelText("文件识别片段");
-    await userEvent.clear(input);
-    await userEvent.type(input, "pod_prod");
-    await userEvent.click(within(card).getByRole("button", { name: "保存片段" }));
+    await screen.findByTestId("kpi046-candidate-row");
+    await user.click(within(screen.getByTestId("kpi046-candidate-row")).getByRole("button", { name: "确认为新单元" }));
+    expect(await screen.findByText("确认测量单元")).toBeTruthy();
+    expect((await screen.findByTestId("kpi046-suggested-code")).textContent).toContain("container_metric_unit");
+    await chooseSelectOption("归属网元类型", "UMF");
+    await user.click(screen.getByRole("button", { name: "确认并启用" }));
 
     await waitFor(() =>
-      expect(mocks.update).toHaveBeenCalledWith("MU_POD_METRIC_UNIT", {
-        fragment: "pod_prod",
-        fragment_override: true,
+      expect(mocks.confirmCandidate).toHaveBeenCalledWith("container_metric_unit", {
+        mode: "create",
+        unit_code: "container_metric_unit",
+        name_zh: null,
+        name_en: "Container Metric Unit",
+        network_element_types: ["UMF"],
+        actor: "admin",
       }),
     );
-    expect(await within(card).findByText("pod_prod")).toBeTruthy();
-    expect(within(card).getByText(/影响后续任务文件匹配/)).toBeTruthy();
+    await waitFor(() => expect(mocks.listCandidates).toHaveBeenCalledTimes(2));
   });
 
-  it("管理员可忽略冲突列并恢复已忽略列", async () => {
-    installHappyPath();
-    const updated = {
-      ...podUnit,
-      observed_columns: podUnit.observed_columns.map((column) =>
-        column.source_column_key === "NOISY" ? { ...column, ignored: true } : column,
-      ),
-    };
-    mocks.ignore.mockResolvedValue(updated);
-    mocks.restore.mockResolvedValue(podUnit);
+  it("在单元详情中查看指标并设置直接阈值", { timeout: 12000 }, async () => {
+    const user = userEvent.setup();
     renderPage();
 
-    const card = (await screen.findByRole("region", { name: /Pod 指标单元/ })).closest(
-      "[data-testid='kpi-v8-unit-card']",
-    ) as HTMLElement;
-    await userEvent.click(within(card).getByRole("button", { name: "忽略 NOISY" }));
-    await waitFor(() => expect(mocks.ignore).toHaveBeenCalledWith("MU_POD_METRIC_UNIT", "NOISY"));
-    expect(await within(card).findByText("已忽略")).toBeTruthy();
+    await screen.findByTestId("kpi046-unit-row-pod_unit");
+    fireEvent.click(within(screen.getByTestId("kpi046-unit-row-pod_unit")).getByRole("button", { name: /^指\s*标$/ }));
 
-    await userEvent.click(within(card).getByRole("button", { name: "恢复 NOISY" }));
-    await waitFor(() => expect(mocks.restore).toHaveBeenCalledWith("MU_POD_METRIC_UNIT", "NOISY"));
-    expect(await within(card).findByText("冲突")).toBeTruthy();
-  });
+    expect((await screen.findByTestId("kpi046-metric-row-metric-cpu")).textContent).toContain("CPU Usage(%)");
+    expect(screen.getByTestId("kpi046-metric-row-metric-cpu").textContent).toContain("warn>=90 fail>=95");
+    expect(screen.getByTestId("kpi046-metric-row-metric-mem").textContent).toContain("未判定");
 
-  it("可忽略待处理项并刷新总览", async () => {
-    installHappyPath();
-    mocks.resolve.mockResolvedValue({ ...pendingItem, status: "ignored" });
-    renderPage();
-
-    await screen.findByTestId("kpi-v8-pending-list");
-    await userEvent.click(screen.getByRole("button", { name: "忽略 CPU_UTIL 存在多个资源命中" }));
+    fireEvent.click(within(screen.getByTestId("kpi046-metric-row-metric-cpu")).getByRole("button", { name: /^阈\s*值$/ }));
+    fireEvent.change(screen.getByLabelText("告警值"), { target: { value: "88" } });
+    fireEvent.click(screen.getByRole("button", { name: /^保\s*存\s*阈\s*值$/ }));
 
     await waitFor(() =>
-      expect(mocks.resolve).toHaveBeenCalledWith("pending-1", {
-        action: "ignore",
-        note: "由测量单元页标记忽略",
+      expect(mocks.putThreshold).toHaveBeenCalledWith("metric-cpu", {
+        comparison: "above",
+        warn_value: 88,
+        fail_value: 95,
+        actor: "admin",
       }),
     );
-    await waitFor(() => expect(mocks.listUnits).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(mocks.listPending).toHaveBeenCalledTimes(2));
   });
 
-  it("viewer 只读，不展示治理操作", async () => {
-    authState.user = { username: "viewer", role: "viewer" };
+  it("维护指标的标签字典", { timeout: 12000 }, async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByTestId("kpi046-unit-row-pod_unit");
+    fireEvent.click(within(screen.getByTestId("kpi046-unit-row-pod_unit")).getByRole("button", { name: /^指\s*标$/ }));
+    await screen.findByTestId("kpi046-metric-row-metric-cpu");
+
+    fireEvent.click(within(screen.getByTestId("kpi046-metric-row-metric-cpu")).getByRole("button", { name: /^标\s*签$/ }));
+    const combobox = await screen.findByRole("combobox", { name: "指标标签" });
+    const selector = combobox.closest(".ant-select")?.querySelector(".ant-select-selector");
+    expect(selector).not.toBeNull();
+    fireEvent.mouseDown(selector as Element);
+    const optionLabels = await screen.findAllByTitle("核心指标");
+    const optionItem = optionLabels
+      .map((label) => label.closest(".ant-select-item-option"))
+      .find(Boolean);
+    expect(optionItem).not.toBeNull();
+    fireEvent.click(optionItem as Element);
+    fireEvent.click(screen.getByRole("button", { name: /^保\s*存\s*标\s*签$/ }));
+
+    await expect(mocks.setMetricTags).toHaveBeenCalledWith("metric-cpu", { tag_ids: ["tag-core"], actor: "admin" });
+    await waitFor(() => expect(mocks.listUnitMetrics).toHaveBeenCalledTimes(2));
+  });
+
+  it("维护单元归属网元类型、别名并停用单元", { timeout: 12000 }, async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByTestId("kpi046-unit-row-pod_unit");
+    await user.click(within(screen.getByTestId("kpi046-unit-row-pod_unit")).getByRole("button", { name: /^编\s*辑$/ }));
+    await user.clear(screen.getByLabelText("别名"));
+    await user.type(screen.getByLabelText("别名"), "Pod Unit, POD");
+    await user.click(screen.getByRole("button", { name: "保存单元" }));
+
+    await waitFor(() =>
+      expect(mocks.patchUnit).toHaveBeenCalledWith("pod_unit", {
+        name_zh: "Pod 指标单元",
+        name_en: "Pod Metric Unit",
+        aliases: ["Pod Unit", "POD"],
+        network_element_types: ["UMF"],
+        actor: "admin",
+      }),
+    );
+
+    const containerRow = screen.getByTestId("kpi046-unit-row-container_unit");
+    await waitFor(() => {
+      const button = within(containerRow).getByRole("button", { name: /^停\s*用$/ });
+      expect(button.hasAttribute("disabled")).toBe(false);
+    });
+    await user.click(within(containerRow).getByRole("button", { name: /^停\s*用$/ }));
+    await waitFor(() => expect(mocks.disableUnit).toHaveBeenCalledWith("container_unit", "admin"));
+  });
+
+  it("只读用户不显示候选确认、单元维护和阈值操作", { timeout: 12000 }, async () => {
     authState.canWrite = false;
-    installHappyPath();
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "Pod 指标单元" })).toBeTruthy();
-    expect(screen.queryAllByRole("switch")).toHaveLength(0);
-    expect(screen.queryByRole("button", { name: "编辑片段" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /忽略 NOISY/ })).toBeNull();
-    expect(screen.getAllByText("只读").length).toBeGreaterThan(0);
+    await screen.findByTestId("kpi046-candidate-row");
+    expect(screen.queryByRole("button", { name: "确认为新单元" })).toBeNull();
+    expect(within(screen.getByTestId("kpi046-unit-row-pod_unit")).queryByRole("button", { name: /^编\s*辑$/ })).toBeNull();
+    expect(within(screen.getByTestId("kpi046-unit-row-pod_unit")).queryByRole("button", { name: /^阈\s*值$/ })).toBeNull();
   });
 });

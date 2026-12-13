@@ -12,13 +12,14 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
+from pydantic import TypeAdapter
 
 from app import __version__
 from app.api.errors import AppError
-from app.api.router import router, v1_router, v3_router, v7_router, v8_router
+from app.api.router import router, v1_router, v3_router
 from app.core.logging import configure_logging, get_logger
 from app.core.metrics import render_metrics
-from app.models.schemas import Error
+from app.models.schemas import Error, Product, TaskConflictCode, TaskCreateErrorCode
 from app.services.auth import AuthError
 from app.services.bootstrap import initialize_runtime_database
 
@@ -59,8 +60,6 @@ def create_app() -> FastAPI:
     app.include_router(v1_router)
     app.include_router(router)
     app.include_router(v3_router)
-    app.include_router(v7_router)
-    app.include_router(v8_router)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     default_openapi = app.openapi
@@ -70,6 +69,11 @@ def create_app() -> FastAPI:
         components = schema.setdefault("components", {})
         schemes = components.setdefault("securitySchemes", {})
         schemes.setdefault("bearerAuth", {"type": "http", "scheme": "bearer"})
+        # FastAPI 只为路由引用生成 Schema；创建任务错误与 Product 枚举由稳定契约模型冻结，
+        # 显式注册保证客户端生成器与错误描述使用同一来源。
+        schemas = components.setdefault("schemas", {})
+        for contract_enum in (Product, TaskCreateErrorCode, TaskConflictCode):
+            schemas.setdefault(contract_enum.__name__, TypeAdapter(contract_enum).json_schema())
         return schema
 
     app.openapi = custom_openapi  # type: ignore[method-assign]

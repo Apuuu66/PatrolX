@@ -14,16 +14,9 @@ from fastapi import Path as PathParam
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BeforeValidator, ValidationError
 
-from app.api import kpi_v7, rule_network_assignments_v2
+from app.api import kpi as kpi_v1
+from app.api import rule_network_assignments_v2
 from app.api.errors import AppError
-from app.api.kpi_v7 import audits, baselines, config, evidence, imports, results, tags
-from app.api.kpi_v8 import compat as kpi_v8_compat
-from app.api.kpi_v8 import config as kpi_v8_config
-from app.api.kpi_v8 import discovered as kpi_v8_discovered
-from app.api.kpi_v8 import pending as kpi_v8_pending
-from app.api.kpi_v8 import resources as kpi_v8_resources
-from app.api.kpi_v8 import results as kpi_v8_results
-from app.api.kpi_v8 import units as kpi_v8_units
 from app.cli import generate_task_id
 from app.core.checksum import sha256_file
 from app.core.config import settings
@@ -33,6 +26,7 @@ from app.models.schemas import (
     DictItem,
     DictsResponse,
     DictUpdateRequest,
+    Error,
     InspectionTask,
     InspectorInfo,
     InspectorState,
@@ -107,26 +101,10 @@ OptionalIntQuery = Annotated[int | None, BeforeValidator(_parse_optional_int_que
 
 
 v1_router = APIRouter(prefix="/api/v1")
+v1_router.include_router(kpi_v1.router)
 router = APIRouter(prefix="/api/v2")
 router.include_router(rule_network_assignments_v2.router)
 v3_router = APIRouter(prefix="/api/v3")
-v7_router = APIRouter(prefix="/api/v7")
-v7_router.include_router(kpi_v7.router)
-v7_router.include_router(imports.router)
-v7_router.include_router(results.router)
-v7_router.include_router(evidence.router)
-v7_router.include_router(config.router)
-v7_router.include_router(audits.router)
-v7_router.include_router(baselines.router)
-v7_router.include_router(tags.router)
-v8_router = APIRouter(prefix="/api/v8")
-v8_router.include_router(kpi_v8_resources.router)
-v8_router.include_router(kpi_v8_discovered.router)
-v8_router.include_router(kpi_v8_config.router)
-v8_router.include_router(kpi_v8_units.router)
-v8_router.include_router(kpi_v8_compat.router)
-v8_router.include_router(kpi_v8_pending.router)
-v8_router.include_router(kpi_v8_results.router)
 DICT_NAMES = ("province", "operator", "product")
 SCENE_CLEANED_REPORT_MESSAGE = "报告已随磁盘现场清理，不可查看；任务详情、规则结果与 KPI 等核心数据仍可在界面查询"
 SCENE_CLEANED_LOG_MESSAGE = "执行日志不入库，已随磁盘现场清理，不可查看"
@@ -359,7 +337,44 @@ def _resolve_existing_task(
     return TaskCreated(task_id=task_id)
 
 
-@v3_router.post("/tasks", response_model=TaskCreated, status_code=202, operation_id="createTaskV3")
+@v3_router.post(
+    "/tasks",
+    response_model=TaskCreated,
+    status_code=202,
+    operation_id="createTaskV3",
+    responses={
+        "400": {
+            "description": (
+                "上传元数据不合法。巡检包缺少省份、运营商或 product，product 或日志包规则适用网元类型"
+                "不在运行时字典中；日志包携带 province、operator、product；或巡检包携带"
+                "rule_network_element_type 时拒绝创建。"
+            ),
+            "model": Error,
+            "x-error-codes": [
+                "missing_province",
+                "missing_operator",
+                "missing_product",
+                "invalid_product",
+                "invalid_rule_network_element_type",
+                "metadata_not_applicable",
+            ],
+        },
+        "409": {
+            "description": (
+                "同名任务冲突，严格按 checksum → package_kind → product → rule_network_element_type"
+                "顺序判定，前项不一致即返回，不再比较后续字段。checksum 不一致返回"
+                "package_checksum_conflict；包类型、product 或规则适用网元类型不一致分别返回对应冲突码。"
+            ),
+            "model": Error,
+            "x-error-codes": [
+                "package_checksum_conflict",
+                "package_kind_conflict",
+                "package_product_conflict",
+                "package_rule_network_element_type_conflict",
+            ],
+        },
+    },
+)
 async def create_task_v3(
     response: Response,
     package_file: UploadFile = File(...),
@@ -367,8 +382,16 @@ async def create_task_v3(
     name: str | None = Form(None),
     province: str | None = Form(None),
     operator: str | None = Form(None),
-    product: str | None = Form(None),
-    rule_network_element_type: str | None = Form(None),
+    product: str | None = Form(
+        None,
+        description=(
+            "inspection 条件必填；值执行 trim().upper() 后只允许运行时网元类型字典值，log_supplement 必须为空。"
+        ),
+    ),
+    rule_network_element_type: str | None = Form(
+        None,
+        description=("log_supplement 可选；inspection 禁止携带非空值。"),
+    ),
 ) -> TaskCreated:
     """创建 v3 任务；版本和设备身份不允许人工输入。"""
     filename = PureWindowsPath(package_file.filename or "package.zip").name or "package.zip"
@@ -555,7 +578,12 @@ def list_tasks_v2(
     return TaskListResponse(items=items, total=total, page=page, page_size=page_size)
 
 
-@router.patch("/tasks/{task_id}/device-id", response_model=TaskSummary, operation_id="updateTaskDeviceIdV2")
+@router.patch(
+    "/tasks/{task_id}/device-id",
+    response_model=TaskSummary,
+    operation_id="updateTaskDeviceIdV2",
+    responses={"400": {"description": "device_not_found", "model": Error}},
+)
 def update_task_device_id_v2(
     task_id: str = PathParam(),
     body: TaskDeviceIdUpdateRequest = ...,
@@ -612,7 +640,13 @@ def delete_task_v2(task_id: str = PathParam()) -> Response:
     return Response(status_code=204)
 
 
-@router.post("/tasks/{task_id}/rerun", response_model=TaskCreated, status_code=202, operation_id="rerunTaskV2")
+@router.post(
+    "/tasks/{task_id}/rerun",
+    response_model=TaskCreated,
+    status_code=202,
+    operation_id="rerunTaskV2",
+    responses={"410": {"description": "任务磁盘现场已按留存策略清理", "model": Error}},
+)
 def rerun_task_v2(
     task_id: str = PathParam(),
     body: RerunRequest | None = None,
@@ -638,6 +672,7 @@ def rerun_task_v2(
     response_model=TaskCreated,
     status_code=202,
     operation_id="rebuildTaskV2",
+    responses={"410": {"description": "任务磁盘现场已按留存策略清理", "model": Error}},
 )
 def rebuild_task_v2(
     response: Response,
@@ -654,7 +689,12 @@ def rebuild_task_v2(
     return TaskCreated(task_id=task_id)
 
 
-@router.get("/tasks/{task_id}/report", response_class=HTMLResponse, operation_id="getReportV2")
+@router.get(
+    "/tasks/{task_id}/report",
+    response_class=HTMLResponse,
+    operation_id="getReportV2",
+    responses={"410": {"description": "任务磁盘现场已按留存策略清理", "model": Error}},
+)
 def get_report_v2(task_id: str = PathParam()) -> HTMLResponse:
     report = settings.output / task_id / "report.html"
     if not report.exists():
@@ -664,7 +704,12 @@ def get_report_v2(task_id: str = PathParam()) -> HTMLResponse:
     return HTMLResponse(report.read_text(encoding="utf-8"))
 
 
-@router.get("/tasks/{task_id}/logs", response_model=TaskLogs, operation_id="getTaskLogsV2")
+@router.get(
+    "/tasks/{task_id}/logs",
+    response_model=TaskLogs,
+    operation_id="getTaskLogsV2",
+    responses={"410": {"description": "任务磁盘现场已按留存策略清理", "model": Error}},
+)
 def get_task_logs_v2(task_id: str = PathParam()) -> TaskLogs:
     log_file = settings.output / task_id / "execution.log"
     if not log_file.exists():

@@ -154,25 +154,41 @@ alarm_history_202609010101137101.zip
 
 ### 性能包
 
+`PerfResult_*.zip` 和 `kpi/*.csv` 都由 `kpi.measurement_units` 处理。CSV 允许表头前存在元数据行；
+元数据行、周期列、时间列和质量列必须按 `deploy/config/kpi_formats.yaml` 定位，不使用固定下标。
+`Period(Minute)` 之后的全部列都是测量指标，列名与顺序可变化。
+
+当前 046 代表包由 `tests/fixtures/make_real_package.py` 生成：
+
 ```text
-PerfResult_202609010101137101.zip
-├── ne333_Call_Session_API_Statistics_5_0_202609020000.csv
-├── ne333_Call_Session_API_Statistics_15_0_202609020000.csv
-├── ne333_Call_Session_API_Statistics_30_0_202609020000.csv
-├── ne333_Call_Session_API_Statistics_60_0_202609020000.csv
-├── ne333_Container_Metric_Unit_5_0_202609020000.csv
-└── ne333_Container_Metric_Unit_15_0_202609020000.csv
+KPI_046_Unit_Base_UMF_20261214.zip
+└── kpi/
+    ├── ne333_Call_Session_5_0_15_0_202612140900.csv
+    ├── ne333_Call_Session_5_1_15_1_202612140900.csv
+    ├── ne333_Pod_Metric_Unit_15_0_202612140900.csv
+    ├── ne333_Pod_Metric_Unit_15_1_202612140900.csv
+    ├── ne333_Pod_Metric_Unit_5_0_202612140900.csv
+    ├── ne333_Container_Metric_Unit_5_0_202612140900.csv
+    ├── ne333_Media_Metric_Unit_1440_0_202612140900.csv
+    ├── ne333_Format_Error_Unit_15_0_202612140900.csv
+    └── ne333_Ne_Type_Mismatch_Unit_15_0_202612140900.csv
 ```
 
-`Call_Session_API_Statistics_*` 是呼叫 KPI。CSV 表头前的元数据行允许存在；中英文表头互斥，解析器必须按列名定位：
+空库首轮产生 4 个候选：`Call Session 5 0`、`Pod Metric Unit`、`Container Metric Unit` 和
+`Media Metric Unit`。人工确认后重跑的固定验收计数是：
 
-- 中文：`测量开始时间`、`测量结束时间`、`周期(分钟)`
-- 英文：`StarTime` / `StartTime`、`EndTime`、`Period(Minute)`
+| 计数 | 值 | 说明 |
+| --- | --- | --- |
+| files_matched | 7 | Call 15/0、Pod 15/0、Pod 5/0、Container 5/0、Media 1440/0，以及 two fragment 0 文件 |
+| files_other_fragment | 2 | Call 15/1、Pod 15/1 |
+| files_other_period | 1 | Pod 5/0 |
+| files_format_error | 1 | 缺少周期表头 |
+| files_ne_type_mismatch | 1 | 文件内 NE Type 为 CSP |
+| units | 4 | 四个确认后的单元 |
 
-周期列之后的全部列都是 KPI/测量对象列，列名与顺序可变化，不使用固定下标。
-成功率为空且对应请求数可唯一确认且为 `0` 时，该行记为不适用，不应导致巡检失败；请求数为正、缺失或无法唯一匹配时仍按空值异常处理。合成英文样例同时覆盖 Media、DC、Data Channel 等多套独立成功率列，不合并相近指标。
-
-`Container_Metric_Unit_*` 是容器 CPU/内存资源 CSV，不是 KPI，也不会被当作活动 KPI 测量单元。资源规则已下线，文件仅按既有分类规则安全保留。
+Pod 文件覆盖 CPU `pass/warn/fail/unreliable`、空身份对象聚合为 `__all__`，以及未配置阈值的
+`Physical Memory Usage(%)` 显示 `not_judged`。中英文双语包 `KPI_046_Unit_Base_UMF_zh_20261214.zip`
+保留中文元数据和时间列样例；中文表头对照当前为空，用于后续按网元类型配置。
 
 ### 日志包
 
@@ -296,7 +312,7 @@ other/...
 | `system_info.ini`、`version.ini` | `config` | 安全保留，不触发普通规则 |
 | `LST ME.txt` | `config` | 台账解析（`site_device_lst_me`），不属于普通巡检规则 |
 | `Call_Session_API_Statistics_*` | `kpi` | `kpi.measurement_units` |
-| `PerfResult_*` 内 `Container_Metric_Unit_*` | `kpi` | 作为非 KPI 文件安全保留，不触发资源规则 |
+| `PerfResult_*` 内 `*_Metric_Unit_*`、`Call_Session_*` | `kpi` | `kpi.measurement_units`；按单元名与格式配置识别 |
 | `UmfService/*.log`、`UMFAcc/*.log`、`CspService/*.log` | `log` | 安全保留，不触发普通规则 |
 
 台账基准（`product` 取字典 code，比较时统一转为大写）：
@@ -307,11 +323,7 @@ other/...
 | `csp` | `CSP-SZ-01`、`CSP-SZ-02`、`TABLE-CSP-01` | 归档 3 台设备（`CSP-SZ-02` 版本缺失，表格式设备使用 `27.0.0.13`） |
 | 其他 | 无 | `not_archived`，原因 `network_element_type_no_match` |
 
-## KPI v8 验收结构补充
+## 046 验收结构补充
 
-045 合成代表性包在真实 `kpi/` 结构上补充以下边界，仍保持固定时间戳与幂等生成：
-
-- 多周期表头并集、仅 `1440m` 文件、文件名与单元名不一致、片段歧义。
-- 重复列与规范化碰撞、维度值为空、同键多命中、`kpi/` 非 KPI 结构文件、缺 `Reliability` 列。
-- GBK/GB18030 与全角冒号、资源导入冲突（含 `ME__211` 变体与未知前缀）。
-- 资源导入只描述测量单元、指标和计量单位资源；测量单元与指标列的绑定由任务 CSV 表头发现并冻结。
+046 合成代表性包覆盖空库候选、确认后重跑、片段/周期淘汰、格式错误、NE 不匹配、不可靠样本、空身份对象和
+未配置阈值。所有路径固定时间戳、幂等生成，真实数据不进入 Git。

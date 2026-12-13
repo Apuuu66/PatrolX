@@ -1,0 +1,23 @@
+# KPI 表头与元数据对照配置 v1（046）。
+# defaults 为全部网元类型的通用英文对照；profiles 按网元类型覆盖任意字段。
+# en 列表必须保持正确；zh 为预留的中文对照，管理员填写后中文包即可识别（FR-021）。
+# 匹配语义：生效集合 = en ∪ zh(非空)；表头匹配忽略大小写、空白与标点。
+version: 1
+defaults:
+  file_format: wide
+  measurement_unit_name_lines:
+    en: ["Measurement Unit Name", "Unit Name"]
+    zh: []
+  ne_type_lines:
+    en: ["NE Type"]
+    zh: []
+  period_columns:
+    en: ["Period(Minute)"]
+    zh: []
+  time_columns:
+    en: ["StarTime", "StartTime", "EndTime"]
+    zh: []
+  quality_columns:
+    en: ["Reliability", "Cause"]
+    zh: []
+profiles: {}

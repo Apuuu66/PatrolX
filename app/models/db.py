@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
+from uuid import uuid4
 
 from sqlalchemy import (
     JSON,
@@ -12,8 +13,6 @@ from sqlalchemy import (
     Engine,
     Float,
     ForeignKey,
-    ForeignKeyConstraint,
-    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -57,6 +56,224 @@ class TaskRecord(Base):
     preparation: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
+class KpiUnit(Base):
+    """046 测量单元长期资产；不提供删除，停用后不参与新任务。"""
+
+    __tablename__ = "kpi_units"
+    __table_args__ = (CheckConstraint("source IN ('import','confirm')", name="ck_kpi_unit_source"),)
+
+    unit_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    unit_code: Mapped[str] = mapped_column(String(64), unique=True)
+    name_zh: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    name_en: Mapped[str] = mapped_column(String(256), nullable=False)
+    network_element_types: Mapped[list] = mapped_column(JSON, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    aliases: Mapped[list["KpiUnitAlias"]] = relationship(back_populates="unit", cascade="all, delete-orphan")
+    metrics: Mapped[list["KpiMetric"]] = relationship(back_populates="unit")
+
+
+class KpiUnitAlias(Base):
+    """单元名称别名；全局归一化名唯一，防止一个名称归属多个单元。"""
+
+    __tablename__ = "kpi_unit_aliases"
+
+    alias_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("kpi_units.unit_id"), index=True, nullable=False)
+    name_raw: Mapped[str] = mapped_column(String(256), nullable=False)
+    name_norm: Mapped[str] = mapped_column(String(256), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    unit: Mapped[KpiUnit] = relationship(back_populates="aliases")
+
+
+class KpiUnitAudit(Base):
+    """测量单元变更审计。"""
+
+    __tablename__ = "kpi_unit_audits"
+
+    audit_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("kpi_units.unit_id"), index=True, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    before: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class KpiUnitCandidate(Base):
+    """任务识别候选；name_norm 是全局去重键。"""
+
+    __tablename__ = "kpi_unit_candidates"
+    __table_args__ = (CheckConstraint("status IN ('pending','confirmed','ignored')", name="ck_kpi_candidate_status"),)
+
+    name_norm: Mapped[str] = mapped_column(String(256), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    unit_id: Mapped[str | None] = mapped_column(ForeignKey("kpi_units.unit_id"), nullable=True)
+    network_element_types: Mapped[list] = mapped_column(JSON, nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    example_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    last_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class KpiMetric(Base):
+    """从属于单元的测量指标；同名指标不跨单元合并。"""
+
+    __tablename__ = "kpi_metrics"
+    __table_args__ = (UniqueConstraint("unit_id", "column_norm", name="uq_kpi_metric_unit_column"),)
+
+    metric_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    unit_id: Mapped[str] = mapped_column(ForeignKey("kpi_units.unit_id"), index=True, nullable=False)
+    column_name: Mapped[str] = mapped_column(String(512), nullable=False)
+    column_norm: Mapped[str] = mapped_column(String(512), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(512), nullable=False)
+    lookup_metric_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    name_zh: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    unit_text: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ignored: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    unit: Mapped[KpiUnit] = relationship(back_populates="metrics")
+
+    threshold: Mapped["KpiMetricThreshold | None"] = relationship(
+        back_populates="metric", uselist=False, cascade="all, delete-orphan"
+    )
+    tags: Mapped[list["KpiTag"]] = relationship(secondary="kpi_metric_tags", back_populates="metrics")
+
+
+class KpiMetricThreshold(Base):
+    """指标一对一阈值；阈值存在即参与判定。"""
+
+    __tablename__ = "kpi_metric_thresholds"
+    __table_args__ = (CheckConstraint("comparison IN ('above','below')", name="ck_kpi_threshold_comparison"),)
+
+    metric_id: Mapped[str] = mapped_column(ForeignKey("kpi_metrics.metric_id"), primary_key=True)
+    comparison: Mapped[str] = mapped_column(String(8), nullable=False)
+    warn_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fail_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    metric: Mapped[KpiMetric] = relationship(back_populates="threshold")
+
+
+class KpiThresholdAudit(Base):
+    """阈值变更审计；清除时 after 为 null。"""
+
+    __tablename__ = "kpi_threshold_audits"
+
+    audit_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    metric_id: Mapped[str] = mapped_column(ForeignKey("kpi_metrics.metric_id"), index=True, nullable=False)
+    before: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class KpiTag(Base):
+    """指标标签字典；只用于筛选分组，不参与判定。"""
+
+    __tablename__ = "kpi_tags"
+
+    tag_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    preset_key: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    metrics: Mapped[list[KpiMetric]] = relationship(secondary="kpi_metric_tags", back_populates="tags")
+
+
+class KpiMetricTag(Base):
+    """指标与标签的多对多关系。"""
+
+    __tablename__ = "kpi_metric_tags"
+
+    metric_id: Mapped[str] = mapped_column(ForeignKey("kpi_metrics.metric_id"), primary_key=True)
+    tag_id: Mapped[str] = mapped_column(ForeignKey("kpi_tags.tag_id"), primary_key=True)
+
+
+class KpiMetricNameLookup(Base):
+    """全局指标名称对照；只补 ID 和中文名，不改变指标归属。"""
+
+    __tablename__ = "kpi_metric_name_lookup"
+
+    metric_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name_zh: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    name_en: Mapped[str] = mapped_column(String(512), nullable=False)
+    name_norm: Mapped[str] = mapped_column(String(512), unique=True, nullable=False)
+
+
+class KpiImportEvent(Base):
+    """单元目录/名称对照导入事件；预览也留下审计事件。"""
+
+    __tablename__ = "kpi_import_events"
+    __table_args__ = (
+        CheckConstraint("kind IN ('unit_catalog','name_lookup')", name="ck_kpi_import_kind"),
+        CheckConstraint("mode IN ('preview','commit')", name="ck_kpi_import_mode"),
+        CheckConstraint("status IN ('ok','conflict','error')", name="ck_kpi_import_status"),
+    )
+
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    file_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    counts: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    errors: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    rows: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+KPI_PRESET_TAGS: tuple[tuple[str, str, str, int], ...] = (
+    ("team_focus", "团队关注", "#1677FF", 10),
+    ("media", "媒体", "#13C2C2", 20),
+    ("core_metric", "核心指标", "#722ED1", 30),
+    ("on_call", "值班关注", "#FA8C16", 40),
+)
+
+
+def ensure_kpi_tags(engine: Engine) -> None:
+    """幂等补齐预置标签；只补缺失，不覆盖管理员修改。"""
+    now = datetime.now(UTC)
+    with Session(bind=engine, autoflush=False, expire_on_commit=False) as session:
+        existing = {item.preset_key for item in session.query(KpiTag).where(KpiTag.preset_key.is_not(None))}
+        for preset_key, name, color, sort_order in KPI_PRESET_TAGS:
+            if preset_key in existing:
+                continue
+            session.add(
+                KpiTag(
+                    tag_id=str(uuid4()),
+                    preset_key=preset_key,
+                    name=name,
+                    color=color,
+                    sort_order=sort_order,
+                    enabled=True,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+        session.commit()
+
+
 def _sqlite_path() -> Path:
     """返回按项目根解析后的 SQLite 路径。"""
     return settings.resolved(settings.sqlite_path)
@@ -93,7 +310,7 @@ def runtime_sqlite_engine() -> Engine:
 
 
 def init_db() -> None:
-    """初始化当前 v7 schema，并按固定 manifest 幂等清理旧 KPI 表。"""
+    """初始化 046 schema，并按固定 manifest 幂等清理旧 KPI 表。"""
     path = _sqlite_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with _init_db_lock:
@@ -113,12 +330,10 @@ def init_db() -> None:
                 _ensure_task_columns(engine)
                 _ensure_inventory_device_columns(engine)
                 _ensure_inventory_observation_columns(engine)
-                _initialized_schema_signatures[path] = _sqlite_schema_signature(path, engine)
 
             # 044 是旧 KPI 破坏性清理；快路径后仍需查询迁移状态并幂等续跑。
             _drop_legacy_kpi_tables(engine)
-            ensure_kpi_v7_schema(engine)
-            ensure_kpi_v8_schema(engine)
+            ensure_kpi_tags(engine)
             _initialized_schema_signatures[path] = _sqlite_schema_signature(path, engine)
         except Exception:
             _initialized_schema_signatures.pop(path, None)
@@ -156,6 +371,31 @@ _LEGACY_KPI_DROP_GROUPS = (
         "kpi_v6_metric_maintenance_configs",
     ),
     ("task_kpi_points", "task_kpi_points_v6"),
+    (
+        "kpi_v7_measurement_units",
+        "kpi_v7_measurement_objects",
+        "kpi_v7_metric_definitions",
+        "kpi_v7_metric_bindings",
+        "kpi_v7_tag_definitions",
+        "kpi_v7_metric_tags",
+        "kpi_v7_baselines",
+        "kpi_v7_baseline_revisions",
+        "kpi_v7_config_audits",
+        "kpi_v7_idempotency_records",
+        "kpi_v7_task_publication_states",
+    ),
+    (
+        "kpi_v8_resources",
+        "kpi_v8_unit_fragments",
+        "kpi_v8_metric_aliases",
+        "kpi_v8_discovered_metrics",
+        "kpi_v8_column_ignores",
+        "kpi_v8_import_events",
+        "kpi_v8_audits",
+        "kpi_v8_settings",
+        "kpi_v8_threshold_configs",
+        "kpi_v8_baselines",
+    ),
 )
 
 
@@ -166,7 +406,8 @@ def _drop_legacy_kpi_tables(engine: Engine) -> None:
         SchemaMigration.__table__.create(bind=engine, checkfirst=True)
 
     with engine.connect() as connection:
-        connection.execute(text("PRAGMA foreign_keys=ON"))
+        # 旧表本身可能互相引用；这是整组固定名的破坏性清理，需先关闭约束。
+        connection.execute(text("PRAGMA foreign_keys=OFF"))
         connection.commit()
         connection.execute(text("BEGIN IMMEDIATE"))
         try:
@@ -202,148 +443,6 @@ def _drop_legacy_kpi_tables(engine: Engine) -> None:
         except Exception:
             connection.rollback()
             raise
-
-
-def ensure_kpi_v7_schema(engine: Engine) -> None:
-    """创建 v7 长期表并幂等写入固定测量单元/附加标签。"""
-    from app.models.db import (  # local import keeps module initialization order simple
-        KpiV7Baseline,
-        KpiV7BaselineRevision,
-        KpiV7ConfigAudit,
-        KpiV7IdempotencyRecord,
-        KpiV7MeasurementBinding,
-        KpiV7MeasurementObject,
-        KpiV7MeasurementUnit,
-        KpiV7MetricDefinition,
-        KpiV7MetricTag,
-        KpiV7TagDefinition,
-        KpiV7TaskPublicationState,
-    )
-
-    v7_tables = [
-        KpiV7MeasurementUnit.__table__,
-        KpiV7MeasurementObject.__table__,
-        KpiV7MetricDefinition.__table__,
-        KpiV7MeasurementBinding.__table__,
-        KpiV7TagDefinition.__table__,
-        KpiV7MetricTag.__table__,
-        KpiV7Baseline.__table__,
-        KpiV7BaselineRevision.__table__,
-        KpiV7ConfigAudit.__table__,
-        KpiV7IdempotencyRecord.__table__,
-        KpiV7TaskPublicationState.__table__,
-    ]
-    Base.metadata.create_all(engine, tables=v7_tables)
-    _ensure_task_data_purge_v7_columns(engine)
-    _ensure_kpi_v7_call_unit_constraints(engine)
-    now = datetime.now(UTC)
-    with Session(bind=engine) as session:
-        for unit_id, unit_type, name_zh, name_en in (
-            ("pod_metric_unit", "POD", "Pod 指标测量单元", "Pod Metric Unit"),
-            ("container_metric_unit", "CONTAINER", "Container 指标测量单元", "Container Metric Unit"),
-            (
-                "call_session_api_statistics",
-                "CALL",
-                "呼叫会话 API 测量单元",
-                "Call Session API Metric Unit",
-            ),
-        ):
-            if session.get(KpiV7MeasurementUnit, unit_id) is None:
-                session.add(
-                    KpiV7MeasurementUnit(
-                        measurement_unit_id=unit_id,
-                        unit_type=unit_type,
-                        name_zh=name_zh,
-                        name_en=name_en,
-                        inspection_enabled=True,
-                        revision=0,
-                        created_at=now,
-                        updated_at=now,
-                    )
-                )
-        tags = (
-            ("tag_team_focus", "team_focus", "团队关注", "团队重点关注指标", "#1677FF", 10),
-            ("tag_media", "media", "媒体", "媒体相关指标", "#13C2C2", 20),
-            ("tag_core_metric", "core_metric", "核心指标", "核心指标", "#722ED1", 30),
-            ("tag_on_call", "on_call", "值班关注", "值班关注指标", "#FA8C16", 40),
-        )
-        for tag_id, code, name, description, color, order in tags:
-            if session.get(KpiV7TagDefinition, tag_id) is None:
-                session.add(
-                    KpiV7TagDefinition(
-                        tag_id=tag_id,
-                        tag_code=code,
-                        name=name,
-                        description=description,
-                        color=color,
-                        state="active",
-                        system_seeded=True,
-                        sort_order=order,
-                        revision=0,
-                        created_at=now,
-                        updated_at=now,
-                    )
-                )
-        session.commit()
-
-    from app.services.kpi_v7.call_metrics import ensure_call_session_metrics
-
-    ensure_call_session_metrics(engine)
-
-
-def _ensure_kpi_v7_call_unit_constraints(engine: Engine) -> None:
-    """旧库测量单元约束只支持两单元时，按新模型重建并保留既有配置。"""
-
-    inspector = inspect(engine)
-    if not inspector.has_table(KpiV7MeasurementUnit.__tablename__):
-        return
-    rows = inspector.get_check_constraints(KpiV7MeasurementUnit.__tablename__)
-    constraints = {str(item["name"]): str(item.get("sql") or "") for item in rows}
-    old_unit_id = constraints.get("ck_kpi_v7_unit_id", "")
-    old_unit_type = constraints.get("ck_kpi_v7_unit_type", "")
-    old_unit_pair = constraints.get("ck_kpi_v7_unit_pair", "")
-    needs_rebuild = (
-        "call_session_api_statistics" not in old_unit_id
-        or "CALL" not in old_unit_type
-        or "call_session_api_statistics" not in old_unit_pair
-    )
-    if needs_rebuild:
-        _rebuild_kpi_v7_measurement_unit_table(engine)
-
-
-def _rebuild_kpi_v7_measurement_unit_table(engine: Engine) -> None:
-    """按新约束重建测量单元表；保留子表外键指向原表名。"""
-
-    table_name = KpiV7MeasurementUnit.__tablename__
-    with engine.connect() as connection:
-        connection.execute(text("PRAGMA foreign_keys=OFF"))
-        connection.execute(text("PRAGMA legacy_alter_table=ON"))
-        connection.commit()
-        connection.execute(text(f"DROP TABLE IF EXISTS {table_name}_legacy"))
-        connection.execute(text(f"ALTER TABLE {table_name} RENAME TO {table_name}_legacy"))
-
-    KpiV7MeasurementUnit.__table__.create(engine)
-    legacy_columns = {column["name"] for column in inspect(engine).get_columns(f"{table_name}_legacy")}
-    columns = [name for name in KpiV7MeasurementUnit.__table__.columns.keys() if name in legacy_columns]
-    names = ", ".join(columns)
-    with engine.begin() as connection:
-        connection.execute(text(f"INSERT INTO {table_name} ({names}) SELECT {names} FROM {table_name}_legacy"))
-        connection.execute(text(f"DROP TABLE {table_name}_legacy"))
-        connection.execute(text("PRAGMA legacy_alter_table=OFF"))
-        connection.execute(text("PRAGMA foreign_keys=ON"))
-
-
-def _ensure_task_data_purge_v7_columns(engine: Engine) -> None:
-    """为清理任务表补充 v7 run 栅栏字段。"""
-    inspector = inspect(engine)
-    if not inspector.has_table(TaskDataPurgeJob.__tablename__):
-        return
-    existing = {column["name"] for column in inspector.get_columns(TaskDataPurgeJob.__tablename__)}
-    with engine.begin() as connection:
-        if "run_id" not in existing:
-            connection.execute(text("ALTER TABLE task_data_purge_jobs ADD COLUMN run_id VARCHAR(64)"))
-        if "run_epoch" not in existing:
-            connection.execute(text("ALTER TABLE task_data_purge_jobs ADD COLUMN run_epoch INTEGER DEFAULT 0"))
 
 
 def _rebuild_legacy_task_table(engine: Engine) -> None:
@@ -690,272 +789,6 @@ class TaskDataPurgeJob(Base):
     run_epoch: Mapped[int] = mapped_column(Integer, default=0)
 
 
-class KpiV7MeasurementUnit(Base):
-    __tablename__ = "kpi_v7_measurement_units"
-    __table_args__ = (
-        CheckConstraint(
-            "measurement_unit_id IN ('pod_metric_unit','container_metric_unit','call_session_api_statistics')",
-            name="ck_kpi_v7_unit_id",
-        ),
-        CheckConstraint("unit_type IN ('POD','CONTAINER','CALL')", name="ck_kpi_v7_unit_type"),
-        CheckConstraint(
-            "(measurement_unit_id = 'pod_metric_unit' AND unit_type = 'POD') OR "
-            "(measurement_unit_id = 'container_metric_unit' AND unit_type = 'CONTAINER') OR "
-            "(measurement_unit_id = 'call_session_api_statistics' AND unit_type = 'CALL')",
-            name="ck_kpi_v7_unit_pair",
-        ),
-    )
-
-    measurement_unit_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    unit_type: Mapped[str] = mapped_column(String(16))
-    name_zh: Mapped[str] = mapped_column(String(128))
-    name_en: Mapped[str] = mapped_column(String(128))
-    inspection_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    revision: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7MeasurementObject(Base):
-    __tablename__ = "kpi_v7_measurement_objects"
-
-    measurement_unit_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("kpi_v7_measurement_units.measurement_unit_id", ondelete="RESTRICT"), primary_key=True
-    )
-    object_key: Mapped[str] = mapped_column(String(256), primary_key=True)
-    display_name: Mapped[str] = mapped_column(String(256))
-    source: Mapped[str] = mapped_column(String(16))
-    origin_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    origin_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    revision: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7MetricDefinition(Base):
-    __tablename__ = "kpi_v7_metric_definitions"
-    __table_args__ = (
-        UniqueConstraint("metric_id", name="uq_kpi_v7_metric_id"),
-        CheckConstraint(
-            "primary_behavior IN ('display_only','success_rate','failure_count','cpu_guard','memory_guard')",
-            name="ck_kpi_v7_primary_behavior",
-        ),
-        CheckConstraint("lifecycle_state IN ('pending','confirmed','conflict','ignored')", name="ck_kpi_v7_lifecycle"),
-        CheckConstraint("unit_code IN ('percent','count','bytes','millicores','unknown')", name="ck_kpi_v7_unit_code"),
-    )
-
-    metric_definition_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    metric_id: Mapped[str] = mapped_column(String(256))
-    name_zh: Mapped[str] = mapped_column(String(256))
-    name_en: Mapped[str] = mapped_column(String(256))
-    unit_code: Mapped[str] = mapped_column(String(16))
-    display_unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
-    primary_behavior: Mapped[str] = mapped_column(String(32))
-    lifecycle_state: Mapped[str] = mapped_column(String(16))
-    source: Mapped[str] = mapped_column(String(16))
-    origin_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    origin_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    revision: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7MeasurementBinding(Base):
-    __tablename__ = "kpi_v7_metric_bindings"
-    __table_args__ = (
-        UniqueConstraint("binding_id", name="uq_kpi_v7_binding_id"),
-        Index(
-            "uq_kpi_v7_confirmed_identity",
-            "measurement_unit_id",
-            "object_key",
-            "metric_definition_id",
-            unique=True,
-            sqlite_where=text("state = 'confirmed'"),
-        ),
-        CheckConstraint("state IN ('candidate','confirmed','conflict','ignored')", name="ck_kpi_v7_binding_state"),
-        ForeignKeyConstraint(
-            ["measurement_unit_id", "object_key"],
-            ["kpi_v7_measurement_objects.measurement_unit_id", "kpi_v7_measurement_objects.object_key"],
-            ondelete="RESTRICT",
-        ),
-    )
-
-    binding_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    measurement_unit_id: Mapped[str] = mapped_column(String(64))
-    object_key: Mapped[str] = mapped_column(String(256))
-    metric_definition_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("kpi_v7_metric_definitions.metric_definition_id", ondelete="RESTRICT")
-    )
-    source_column: Mapped[str] = mapped_column(String(256))
-    source_column_key: Mapped[str] = mapped_column(String(128))
-    source_path_patterns: Mapped[list] = mapped_column(JSON, default=list)
-    state: Mapped[str] = mapped_column(String(16), default="candidate")
-    source: Mapped[str] = mapped_column(String(16))
-    origin_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    origin_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    revision: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7TagDefinition(Base):
-    __tablename__ = "kpi_v7_tag_definitions"
-    __table_args__ = (
-        UniqueConstraint("tag_code", name="uq_kpi_v7_tag_code"),
-        CheckConstraint("state IN ('active','disabled')", name="ck_kpi_v7_tag_state"),
-        CheckConstraint(
-            "color IS NULL OR color GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]'",
-            name="ck_kpi_v7_tag_color",
-        ),
-    )
-
-    tag_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    tag_code: Mapped[str] = mapped_column(String(128))
-    name: Mapped[str] = mapped_column(String(128))
-    description: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    color: Mapped[str | None] = mapped_column(String(7), nullable=True)
-    state: Mapped[str] = mapped_column(String(16), default="active")
-    system_seeded: Mapped[bool] = mapped_column(Boolean, default=False)
-    sort_order: Mapped[int] = mapped_column(Integer, default=0)
-    revision: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7MetricTag(Base):
-    __tablename__ = "kpi_v7_metric_tags"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["metric_definition_id"],
-            ["kpi_v7_metric_definitions.metric_definition_id"],
-            ondelete="RESTRICT",
-        ),
-        ForeignKeyConstraint(["tag_id"], ["kpi_v7_tag_definitions.tag_id"], ondelete="RESTRICT"),
-    )
-
-    metric_definition_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    tag_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    source: Mapped[str] = mapped_column(String(16))
-    assigned_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7Baseline(Base):
-    __tablename__ = "kpi_v7_baselines"
-    __table_args__ = (
-        UniqueConstraint(
-            "version_key",
-            "measurement_unit_id",
-            "object_key",
-            "metric_definition_id",
-            name="uq_kpi_v7_baseline_identity",
-        ),
-        CheckConstraint("state IN ('no_baseline','active')", name="ck_kpi_v7_baseline_state"),
-        CheckConstraint(
-            "(state = 'active' AND baseline_value IS NOT NULL) OR (state = 'no_baseline' AND baseline_value IS NULL)",
-            name="ck_kpi_v7_baseline_value",
-        ),
-        CheckConstraint(
-            "baseline_value IS NULL OR (baseline_value >= 0 AND baseline_value <= 100)", name="ck_kpi_v7_baseline_range"
-        ),
-        ForeignKeyConstraint(
-            ["measurement_unit_id", "object_key"],
-            ["kpi_v7_measurement_objects.measurement_unit_id", "kpi_v7_measurement_objects.object_key"],
-            ondelete="RESTRICT",
-        ),
-        ForeignKeyConstraint(
-            ["metric_definition_id"], ["kpi_v7_metric_definitions.metric_definition_id"], ondelete="RESTRICT"
-        ),
-    )
-
-    baseline_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    version_key: Mapped[str] = mapped_column(String(128))
-    measurement_unit_id: Mapped[str] = mapped_column(String(64))
-    object_key: Mapped[str] = mapped_column(String(256))
-    metric_definition_id: Mapped[str] = mapped_column(String(64))
-    baseline_value: Mapped[float | None] = mapped_column(Float, nullable=True)
-    state: Mapped[str] = mapped_column(String(16), default="no_baseline")
-    source: Mapped[str] = mapped_column(String(16))
-    origin_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    origin_file: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    last_source_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    value_updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    value_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    revision: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7BaselineRevision(Base):
-    __tablename__ = "kpi_v7_baseline_revisions"
-    __table_args__ = (
-        UniqueConstraint("baseline_id", "revision", name="uq_kpi_v7_baseline_revision"),
-        ForeignKeyConstraint(["baseline_id"], ["kpi_v7_baselines.baseline_id"], ondelete="RESTRICT"),
-    )
-
-    baseline_revision_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    baseline_id: Mapped[str] = mapped_column(String(64))
-    revision: Mapped[int] = mapped_column(Integer)
-    before_value: Mapped[float | None] = mapped_column(Float, nullable=True)
-    after_value: Mapped[float | None] = mapped_column(Float, nullable=True)
-    actor: Mapped[str] = mapped_column(String(128))
-    reason: Mapped[str] = mapped_column(String(512))
-    config_audit_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7ConfigAudit(Base):
-    __tablename__ = "kpi_v7_config_audits"
-
-    audit_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    entity_type: Mapped[str] = mapped_column(String(32))
-    entity_id: Mapped[str] = mapped_column(String(256))
-    action: Mapped[str] = mapped_column(String(32))
-    before_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    after_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    actor: Mapped[str] = mapped_column(String(128))
-    source: Mapped[str] = mapped_column(String(16))
-    request_id: Mapped[str] = mapped_column(String(256))
-    idempotency_operation: Mapped[str] = mapped_column(String(128))
-    idempotency_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    request_fingerprint: Mapped[str] = mapped_column(String(64))
-    response_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    response_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    change_reason: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7IdempotencyRecord(Base):
-    __tablename__ = "kpi_v7_idempotency_records"
-    __table_args__ = (
-        UniqueConstraint("actor", "idempotency_operation", "idempotency_key", name="uq_kpi_v7_idempotency_scope"),
-    )
-
-    actor: Mapped[str] = mapped_column(String(128), primary_key=True)
-    idempotency_operation: Mapped[str] = mapped_column(String(128), primary_key=True)
-    idempotency_key: Mapped[str] = mapped_column(String(255), primary_key=True)
-    request_fingerprint: Mapped[str] = mapped_column(String(64))
-    response_status: Mapped[int] = mapped_column(Integer)
-    response_snapshot: Mapped[dict] = mapped_column(JSON)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV7TaskPublicationState(Base):
-    __tablename__ = "kpi_v7_task_publication_states"
-
-    task_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    publish_epoch: Mapped[int] = mapped_column(Integer, default=0)
-    transaction_id: Mapped[str] = mapped_column(String(64))
-    current_generation_id: Mapped[str] = mapped_column(String(64))
-    publish_state: Mapped[str] = mapped_column(String(32), default="completed")
-    snapshot_schema_version: Mapped[str] = mapped_column(String(32), default="v7")
-    last_publish_commit_marker: Mapped[str] = mapped_column(String(128))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
 class AuthUser(Base):
     """认证用户；由 CLI 创建，不支持在线注册。"""
 
@@ -1007,253 +840,3 @@ class RuleState(Base):
     rule_code: Mapped[str] = mapped_column(String(128), primary_key=True)
     enabled: Mapped[bool] = mapped_column(default=True, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV8Resource(Base):
-    """KPI v8 长期资源：测量单元、指标或资源目录标签。"""
-
-    __tablename__ = "kpi_v8_resources"
-    __table_args__ = (
-        UniqueConstraint("resource_code", name="uq_kpi_v8_resource_code"),
-        CheckConstraint("resource_type IN ('MU','ME','UNIT')", name="ck_kpi_v8_resource_type"),
-        CheckConstraint("source IN ('preset','import','manual')", name="ck_kpi_v8_resource_source"),
-    )
-
-    resource_id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    resource_type: Mapped[str] = mapped_column(String(8))
-    resource_code: Mapped[str] = mapped_column(String(128))
-    name_zh: Mapped[str] = mapped_column(String(256))
-    name_en: Mapped[str] = mapped_column(String(256))
-    semantic_key: Mapped[str] = mapped_column(String(256))
-    uom_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    source: Mapped[str] = mapped_column(String(16))
-    source_import_event_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("kpi_v8_import_events.event_id", ondelete="SET NULL"), nullable=True
-    )
-    revision: Mapped[int] = mapped_column(Integer, default=0)
-
-    fragments: Mapped[list["KpiV8UnitFragment"]] = relationship(back_populates="resource")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV8UnitFragment(Base):
-    """测量单元的文件名片段或人工别名片段。"""
-
-    __tablename__ = "kpi_v8_unit_fragments"
-    __table_args__ = (
-        UniqueConstraint("unit_resource_id", "fragment", name="uq_kpi_v8_unit_fragment"),
-        CheckConstraint("origin IN ('derived','manual')", name="ck_kpi_v8_fragment_origin"),
-    )
-
-    unit_resource_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("kpi_v8_resources.resource_id", ondelete="CASCADE"), primary_key=True
-    )
-    fragment: Mapped[str] = mapped_column(String(256), primary_key=True)
-
-    resource: Mapped[KpiV8Resource] = relationship(back_populates="fragments")
-    fragment_override: Mapped[bool] = mapped_column(Boolean, default=False)
-    origin: Mapped[str] = mapped_column(String(16))
-    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    revision: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV8MetricAlias(Base):
-    """指标资源的匹配别名，语义键仍以规范化英文名为准。"""
-
-    __tablename__ = "kpi_v8_metric_aliases"
-    __table_args__ = (
-        UniqueConstraint("metric_resource_id", "normalized_alias", name="uq_kpi_v8_metric_alias"),
-        CheckConstraint("origin IN ('preset','import','manual')", name="ck_kpi_v8_alias_origin"),
-    )
-
-    alias_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    metric_resource_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("kpi_v8_resources.resource_id", ondelete="CASCADE")
-    )
-    alias_key: Mapped[str] = mapped_column(String(256))
-    normalized_alias: Mapped[str] = mapped_column(String(256))
-    origin: Mapped[str] = mapped_column(String(16))
-    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    revision: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV8DiscoveredMetric(Base):
-    """由任务表头发现、可长期治理的指标定义。"""
-
-    __tablename__ = "kpi_v8_discovered_metrics"
-    __table_args__ = (
-        CheckConstraint(
-            "primary_behavior IN ('display_only','success_rate','failure_count','cpu_guard','memory_guard')",
-            name="ck_kpi_v8_discovered_primary_behavior",
-        ),
-    )
-
-    source_column_key: Mapped[str] = mapped_column(String(256), primary_key=True)
-    display_name: Mapped[str] = mapped_column(String(256))
-    normalized_key: Mapped[str] = mapped_column(String(256), index=True)
-    first_task_id: Mapped[str] = mapped_column(String(64))
-    last_task_id: Mapped[str] = mapped_column(String(64), index=True)
-    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    ignored: Mapped[bool] = mapped_column(Boolean, default=False)
-    display_only: Mapped[bool] = mapped_column(Boolean, default=True)
-    primary_behavior: Mapped[str] = mapped_column(String(32), default="display_only")
-    updated_by: Mapped[str] = mapped_column(String(128), default="system")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV8ColumnIgnore(Base):
-    """测量单元列的长期人工忽略标记。"""
-
-    __tablename__ = "kpi_v8_column_ignores"
-    __table_args__ = (UniqueConstraint("unit_resource_id", "source_column_key", name="uq_kpi_v8_column_ignore"),)
-
-    ignore_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    unit_resource_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("kpi_v8_resources.resource_id", ondelete="CASCADE"), index=True
-    )
-    source_column_key: Mapped[str] = mapped_column(String(256), index=True)
-    created_by: Mapped[str] = mapped_column(String(128), default="system")
-    updated_by: Mapped[str] = mapped_column(String(128), default="system")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV8ImportEvent(Base):
-    """资源导入 preview/commit 的审计与结果事件。"""
-
-    __tablename__ = "kpi_v8_import_events"
-    __table_args__ = (
-        CheckConstraint("mode IN ('preview','commit')", name="ck_kpi_v8_import_mode"),
-        CheckConstraint("status IN ('preview','committed','failed')", name="ck_kpi_v8_import_status"),
-    )
-
-    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    mode: Mapped[str] = mapped_column(String(16))
-    status: Mapped[str] = mapped_column(String(16))
-    file_sha256: Mapped[str] = mapped_column(String(64), index=True)
-    counts: Mapped[dict] = mapped_column(JSON, default=dict)
-    errors: Mapped[list] = mapped_column(JSON, default=list)
-    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    actor: Mapped[str] = mapped_column(String(128))
-    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class KpiV8Audit(Base):
-    """v8 配置与治理操作审计。"""
-
-    __tablename__ = "kpi_v8_audits"
-
-    audit_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    entity_type: Mapped[str] = mapped_column(String(64), index=True)
-    entity_id: Mapped[str] = mapped_column(String(128), index=True)
-    action: Mapped[str] = mapped_column(String(64))
-    before_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    after_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    actor: Mapped[str] = mapped_column(String(128))
-    source: Mapped[str] = mapped_column(String(64))
-    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV8Setting(Base):
-    """v8 全局设置与一次性升级提示。"""
-
-    __tablename__ = "kpi_v8_settings"
-
-    setting_key: Mapped[str] = mapped_column(String(128), primary_key=True)
-    value: Mapped[dict] = mapped_column(JSON, default=dict)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV8ThresholdConfig(Base):
-    """KPI v8 托管阈值配置；当前只保留一份生效配置。"""
-
-    __tablename__ = "kpi_v8_threshold_configs"
-
-    config_id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
-    config_version: Mapped[str] = mapped_column(String(128), unique=True)
-    items: Mapped[list] = mapped_column(JSON, default=list)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class KpiV8Baseline(Base):
-    """按版本、单元、指标列和对象选择器冻结的基线。"""
-
-    __tablename__ = "kpi_v8_baselines"
-    __table_args__ = (
-        UniqueConstraint(
-            "version",
-            "unit_resource_id",
-            "source_column_key",
-            "selector_json",
-            name="uq_kpi_v8_baseline_identity",
-        ),
-        Index(
-            "ix_kpi_v8_baseline_match",
-            "version",
-            "unit_resource_id",
-            "source_column_key",
-        ),
-    )
-
-    baseline_id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    version: Mapped[str] = mapped_column(String(128), index=True)
-    unit_resource_id: Mapped[str] = mapped_column(String(128), index=True)
-    source_column_key: Mapped[str] = mapped_column(String(256), index=True)
-    selector_json: Mapped[str] = mapped_column(String(512))
-    value: Mapped[float] = mapped_column(Float)
-    source_task_id: Mapped[str] = mapped_column(String(128))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-def ensure_kpi_v8_schema(engine: Engine) -> None:
-    """创建 v8 追加式长期表；本函数不写入业务预置数据。"""
-    from app.models.db import (
-        KpiV8Audit,
-        KpiV8Baseline,
-        KpiV8ColumnIgnore,
-        KpiV8DiscoveredMetric,
-        KpiV8ImportEvent,
-        KpiV8MetricAlias,
-        KpiV8Resource,
-        KpiV8Setting,
-        KpiV8ThresholdConfig,
-        KpiV8UnitFragment,
-    )
-
-    v8_tables = [
-        KpiV8ImportEvent.__table__,
-        KpiV8Resource.__table__,
-        KpiV8UnitFragment.__table__,
-        KpiV8MetricAlias.__table__,
-        KpiV8DiscoveredMetric.__table__,
-        KpiV8ColumnIgnore.__table__,
-        KpiV8Audit.__table__,
-        KpiV8Setting.__table__,
-        KpiV8ThresholdConfig.__table__,
-        KpiV8Baseline.__table__,
-    ]
-    Base.metadata.create_all(engine, tables=v8_tables)
-    _ensure_kpi_v8_import_event_result_column(engine)
-
-
-def _ensure_kpi_v8_import_event_result_column(engine: Engine) -> None:
-    """旧 v8 库补充导入结果快照列；T012 追加迁移。"""
-
-    inspector = inspect(engine)
-    if not inspector.has_table(KpiV8ImportEvent.__tablename__):
-        return
-    columns = {item["name"] for item in inspector.get_columns(KpiV8ImportEvent.__tablename__)}
-    if "result" not in columns:
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE kpi_v8_import_events ADD COLUMN result JSON"))

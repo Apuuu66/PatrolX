@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import pytest
 
 from app.inspectors.base import Inspector, PrepareSpec
-from app.models import kpi_v6 as schemas
+from app.models import rule_assignments as schemas
 from app.models.schemas import Priority, RuleCategory, Severity
 from app.services.auth import AuthSession
 
@@ -96,7 +96,7 @@ def _assign(
 
     rule_network_assignments.update_rule_assignment(
         rule_code,
-        schemas.KpiRuleAssignmentPatchRequestV6(
+        schemas.RuleAssignmentPatchRequest(
             expected_revision=revision,
             network_element_types=network_element_types,
             confirm_unassign=not network_element_types,
