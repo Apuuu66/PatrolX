@@ -198,6 +198,9 @@ def test_same_task_reruns_prepare_after_unit_confirmation(env: Env) -> None:
     result = load_rule(env, task_id, "kpi.measurement_units")
     assert result["status"] == "skip"
     assert result["skip_reason"] == "threshold_judgment_not_ready"
+    metric_values = {item["key"]: item["value"] for item in result["metrics"]}
+    assert metric_values["judged_metrics"] == 0
+    assert metric_values["display_only_metrics"] == 2
     logs = [
         json.loads(line) for line in (env.task_dir(task_id) / "execution.log").read_text(encoding="utf-8").splitlines()
     ]

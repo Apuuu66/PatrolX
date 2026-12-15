@@ -610,7 +610,7 @@ python build.py gen-web-api
 
 ### 7.8 KPI 测量单元、指标与结果工作台
 
-KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=9.0.1`）承载。测量单元是全局长期资产，
+KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=9.0.2`）承载。测量单元是全局长期资产，
 不按任务复制，也不按对象维度建模。系统没有预置测量单元、指标或阈值；`kpi_presets.yaml` 已废弃，唯一来源是
 资源目录导入与真实压缩包识别后的人工确认。
 

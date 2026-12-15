@@ -351,6 +351,8 @@ describe("TaskDetailPage", () => {
     expect(entry.textContent ?? "").toContain("匹配文件 3");
     expect(entry.textContent ?? "").toContain("新识别测量单元 4");
     expect(entry.textContent ?? "").toContain("新登记指标 2");
+    expect(entry.textContent ?? "").toContain("判定指标 2");
+    expect(entry.textContent ?? "").toContain("仅展示 1");
     expect(screen.getAllByTestId("task-kpi-entry")).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "查看 KPI 巡检结果" })).toHaveLength(1);
     expect(screen.queryByText("健康分")).toBeNull();

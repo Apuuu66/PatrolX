@@ -287,6 +287,12 @@ export function TaskDetailPage() {
             <Typography.Text>待确认文件 {kpiResult.counts?.files_pending_candidate ?? 0}</Typography.Text>
           </Flex>
           <Flex className="task-kpi-entry-second" align="center" gap={12} wrap>
+            <Typography.Text>
+              判定指标 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.judged_metrics, 0)}
+            </Typography.Text>
+            <Typography.Text>
+              仅展示 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.display_only_metrics, 0)}
+            </Typography.Text>
             <Typography.Text>失败对象 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.fail_objects, 0)}</Typography.Text>
             <Typography.Text>告警对象 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.warn_objects, 0)}</Typography.Text>
             <Typography.Text strong>

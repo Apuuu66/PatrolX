@@ -10,7 +10,7 @@ from typing import Any
 
 from app.inspectors.base import Inspector, PrepareSpec
 from app.inspectors.registry import registry
-from app.models.kpi import MetricStatus, TaskKpiStatus
+from app.models.kpi import TaskKpiStatus
 from app.models.schemas import Priority, RuleCategory, RuleStatus, Severity
 from app.services.executor import RuleContext, make_result
 from app.services.kpi.cache import kpi_asset_signature
@@ -33,6 +33,8 @@ inspector = Inspector(
         {"key": "files_matched", "label": "匹配文件数", "unit": "个"},
         {"key": "files_pending_candidate", "label": "待确认文件数", "unit": "个"},
         {"key": "new_metrics", "label": "新登记指标数", "unit": "个"},
+        {"key": "judged_metrics", "label": "判定指标数", "unit": "个"},
+        {"key": "display_only_metrics", "label": "仅展示指标数", "unit": "个"},
     ],
     prepare=PrepareSpec(
         code="prepare.kpi.measurement_units",
@@ -104,6 +106,8 @@ def _run(ctx: RuleContext) -> Any:
                 "unit": "个",
             },
             {"key": "new_metrics", "label": "新登记指标数", "value": 0, "unit": "个"},
+            {"key": "judged_metrics", "label": "判定指标数", "value": 0, "unit": "个"},
+            {"key": "display_only_metrics", "label": "仅展示指标数", "value": 0, "unit": "个"},
         ]
         return make_result(
             inspector,
@@ -114,11 +118,13 @@ def _run(ctx: RuleContext) -> Any:
             metadata=metadata,
         )
 
-    if all(unit.status is MetricStatus.NOT_JUDGED for unit in evaluation_summary.units):
+    judged_metrics = sum(unit.judged_metrics for unit in evaluation_summary.units)
+    display_only_metrics = sum(unit.display_only_metrics for unit in evaluation_summary.units)
+    if judged_metrics == 0:
         return make_result(
             inspector,
             status=_status(TaskKpiStatus.SKIP),
-            summary="测量单元已匹配，当前指标未配置阈值",
+            summary=f"测量单元已匹配：{len(snapshot.units)} 个；{display_only_metrics} 个指标未配置阈值，仅展示",
             skip_reason="threshold_judgment_not_ready",
             metrics=[
                 {"key": "matched_units", "label": "匹配单元数", "value": len(snapshot.units), "unit": "个"},
@@ -140,6 +146,8 @@ def _run(ctx: RuleContext) -> Any:
                     "value": evaluation_summary.counts.new_metrics,
                     "unit": "个",
                 },
+                {"key": "judged_metrics", "label": "判定指标数", "value": judged_metrics, "unit": "个"},
+                {"key": "display_only_metrics", "label": "仅展示指标数", "value": display_only_metrics, "unit": "个"},
             ],
             metadata=metadata,
         )
@@ -154,6 +162,8 @@ def _run(ctx: RuleContext) -> Any:
             "unit": "个",
         },
         {"key": "new_metrics", "label": "新登记指标数", "value": evaluation_summary.counts.new_metrics, "unit": "个"},
+        {"key": "judged_metrics", "label": "判定指标数", "value": judged_metrics, "unit": "个"},
+        {"key": "display_only_metrics", "label": "仅展示指标数", "value": display_only_metrics, "unit": "个"},
     ]
     rule_status = _status(evaluation_summary.rule_status)
     return make_result(

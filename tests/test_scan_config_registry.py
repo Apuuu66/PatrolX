@@ -28,7 +28,7 @@ def test_load_all_resolves_declared_source_refs() -> None:
     assert kpi.source_refs == ["kpi_all"]
     assert kpi.scan_refs_resolved
     assert kpi.source_patterns == [r"^kpi/[^/]+\.csv$"]
-    assert kpi.rule_version == "9.0.1"
+    assert kpi.rule_version == "9.0.2"
 
     assert (settings.config / "scan_rules.yaml").is_file()
 
