@@ -23,19 +23,11 @@ import { DensitySegmented } from "../components/DensitySegmented";
 import { useTableDensity } from "../hooks/useTableDensity";
 import { TABULAR_NUMERIC_CLASS, getRelativeTimeDisplay } from "../utils/timeDisplay";
 import { EmptyState, LoadErrorState } from "../components/PageState";
+import { getRuleCategoryLabel } from "../utils/ruleCategories";
 
 /** 数据分页默认 10 条（宪法"数据分页默认"）。 */
 const DEFAULT_PAGE_SIZE = 10;
 
-const CATEGORY_LABELS: Record<string, string> = {
-  log: "日志",
-  kpi: "KPI",
-  traffic: "话统",
-  alarm: "告警",
-  config: "配置",
-  resource: "资源",
-  other: "其他",
-};
 
 type AssignmentFilter = `network:${string}` | "unassigned";
 
@@ -333,7 +325,7 @@ export function InspectorsPage() {
       title: "类别",
       dataIndex: "category",
       width: 100,
-      render: (value: string) => <Tag>{CATEGORY_LABELS[value] ?? value}</Tag>,
+      render: (value: string) => <Tag>{getRuleCategoryLabel(value)}</Tag>,
     },
     {
       title: "归属网元类型",

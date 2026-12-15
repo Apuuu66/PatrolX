@@ -35,7 +35,7 @@ def _rule(
         description=f"{code}说明",
         recommendation=f"{code}建议",
         hidden=hidden,
-        source_patterns=None if hidden and code.startswith("pkg.extract") else [r"kpi/.+\.csv"],
+        source_patterns=None if hidden and code.startswith("pkg.extract") else [r"^kpi/[^/]+\.csv$"],
         run=lambda _context: None,
         prepare=prepare,
     )

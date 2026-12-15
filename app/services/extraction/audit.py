@@ -63,9 +63,7 @@ TARGET_ROOTS = frozenset(
         "mml",
         "operation-log",
         "other",
-        "resource",
         "status",
-        "traffic",
     }
 )
 ERROR_CODES = frozenset(

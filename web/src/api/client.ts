@@ -2559,7 +2559,7 @@ export interface components {
          * RuleCategory
          * @enum {string}
          */
-        RuleCategory: "log" | "kpi" | "traffic" | "alarm" | "config" | "resource" | "other";
+        RuleCategory: "log" | "kpi" | "alarm" | "config" | "other";
         /** RuleNetworkAssignment */
         RuleNetworkAssignment: {
             /** Rule Code */

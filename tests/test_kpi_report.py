@@ -16,7 +16,7 @@ def _write_kpi_artifacts(task_dir: Path) -> None:
         json.dumps(
             {
                 "task_id": "task-kpi-report",
-                "rule_version": "9.0.0",
+                "rule_version": "9.0.1",
                 "network_element_type": "UMF",
                 "generated_at": "2026-12-14T00:00:00+00:00",
                 "rule_status": "fail",

@@ -102,10 +102,8 @@ app/
 │   ├── pkg.py
 │   ├── log/
 │   ├── kpi/
-│   ├── traffic/
 │   ├── alarm/
-│   ├── config/
-│   └── resource/
+│   └── config/
 └── reports/
 
 web/

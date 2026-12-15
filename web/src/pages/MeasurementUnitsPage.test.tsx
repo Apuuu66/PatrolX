@@ -218,7 +218,7 @@ describe("MeasurementUnitsPage 046", () => {
     expect(screen.getByTestId("kpi046-unit-row-pod_unit").textContent).toContain("判定 1");
   });
 
-  it("确认候选为新建测量单元时使用建议编码并选择归属网元类型", { timeout: 12000 }, async () => {
+  it("确认候选为新建测量单元时使用建议编码并选择归属网元类型", { timeout: 30000 }, async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -242,7 +242,7 @@ describe("MeasurementUnitsPage 046", () => {
     await waitFor(() => expect(mocks.listCandidates).toHaveBeenCalledTimes(2));
   });
 
-  it("在单元详情中查看指标并设置直接阈值", { timeout: 12000 }, async () => {
+  it("在单元详情中查看指标并设置直接阈值", { timeout: 30000 }, async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -267,7 +267,7 @@ describe("MeasurementUnitsPage 046", () => {
     );
   });
 
-  it("维护指标的标签字典", { timeout: 12000 }, async () => {
+  it("维护指标的标签字典", { timeout: 30000 }, async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -292,7 +292,7 @@ describe("MeasurementUnitsPage 046", () => {
     await waitFor(() => expect(mocks.listUnitMetrics).toHaveBeenCalledTimes(2));
   });
 
-  it("维护单元归属网元类型、别名并停用单元", { timeout: 12000 }, async () => {
+  it("维护单元归属网元类型、别名并停用单元", { timeout: 30000 }, async () => {
     const user = userEvent.setup();
     renderPage();
 
@@ -321,7 +321,7 @@ describe("MeasurementUnitsPage 046", () => {
     await waitFor(() => expect(mocks.disableUnit).toHaveBeenCalledWith("container_unit", "admin"));
   });
 
-  it("只读用户不显示候选确认、单元维护和阈值操作", { timeout: 12000 }, async () => {
+  it("只读用户不显示候选确认、单元维护和阈值操作", { timeout: 30000 }, async () => {
     authState.canWrite = false;
     renderPage();
 

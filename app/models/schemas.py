@@ -38,10 +38,8 @@ class Priority(IntEnum):
 class RuleCategory(StrEnum):
     LOG = "log"
     KPI = "kpi"
-    TRAFFIC = "traffic"
     ALARM = "alarm"
     CONFIG = "config"
-    RESOURCE = "resource"
     OTHER = "other"
 
 
@@ -583,7 +581,6 @@ class ObjectMatchMode(StrEnum):
 class ConfigSource(StrEnum):
     CUSTOM = "custom"
     DEFAULT = "default"
-    LEGACY_RESOURCE = "legacy_resource"
     MISSING = "missing"
 
 

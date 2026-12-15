@@ -171,12 +171,12 @@ test("历史告警闪断规则按结论 → 建议 → 源文件匹配 → 发�
 });
 
 test("skip 规则详情必须展示跳过原因", async ({ page }) => {
-  await page.goto(`/tasks/${TASK_ID}/rules/traffic.stat`);
+  await page.goto(`/tasks/${TASK_ID}/rules/legacy.skip`);
 
   const conclusion = page.getByTestId("rule-section-conclusion");
   await expect(conclusion.getByText("跳过").first()).toBeVisible();
   await expect(page.getByTestId("rule-skip-reason")).toContainText("source_patterns 未匹配到文件");
-  await expect(page.getByTestId("rule-skip-reason")).toContainText("^traffic/.*$");
+  await expect(page.getByTestId("rule-skip-reason")).toContainText("patterns=^other/.*[.]csv$");
 });
 
 test("规则详情重跑入口在执行中可见，完成后只刷新本页结果", async ({ page }) => {
@@ -216,11 +216,11 @@ test("规则详情重跑入口在执行中可见，完成后只刷新本页结�
             category: "kpi",
             severity: "medium",
             priority: 1,
-            rule_version: "3.3.0",
+            rule_version: "9.0.1",
             hidden: false,
             description: "检查 KPI 测量单元",
             recommendation: "核查 KPI 异常",
-            source_patterns: ["^kpi/.*\\.csv$"],
+            source_patterns: ["^kpi/[^/]+\\.csv$"],
             outputs: { metrics: [] },
             params: [],
           },

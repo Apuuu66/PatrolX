@@ -253,7 +253,7 @@ def _kpi_046_unit_base_members(*, zh: bool = False) -> dict[str, bytes]:
     timestamp = "202612140900"
 
     def name(stem: str, period: int, fragment: int) -> str:
-        return f"kpi/ne333_{stem}_{period}_{fragment}_{timestamp}.csv"
+        return f"ne333_{stem}_{period}_{fragment}_{timestamp}.csv"
 
     if zh:
         unit_line = "测量单元名称：{unit}"
@@ -1613,7 +1613,7 @@ _KPI_V7_POD_SPECS: tuple[_KpiV7ObjectSpec, ...] = (
         pod="pod-missing",
         expected_status="skip",
         expected_reasons=("source_file_missing",),
-        source_pattern=f"kpi/{KPI_V7_FIXTURE_MISSING_FILE}",
+        source_pattern=f"^kpi/{KPI_V7_FIXTURE_MISSING_FILE}$",
     ),
 )
 
@@ -1768,7 +1768,7 @@ def _kpi_v7_binding_entries(specs: tuple[_KpiV7ObjectSpec, ...], unit_id: str) -
                 "physical_memory_usage",
                 "session_count",
             ],
-            "source_path_patterns": [spec.source_pattern or f"kpi/{unit_id}_*_0_*.csv"],
+            "source_path_patterns": [spec.source_pattern or f"^kpi/{unit_id}_[^/]+_0_[^/]+\\.csv$"],
             "expected_status": spec.expected_status,
             "expected_reasons": list(spec.expected_reasons),
         }
@@ -1800,13 +1800,13 @@ def _kpi_v7_manifest() -> dict[str, object]:
                 "measurement_unit_id": "pod_metric_unit",
                 "measurement_unit_type": "POD",
                 "display_name": "Pod 指标测量单元",
-                "source_patterns": ["kpi/pod_metric_unit_*_0_*.csv"],
+                "source_patterns": ["^kpi/pod_metric_unit_[^/]+_0_[^/]+\\.csv$"],
             },
             {
                 "measurement_unit_id": "container_metric_unit",
                 "measurement_unit_type": "CONTAINER",
                 "display_name": "Container 指标测量单元",
-                "source_patterns": ["kpi/container_metric_unit_*_0_*.csv"],
+                "source_patterns": ["^kpi/container_metric_unit_[^/]+_0_[^/]+\\.csv$"],
             },
         ],
         "metric_definitions": [

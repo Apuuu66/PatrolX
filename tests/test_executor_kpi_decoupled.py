@@ -48,10 +48,10 @@ def _rule(captured: list[list[Path]], registry: RuleRegistry) -> Inspector:
         category=RuleCategory.KPI,
         severity=Severity.MEDIUM,
         priority=Priority.P1,
-        rule_version="9.0.0",
+        rule_version="9.0.1",
         description="通用边界测试",
         recommendation="无",
-        source_patterns=[r"kpi/.*\.csv"],
+        source_patterns=[r"^kpi/[^/]+\.csv$"],
         prepare=PrepareSpec(code="prepare.kpi.measurement_units", owner_code=RULE, run=None),
         run=lambda ctx: (
             captured.append(list(ctx.files)),

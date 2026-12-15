@@ -199,23 +199,23 @@ describe("RuleDetailPage", () => {
     vi.mocked(api.getRuleResult).mockResolvedValue(
       makeRule({
         status: "skip",
-        skip_reason: "source_patterns 未匹配到文件: ^traffic/.*$",
+        skip_reason: "source_patterns 未匹配到文件: patterns=^other/.*[.]csv$",
         metrics: [],
         findings: [],
         metadata: {},
       }),
     );
-    vi.mocked(api.listInspectors).mockResolvedValue([makeInspector({ code: "traffic.stat" })]);
+    vi.mocked(api.listInspectors).mockResolvedValue([makeInspector({ code: "legacy.skip" })]);
 
-    renderPage("traffic.stat");
+    renderPage("legacy.skip");
 
     await waitFor(() => {
       expect(screen.getByTestId("rule-skip-reason")).toBeDefined();
     });
-    expect(screen.getByTestId("rule-skip-reason").textContent).toContain("source_patterns 未匹配到文件: ^traffic/.*$");
+    expect(screen.getByTestId("rule-skip-reason").textContent).toContain("source_patterns 未匹配到文件: patterns=^other/.*[.]csv$");
     // 跳过原因必须与结论同屏可见，不能只藏在技术信息里（FR-015、SC-005）。
     expect(screen.getByTestId("rule-section-conclusion").textContent).toContain(
-      "source_patterns 未匹配到文件: ^traffic/.*$",
+      "source_patterns 未匹配到文件: patterns=^other/.*[.]csv$",
     );
   });
 
@@ -269,9 +269,9 @@ describe("RuleDetailPage", () => {
     vi.mocked(api.getRuleResult).mockResolvedValue(
       makeRule({ status: "skip", skip_reason: null, metrics: [], findings: [], metadata: {} }),
     );
-    vi.mocked(api.listInspectors).mockResolvedValue([makeInspector({ code: "traffic.stat" })]);
+    vi.mocked(api.listInspectors).mockResolvedValue([makeInspector({ code: "legacy.skip" })]);
 
-    renderPage("traffic.stat");
+    renderPage("legacy.skip");
 
     await waitFor(() => {
       expect(screen.getByTestId("rule-skip-reason")).toBeDefined();

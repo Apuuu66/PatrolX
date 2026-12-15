@@ -38,7 +38,7 @@ from app.models.schemas import (
 from app.services import store, task_db
 from app.services.auth import AuthError, create_user, ensure_default_admin
 from app.services.executor import Executor, RuleContext, RuleDependencyError
-from app.services.extraction.manifest import LEGACY_TARGET_ROOTS
+from app.services.extraction.manifest import TARGET_ROOT_ALLOWLIST
 from app.services.extraction.manifest import read_manifest as read_manifest_v5
 from app.services.inventory.ledger import archive_inventory, write_inventory_evidence
 from app.services.inventory.parser import parse_inventory
@@ -598,7 +598,7 @@ def run_incremental_rebuild(
     # 只删除解压 manifest 和工作分类目录；规则结果、prepared 数据与任务元数据保留。
     extraction_manifest = task_dir / EXTRACT_MANIFEST
     extraction_manifest.unlink(missing_ok=True)
-    for category in LEGACY_TARGET_ROOTS:
+    for category in TARGET_ROOT_ALLOWLIST:
         shutil.rmtree(task_dir / category, ignore_errors=True)
 
     extraction = executor.run_rule("pkg.extract.main", ctx)

@@ -154,7 +154,7 @@ alarm_history_202609010101137101.zip
 
 ### 性能包
 
-`PerfResult_*.zip` 和 `kpi/*.csv` 都由 `kpi.measurement_units` 处理。CSV 允许表头前存在元数据行；
+`PerfResult_*.zip` 解压落位后，`kpi/<直属文件>.csv` 由 `kpi.measurement_units` 处理。CSV 允许表头前存在元数据行；
 元数据行、周期列、时间列和质量列必须按 `deploy/config/kpi_formats.yaml` 定位，不使用固定下标。
 `Period(Minute)` 之后的全部列都是测量指标，列名与顺序可变化。
 

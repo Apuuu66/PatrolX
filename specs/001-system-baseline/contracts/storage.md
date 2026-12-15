@@ -18,10 +18,8 @@
 ```text
 logs/
 kpi/
-traffic/
 alarm/
 config/
-resource/
 other/
 ```
 

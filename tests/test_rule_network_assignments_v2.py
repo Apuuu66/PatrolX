@@ -83,7 +83,7 @@ def _rule(
         description=f"{name}说明",
         recommendation=f"{name}建议",
         hidden=hidden,
-        source_patterns=[r"kpi/.+\.csv"],
+        source_patterns=[r"^kpi/[^/]+\.csv$"],
         run=lambda _context: None,
     )
 

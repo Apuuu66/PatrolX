@@ -288,7 +288,7 @@ def test_prepare_failure_and_missing_input_skip_owner_without_spread(tmp_path: P
             rule_version="1.0.0",
             description="测试规则",
             recommendation="测试规则",
-            source_patterns=[r"^kpi/.*$"],
+            source_patterns=[r"^kpi/[^/]+\.csv$"],
             run=missing_inspect,
             prepare=PrepareSpec(code="prepare.missing", owner_code="rule.missing", run=missing_prepare),
         )
@@ -425,7 +425,6 @@ def test_sample_rules_create_isolated_prepared_data(tmp_path: Path, monkeypatch)
     task_dir = env.task_dir(task.task_id)
     prepared_dir = task_dir / "prepared"
     assert not (prepared_dir / "log.umf_acc").exists()
-    assert not (prepared_dir / "traffic.stat").exists()
     assert {result["code"] for result in load_task(env, task.task_id)["system"]["rules"]} == {
         "alarm.active_state",
         "alarm.recurrence",

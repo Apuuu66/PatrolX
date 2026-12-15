@@ -648,7 +648,7 @@ def test_single_rule_rerun_hashes_package_once_per_context(tmp_path: Path, monke
 
     _rule(registry, "pkg.extract.main", main_extract, source_patterns=None)
     _rule(registry, "rule.first", run, source_patterns=[r"logs/.*"])
-    _rule(registry, "rule.second", run, source_patterns=[r"kpi/.*"])
+    _rule(registry, "rule.second", run, source_patterns=[r"^kpi/[^/]+\.csv$"])
     _file(tmp_path, "basic/a.txt")
     write_catalog_manifest(tmp_path, ["basic/a.txt"])
     ctx = _context(tmp_path)
@@ -685,7 +685,7 @@ def test_run_on_no_match_executes_rule_with_empty_sources_but_preserves_skip(
         registry,
         "rule.empty",
         inspect,
-        source_patterns=[r"kpi/.*\.csv"],
+        source_patterns=[r"^kpi/[^/]+\.csv$"],
         run_on_no_match=True,
     )
     result = Executor(registry).run_all(_context(tmp_path))["rule.empty"]

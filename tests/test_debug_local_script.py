@@ -166,9 +166,9 @@ def test_human_report_shows_extraction_entries_and_rule_hits(tmp_path: Path, mon
 def test_tree_lines_groups_files_by_top_level_directory() -> None:
     from scripts.debug_local import _tree_lines
 
-    lines = _tree_lines(["traffic/stat.csv", "logs/service/a.log", "kpi/a.csv"])
+    lines = _tree_lines(["other/stat.csv", "logs/service/a.log", "kpi/a.csv"])
 
-    assert "traffic/" in lines
+    assert "other/" in lines
     assert "  stat.csv" in lines
     assert "logs/service/" in lines
     assert "  a.log" in lines

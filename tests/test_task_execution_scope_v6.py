@@ -29,7 +29,7 @@ def _rule(
         description=f"{code} 测试规则",
         recommendation=f"{code} 测试建议",
         hidden=hidden,
-        source_patterns=None if hidden else [r"kpi/.+\.csv"],
+        source_patterns=None if hidden else [r"^kpi/[^/]+\.csv$"],
         run=lambda _ctx: None,
         prepare=(
             PrepareSpec(code=f"{code}.prepare", owner_code=code, run=lambda _ctx: None) if owner_prepare else None

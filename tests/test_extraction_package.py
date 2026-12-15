@@ -522,7 +522,7 @@ def _write_protected_sentinels(data_dir: Path) -> dict[str, bytes]:
 
 
 def test_publish_classification_run_swaps_roots_and_cleans_legacy(tmp_path: Path) -> None:
-    """发布后只保留新目标根，并清理上一有效根和已知 v4 legacy 根。"""
+    """发布后只保留新目标根，并清理上一有效根和当前 allowlist 根。"""
     data_dir = tmp_path / "task"
     data_dir.mkdir()
     old_manifest = _v5_manifest()
@@ -532,7 +532,7 @@ def test_publish_classification_run_swaps_roots_and_cleans_legacy(tmp_path: Path
     (data_dir / "basic/old.txt").write_text("old", encoding="utf-8")
     (data_dir / "status").mkdir()
     (data_dir / "status/old.txt").write_text("status", encoding="utf-8")
-    for root in ("logs", "kpi", "traffic", "config", "resource", "other"):
+    for root in ("logs", "kpi", "other"):
         (data_dir / root).mkdir()
         (data_dir / root / "legacy.txt").write_text(root, encoding="utf-8")
     protected = _write_protected_sentinels(data_dir)
@@ -546,7 +546,7 @@ def test_publish_classification_run_swaps_roots_and_cleans_legacy(tmp_path: Path
     assert (data_dir / "alarm/new.txt").read_text(encoding="utf-8") == "alarm/new.txt\n"
     assert (data_dir / "basic/new.txt").read_text(encoding="utf-8") == "basic/new.txt\n"
     assert not (data_dir / "basic/old.txt").exists()
-    for root in ("status", "logs", "kpi", "traffic", "config", "resource", "other"):
+    for root in ("status", "logs", "kpi", "other"):
         assert not (data_dir / root).exists()
     assert not staging.exists()
     assert not (data_dir / ".classification.backup").exists()
@@ -584,7 +584,7 @@ def test_publish_classification_run_rolls_back_when_manifest_replace_fails(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
-    """manifest.json 原子发布失败时按逆序恢复旧根、旧 manifest 和 legacy 根。"""
+    """manifest.json 原子发布失败时按逆序恢复旧根和旧 manifest。"""
     data_dir = tmp_path / "task"
     data_dir.mkdir()
     old_manifest = _v5_manifest()
@@ -594,8 +594,6 @@ def test_publish_classification_run_rolls_back_when_manifest_replace_fails(
     (data_dir / "basic/old.txt").write_text("old", encoding="utf-8")
     (data_dir / "status").mkdir()
     (data_dir / "status/old.txt").write_text("status", encoding="utf-8")
-    (data_dir / "traffic").mkdir()
-    (data_dir / "traffic/old.txt").write_text("traffic", encoding="utf-8")
     protected = _write_protected_sentinels(data_dir)
     staging = data_dir / ".classification.staging"
     staging.mkdir()
@@ -615,7 +613,6 @@ def test_publish_classification_run_rolls_back_when_manifest_replace_fails(
     assert read_manifest(data_dir) == old_manifest
     assert (data_dir / "basic/old.txt").read_text(encoding="utf-8") == "old"
     assert (data_dir / "status/old.txt").read_text(encoding="utf-8") == "status"
-    assert (data_dir / "traffic/old.txt").read_text(encoding="utf-8") == "traffic"
     for relative, content in protected.items():
         assert (data_dir / relative).read_bytes() == content
     assert not (data_dir / ".manifest.previous.json").exists()

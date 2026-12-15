@@ -35,16 +35,16 @@ COMPLETED_AT = datetime(2026, 10, 20, 8, 0, 1, tzinfo=UTC)
 
 def _history_rules() -> list[RuleResult]:
     alarm = RuleResult.model_validate(json.loads(ALARM_FIXTURE.read_text(encoding="utf-8")))
-    traffic = RuleResult(
-        code="traffic.stat",
-        name="话务统计检查",
-        category=RuleCategory.TRAFFIC,
+    legacy_skip = RuleResult(
+        code="legacy.skip",
+        name="历史跳过规则检查",
+        category=RuleCategory.OTHER,
         priority=Priority.P1,
         execution_order=1,
         status=RuleStatus.SKIP,
         severity=Severity.MEDIUM,
-        summary="未匹配到话务统计文件",
-        skip_reason="source_patterns 未匹配到文件: ^traffic/.*$",
+        summary="历史规则已退役且无匹配文件",
+        skip_reason="source_patterns 未匹配到文件: patterns=^other/.*[.]csv$",
         executed_at=datetime(2026, 10, 20, 8, 0, 0, 500000, tzinfo=UTC),
         duration_ms=3,
     )
@@ -60,7 +60,7 @@ def _history_rules() -> list[RuleResult]:
         executed_at=datetime(2026, 10, 20, 8, 0, 0, 800000, tzinfo=UTC),
         duration_ms=12,
     )
-    return [alarm, traffic, umf_acc]
+    return [alarm, legacy_skip, umf_acc]
 
 
 def main() -> None:

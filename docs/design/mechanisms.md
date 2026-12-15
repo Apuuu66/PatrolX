@@ -38,7 +38,7 @@
 - `pkg.extract.classification`：
   - 读取 `deploy/config/classify_rules.yaml`，校验 profile、route、selection 和 fallback 可达性。
   - 在 `.classification.staging/` 构建目标根，完成 catalog 摘要复核后交换目标根并原子发布 `manifest.json`。
-  - 发布失败时逆序回滚；成功后仅清理明确的 legacy 分类根，不触碰 `.main/`、`prepared/`、`rules/` 或 `reports/`。
+  - 发布失败时逆序回滚；成功后清理上一有效目标根和当前 allowlist 中的已有分类根，不触碰 `.main/`、`prepared/`、`rules/` 或 `reports/`。
   - 告警按 `Alarm Information/` 或 `Alarm Data/` 识别并递归展开；Service Logs、CHR、Host Debug/System、KPI 和 MML 只在配置声明时选择性解压。
   - `entries[]` 记录成功落位，`ignored[]` 记录未选成员或规则忽略，`conflicts[]` 记录稳定消歧，`failures[]` 记录局部失败；`summary` 按 route、category、action、status 汇总。
   - 单个成员归档损坏或预算拒绝使 classification 为 `WARN`，其余合法文件继续发布；配置、主包或发布失败为 `ERROR`，阻断 prepare/inspect。

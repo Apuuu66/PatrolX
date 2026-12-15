@@ -23,7 +23,7 @@ def test_match_unions_patterns_deduplicates_and_sorts() -> None:
         Path("config/a.conf"),
     ]
 
-    matched = match_paths(paths, [r"logs/.*", r"kpi/.*", r"logs/a\.log"])
+    matched = match_paths(paths, [r"logs/.*", r"kpi/[^/]+\.csv$", r"logs/a\.log"])
 
     assert [path.as_posix() for path in matched] == ["kpi/b.csv", "logs/a.log"]
 

@@ -307,7 +307,7 @@ deploy/config/classify_rules.yaml
 - 主包先解压为 `.main/` 证据现场，原始子压缩包和原始 `.log.gz` 都保留在该现场。
 - 隐藏单元只有 `pkg.extract.main` 和 `pkg.extract.classification`；前者建立证据现场，后者完成分类发布。
 - 分类在 `.classification.staging/` 构建目标根和 catalog；摘要复核通过后交换目标根，并通过 `os.replace()` 原子发布 `manifest.json`。
-- 发布失败按已完成交换的逆序回滚；成功后只清理代码 allowlist 中的 legacy 分类根，不触碰 `.main/`、prepared、rules、reports、任务摘要或执行日志。
+- 发布失败按已完成交换的逆序回滚；成功后清理上一有效目标根和当前 allowlist 中的已有分类根，不触碰 `.main/`、prepared、rules、reports、任务摘要或执行日志。
 - manifest v5 严格记录 `main` 证据快照、product/package kind、classification snapshot、path limit、entries、ignored、conflicts、failures、catalog 和 summary。
 - `.main/` 证据指纹按相对路径、size 和 SHA-256 的 canonical JSON 计算；原始包 checksum 始终是重建依据。
 - v1-v4 manifest 一律不可复用。v5 只有 checksum、evidence fingerprint、product、package kind、配置/发布/path-limit 指纹和目标根全部一致且 catalog 摘要有效时才复用。
@@ -610,7 +610,7 @@ python build.py gen-web-api
 
 ### 7.8 KPI 测量单元、指标与结果工作台
 
-KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=9.0.0`）承载。测量单元是全局长期资产，
+KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=9.0.1`）承载。测量单元是全局长期资产，
 不按任务复制，也不按对象维度建模。系统没有预置测量单元、指标或阈值；`kpi_presets.yaml` 已废弃，唯一来源是
 资源目录导入与真实压缩包识别后的人工确认。
 
@@ -669,10 +669,9 @@ groups:
     source_patterns:
       - '^alarm/[^/]+\.csv$'
   kpi_all:
-    description: KPI 测量单元 CSV（含话统目录）
+    description: 分类落位后的测量单元 CSV
     source_patterns:
-      - '^kpi/.*\.csv$'
-      - '^traffic/.*\.csv$'
+      - '^kpi/[^/]+\.csv$'
 disabled_rules: []
 ```
 

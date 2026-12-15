@@ -5093,10 +5093,8 @@ components:
       enum:
       - log
       - kpi
-      - traffic
       - alarm
       - config
-      - resource
       - other
       title: RuleCategory
     RuleNetworkAssignment:

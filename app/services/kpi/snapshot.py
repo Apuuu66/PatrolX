@@ -53,7 +53,7 @@ from app.services.kpi.files import (
 from app.services.kpi.formats import load_formats
 from app.services.kpi.normalization import normalize_column_name, normalize_name
 
-RULE_VERSION = "9.0.0"
+RULE_VERSION = "9.0.1"
 SNAPSHOT_FILE_NAME = "snapshot.json"
 _RESULTS_DIR_NAME = "kpi/results"
 _SUMMARY_FILE_NAME = "kpi/summary.json"

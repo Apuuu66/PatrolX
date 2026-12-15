@@ -12,6 +12,11 @@ describe("ruleCategories", () => {
     assert.equal(getRuleCategoryLabel("custom"), "custom");
   });
 
+  it("退役分类不再提供中文标签", () => {
+    assert.equal(getRuleCategoryLabel("traffic"), "traffic");
+    assert.equal(getRuleCategoryLabel("resource"), "resource");
+  });
+
   it("分类标签和数量使用空格分隔", () => {
     assert.equal(getRuleCategoryOptionsText("log", 2), "日志 2");
     assert.equal(getRuleCategoryOptionsText("custom", 0), "custom 0");

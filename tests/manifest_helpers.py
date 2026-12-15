@@ -32,9 +32,7 @@ _CATEGORY_BY_ROOT = {
     "mml": "config",
     "operation-log": "operation",
     "other": "other",
-    "resource": "status",
     "status": "status",
-    "traffic": "other",
 }
 
 

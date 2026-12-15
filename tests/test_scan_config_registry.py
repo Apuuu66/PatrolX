@@ -27,8 +27,8 @@ def test_load_all_resolves_declared_source_refs() -> None:
     kpi = rules["kpi.measurement_units"]
     assert kpi.source_refs == ["kpi_all"]
     assert kpi.scan_refs_resolved
-    assert kpi.source_patterns == [r"^kpi/.*\.csv$", r"^traffic/.*\.csv$"]
-    assert kpi.rule_version == "9.0.0"
+    assert kpi.source_patterns == [r"^kpi/[^/]+\.csv$"]
+    assert kpi.rule_version == "9.0.1"
 
     assert (settings.config / "scan_rules.yaml").is_file()
 
@@ -81,3 +81,23 @@ def test_scan_config_declares_direct_alarm_csv_group() -> None:
 def pathlib_path(value: object) -> Path:
     """让 YAML 配置断言在不同 Path 实现下保持类型明确。"""
     return Path(value)
+
+
+def test_scan_config_declares_direct_kpi_csv_group() -> None:
+    """KPI 只扫描分类落位后的直属 CSV，不感知原始归档嵌套路径。"""
+    payload = yaml.safe_load(pathlib_path(settings.config / "scan_rules.yaml").read_text(encoding="utf-8"))
+    assert payload["groups"]["kpi_all"] == {
+        "description": "分类落位后的测量单元 CSV",
+        "source_patterns": [r"^kpi/[^/]+\.csv$"],
+    }
+
+    pattern = payload["groups"]["kpi_all"]["source_patterns"]
+    matched = match_paths(
+        [
+            Path("kpi/ne331_Call_Session_API_Statistics_5_0_202610251728.csv"),
+            Path("kpi/nested/ne331_Call_Session_API_Statistics_5_0_202610251728.csv"),
+            Path("kpi/ne331_Call_Session_API_Statistics_5_0_202610251728.json"),
+        ],
+        pattern,
+    )
+    assert [path.as_posix() for path in matched] == ["kpi/ne331_Call_Session_API_Statistics_5_0_202610251728.csv"]

@@ -79,7 +79,7 @@ summary.total = pass + warn + fail + error + skip
 | --- | --- |
 | `code` | 规则 code，如 `kpi.measurement_units` |
 | `name` | 展示名 |
-| `category` | `log` / `kpi` / `traffic` / `alarm` / `config` / `resource` / `other` |
+| `category` | `log` / `kpi` / `alarm` / `config` / `other` |
 | `priority` | P0=0，P1=1，P2=2 |
 | `execution_order` | 实际执行顺序 |
 | `status` | `pass` / `warn` / `fail` / `error` / `skip` |
@@ -92,7 +92,7 @@ summary.total = pass + warn + fail + error + skip
 | `findings[]` | 发现列表 |
 | `metadata{}` | 规则自定义扩展数据 |
 
-`RuleCategory` 的完整枚举保留用于历史结果、分类落位和契约兼容，不代表每类都有活动规则。当前活动普通规则仅 `kpi.measurement_units`；已删除规则的持久化结果仍可通过规则结果接口只读获取，但不能重跑或重建。隐藏的 `pkg.extract.main` 与 `pkg.extract.classification` 不进入普通规则目录或规则结果展示。
+`RuleCategory` 枚举保留当前契约下的规则分类，不代表每类都有活动规则。当前活动普通规则仅 `kpi.measurement_units`；已删除规则的持久化结果仍可通过规则结果接口只读获取，但不能重跑或重建。隐藏的 `pkg.extract.main` 与 `pkg.extract.classification` 不进入普通规则目录或规则结果展示。
 
 状态语义：
 
@@ -155,7 +155,7 @@ summary.total = pass + warn + fail + error + skip
 
 - `source_patterns[]` 是 Python regex，执行器对 `TaskFileCatalog` 中的 `/` 归一化相对路径执行 `re.fullmatch()`。
 - 路径分隔符统一为 `/`，模式不得造成路径穿越或逃逸任务目录。
-- 执行器把匹配到的相对路径交给规则；当前活动示例为 `^kpi/.*\.csv$`、`^traffic/.*\.csv$`。
+- 执行器把匹配到的相对路径交给规则；当前活动示例为 `^kpi/[^/]+\.csv$`。
 - 分类目录仍保留 `logs/`、`alarm/` 等物理结构，用于安全保存证据和读取历史结果，但当前没有对应活动普通规则。
 - 普通规则可以声明至多一个私有 prepare；prepare 继承 owner 的 `source_patterns` 和 priority。
 - prepared 数据只保存在 `output/<task_id>/prepared/<owner_code>/`，只有 owner 规则可读取，不写入规则契约，也不作为公共输入。
@@ -179,7 +179,7 @@ summary.total = pass + warn + fail + error + skip
 
 - 分类只读取 `.main/`，不得重新消费外部输入。
 - staging 摘要复核通过后才交换目标根；manifest 使用 `os.replace()` 原子发布。
-- 发布失败按目标根交换的逆序回滚；成功后只清理 allowlist 内的 legacy 分类根。
+- 发布失败按目标根交换的逆序回滚；成功后清理上一有效目标根和当前 allowlist 中的已有分类根。
 - 发布不得修改 `.main/`、`prepared/`、`rules/`、`reports/`、`task.json` 或 `execution.log`。
 
 ### 顶层结构

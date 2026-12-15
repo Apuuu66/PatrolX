@@ -21,7 +21,6 @@ MANIFEST_STAGING_NAME = ".manifest.staging.json"
 MANIFEST_PREVIOUS_NAME = ".manifest.previous.json"
 CLASSIFICATION_STAGING_NAME = ".classification.staging"
 CLASSIFICATION_BACKUP_NAME = ".classification.backup"
-LEGACY_TARGET_ROOTS = frozenset({"logs", "kpi", "traffic", "alarm", "config", "resource", "other"})
 
 PRODUCTS = frozenset({"UMF", "CSP"})
 PROFILES = frozenset({"UMF", "CSP", "GENERIC"})
@@ -798,7 +797,7 @@ def publish_classification_run(
     new_roots = set(manifest["classification"]["snapshot"]["target_roots"])
     swap_roots = tuple(
         sorted(
-            new_roots | old_roots | LEGACY_TARGET_ROOTS | existing_roots,
+            new_roots | old_roots | existing_roots,
             key=lambda item: item.encode("utf-8"),
         )
     )

@@ -7,9 +7,8 @@ groups:
     source_patterns:
       - '^alarm/[^/]+\.csv$'
   kpi_all:
-    description: KPI 测量单元 CSV（含话统目录）
+    description: 分类落位后的测量单元 CSV
     source_patterns:
-      - '^kpi/.*\.csv$'
-      - '^traffic/.*\.csv$'
+      - '^kpi/[^/]+\.csv$'
 
 disabled_rules: []

@@ -42,9 +42,7 @@ TARGET_ROOTS = frozenset(
         "mml",
         "operation-log",
         "other",
-        "resource",
         "status",
-        "traffic",
     }
 )
 EXPAND_ACTIONS = frozenset({"expand", "expand_recursive"})

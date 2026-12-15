@@ -47,7 +47,7 @@ def _snapshot(metrics: list[KpiMetric], file_name: str = "kpi/unit_15_0_20261214
     )
     return KpiTaskSnapshot(
         schema_version="1",
-        rule_version="9.0.0",
+        rule_version="9.0.1",
         task_id="task-evaluator",
         network_element_type="UMF",
         frozen_at=FIXED_AT,

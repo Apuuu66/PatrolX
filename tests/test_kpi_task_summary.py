@@ -27,7 +27,7 @@ def _result(status: RuleStatus = RuleStatus.SKIP) -> object:
         category=RuleCategory.KPI,
         severity=Severity.MEDIUM,
         priority=Priority.P1,
-        rule_version="9.0.0",
+        rule_version="9.0.1",
         description="",
         recommendation="",
     )
@@ -43,7 +43,7 @@ def _result(status: RuleStatus = RuleStatus.SKIP) -> object:
 def _snapshot(task_dir: Path) -> None:
     payload = KpiTaskSnapshot(
         schema_version="1",
-        rule_version="9.0.0",
+        rule_version="9.0.1",
         task_id="task-1",
         network_element_type="UMF",
         frozen_at=datetime.now(UTC),
@@ -75,7 +75,7 @@ def test_existing_result_summary_is_compacted(tmp_path: Path) -> None:
     _snapshot(task_dir)
     payload = {
         "task_id": "task-1",
-        "rule_version": "9.0.0",
+        "rule_version": "9.0.1",
         "network_element_type": "UMF",
         "generated_at": "2026-12-14T00:00:00+00:00",
         "rule_status": "warn",

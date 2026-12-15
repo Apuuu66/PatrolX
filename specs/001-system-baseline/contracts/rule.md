@@ -10,7 +10,7 @@
 | --- | --- |
 | `code` | 稳定的小写点分标识符；可用作文件名。 |
 | `name` | 可读展示名称。 |
-| `category` | `log`、`kpi`、`traffic`、`alarm`、`config`、`resource` 或 `other`。 |
+| `category` | `log`、`kpi`、`alarm`、`config` 或 `other`。 |
 | `severity` | 规则级严重程度。 |
 | `priority` | P1 基础巡检或 P2 综合分析。 |
 | `rule_version` | 规则逻辑版本；提交逻辑变更时递增。 |

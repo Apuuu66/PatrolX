@@ -37,6 +37,12 @@ def test_contract_matches_fastapi_impl() -> None:
     assert issues == []
 
 
+def test_retired_rule_categories_removed() -> None:
+    """退役分类不得重新进入 API 契约，避免旧规则库复活。"""
+    schema = _load_contract()["components"]["schemas"]["RuleCategory"]
+    assert schema["enum"] == ["log", "kpi", "alarm", "config", "other"]
+
+
 def test_core_schemas_present() -> None:
     schemas = _load_contract()["components"]["schemas"]
     for name in (

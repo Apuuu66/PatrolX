@@ -107,7 +107,7 @@ def test_unassigned_rules_do_not_enter_execution_plan(isolated_db) -> None:
             rule_version="1.0.0",
             description="未归属边界测试",
             recommendation="配置网元归属",
-            source_patterns=[r"kpi/.+\.csv"],
+            source_patterns=[r"^kpi/[^/]+\.csv$"],
             run=lambda _context: None,
         )
     )
