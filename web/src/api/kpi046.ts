@@ -1,10 +1,15 @@
-/** KPI 046 结果只读 API；所有路径都来自 OpenAPI 生成客户端。 */
+/** KPI 结果与资源 API；所有路径都来自 OpenAPI 生成客户端。 */
 import type { components } from "./client";
 import { v1Client } from "./http";
 
 export type KpiTaskSummary = components["schemas"]["KpiTaskSummary"];
-export type KpiUnitResultPage = components["schemas"]["KpiUnitResultPage"];
-export type KpiObjectResult = components["schemas"]["KpiObjectResult"];
+export type KpiUnitMetricPage = components["schemas"]["KpiUnitMetricPage"];
+export type KpiAlertItem = components["schemas"]["KpiAlertItem"];
+export type KpiTaskSummaryUnit = components["schemas"]["KpiTaskSummaryUnit"];
+export type KpiTimelineResponse = components["schemas"]["KpiTimelineResponse"];
+export type KpiTrendResponse = components["schemas"]["KpiTrendResponse"];
+export type TrendGranularity = components["schemas"]["TrendGranularity"];
+export type TrendAggregation = components["schemas"]["TrendAggregation"];
 export type KpiMetricResult = components["schemas"]["KpiMetricResult"];
 export type KpiUnitFilePage = components["schemas"]["KpiPage_KpiUnitFile_"];
 export type MetricStatus = components["schemas"]["MetricStatus"];
@@ -32,25 +37,62 @@ export async function loadKpiTaskResult(taskId: string): Promise<KpiTaskSummary>
   return data;
 }
 
-export async function loadKpiUnitResult(
+export async function loadKpiUnitMetrics(
   taskId: string,
   unitCode: string,
   query: {
-    keyword?: string;
-    tag_id?: string;
+    judged?: boolean;
     status?: MetricStatus;
+    tag_id?: string;
+    keyword?: string;
     page?: number;
     page_size?: number;
   } = {},
-): Promise<KpiUnitResultPage> {
-  const { data, error } = await v1Client.GET("/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}", {
-    params: {
-      path: { task_id: taskId, unit_code: unitCode },
-      query,
+): Promise<KpiUnitMetricPage> {
+  const { data, error } = await v1Client.GET(
+    "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/metrics",
+    {
+      params: {
+        path: { task_id: taskId, unit_code: unitCode },
+        query,
+      },
     },
-  });
-  if (error) throw responseError(error, "KPI 单元结果加载失败");
-  if (!data) throw new Error("未读取到 KPI 单元结果");
+  );
+  if (error) throw responseError(error, "KPI 指标结果加载失败");
+  if (!data) throw new Error("未读取到 KPI 指标结果");
+  return data;
+}
+
+export async function loadKpiTimeline(
+  taskId: string,
+  unitCode: string,
+): Promise<KpiTimelineResponse> {
+  const { data, error } = await v1Client.GET(
+    "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/timeline",
+    { params: { path: { task_id: taskId, unit_code: unitCode } } },
+  );
+  if (error) throw responseError(error, "KPI 采样时间线加载失败");
+  if (!data) throw new Error("未读取到 KPI 采样时间线");
+  return data;
+}
+
+export async function loadKpiTrend(
+  taskId: string,
+  unitCode: string,
+  metricId: string,
+  query: { granularity?: TrendGranularity; aggregation?: TrendAggregation } = {},
+): Promise<KpiTrendResponse> {
+  const { data, error } = await v1Client.GET(
+    "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/trend",
+    {
+      params: {
+        path: { task_id: taskId, unit_code: unitCode },
+        query: { metric_id: metricId, ...query },
+      },
+    },
+  );
+  if (error) throw responseError(error, "KPI 指标趋势加载失败");
+  if (!data) throw new Error("未读取到 KPI 指标趋势");
   return data;
 }
 

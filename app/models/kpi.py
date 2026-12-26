@@ -70,6 +70,22 @@ class TaskKpiStatus(StrEnum):
     NO_DATA = "no_data"
 
 
+class TrendGranularity(StrEnum):
+    """趋势聚合粒度。"""
+
+    HOUR = "hour"
+    PERIOD = "period"
+
+
+class TrendAggregation(StrEnum):
+    """趋势聚合方式。"""
+
+    SUM = "sum"
+    AVG = "avg"
+    MAX = "max"
+    MIN = "min"
+
+
 class KpiErrorCode(StrEnum):
     """046 统一业务错误码；HTTP 映射由 API 层完成。"""
 
@@ -87,6 +103,10 @@ class KpiErrorCode(StrEnum):
     TAG_INVALID = "KPI_TAG_INVALID"
     TAG_NAME_CONFLICT = "KPI_TAG_NAME_CONFLICT"
     TAG_PRESET_UNDELETABLE = "KPI_TAG_PRESET_UNDELETABLE"
+    RESULT_OUTDATED = "KPI_RESULT_OUTDATED"
+    METRIC_FLAG_CONFLICT = "KPI_METRIC_FLAG_CONFLICT"
+    TREND_PARAM_INVALID = "KPI_TREND_PARAM_INVALID"
+    SOURCE_UNAVAILABLE = "KPI_SOURCE_UNAVAILABLE"
     TASK_DATA_PURGED = "TASK_DATA_PURGED"
 
 
@@ -219,6 +239,7 @@ class KpiMetric(_StrictModel):
     name_zh: str | None = None
     unit_text: str | None = None
     ignored: bool = False
+    key: bool = False
     first_seen_at: datetime
     last_seen_at: datetime
     last_task_id: str | None = None
@@ -228,6 +249,7 @@ class KpiMetric(_StrictModel):
 
 class KpiMetricPatchRequest(_StrictModel):
     ignored: bool | None = None
+    key: bool | None = None
     display_name: str | None = None
     actor: str = "local"
 
@@ -382,18 +404,26 @@ class KpiWorstSample(_StrictModel):
 class KpiMetricResult(_StrictModel):
     metric_id: str
     column_name: str
+    display_name: str
+    name_zh: str | None = None
     status: MetricStatus
+    key: bool = False
+    threshold: KpiThreshold | None = None
+    tags: list[KpiTag] = Field(default_factory=list)
+    latest_value: float | None = None
+    latest_time: str | None = None
     worst_value: float | None = None
+    worst_time: str | None = None
     worst_sample: KpiWorstSample | None = None
+    fail_periods: int = Field(default=0, ge=0)
+    warn_periods: int = Field(default=0, ge=0)
     unreliable_rows: int = Field(default=0, ge=0)
     missing_rows: int = Field(default=0, ge=0)
 
 
-class KpiObjectResult(_StrictModel):
-    object_key: str
-    dimensions: list[str] = Field(default_factory=list)
-    status: MetricStatus
-    metrics: list[KpiMetricResult] = Field(default_factory=list)
+class KpiUnreliableCause(_StrictModel):
+    cause: str
+    rows: int = Field(default=0, ge=0)
 
 
 class KpiUnitResult(_StrictModel):
@@ -401,9 +431,33 @@ class KpiUnitResult(_StrictModel):
     revision: int = Field(ge=1)
     period_minutes: int = Field(ge=1)
     status: MetricStatus
-    objects: list[KpiObjectResult] = Field(default_factory=list)
-    display_only_metrics: int = Field(default=0, ge=0)
+    window_start: str | None = None
+    window_end: str | None = None
+    sample_rows: int = Field(default=0, ge=0)
+    period_count: int = Field(default=0, ge=0)
     unreliable_rows: int = Field(default=0, ge=0)
+    unreliable_periods: int = Field(default=0, ge=0)
+    unreliable_causes: list[KpiUnreliableCause] = Field(default_factory=list)
+    invalid_time_rows: int = Field(default=0, ge=0)
+    judged_metrics: int = Field(default=0, ge=0)
+    display_only_metrics: int = Field(default=0, ge=0)
+    ignored_metrics: int = Field(default=0, ge=0)
+    metrics: list[KpiMetricResult] = Field(default_factory=list)
+
+
+class KpiAlertItem(_StrictModel):
+    """任务级失败 / 告警指标摘要。"""
+
+    unit_code: str
+    unit_name: str
+    metric_id: str
+    column_name: str
+    display_name: str
+    status: MetricStatus
+    worst_value: float | None = None
+    worst_time: str | None = None
+    threshold: KpiThreshold
+    key: bool = False
 
 
 class KpiTaskSummaryUnit(_StrictModel):
@@ -411,10 +465,18 @@ class KpiTaskSummaryUnit(_StrictModel):
     name: str
     status: MetricStatus
     period_minutes: int
+    window_start: str | None = None
+    window_end: str | None = None
+    sample_rows: int = Field(default=0, ge=0)
+    period_count: int = Field(default=0, ge=0)
+    unreliable_rows: int = Field(default=0, ge=0)
+    unreliable_periods: int = Field(default=0, ge=0)
     judged_metrics: int = Field(default=0, ge=0)
     display_only_metrics: int = Field(default=0, ge=0)
-    fail_objects: int = Field(default=0, ge=0)
-    warn_objects: int = Field(default=0, ge=0)
+    ignored_metrics: int = Field(default=0, ge=0)
+    fail_metrics: int = Field(default=0, ge=0)
+    warn_metrics: int = Field(default=0, ge=0)
+    key_metrics: int = Field(default=0, ge=0)
     new_metrics: int = Field(default=0, ge=0)
 
 
@@ -426,6 +488,18 @@ class KpiTaskSummary(_StrictModel):
     rule_status: TaskKpiStatus
     skip_reason: str | None = None
     counts: KpiSnapshotCounts = Field(default_factory=KpiSnapshotCounts)
+    window_start: str | None = None
+    window_end: str | None = None
+    sample_rows: int = Field(default=0, ge=0)
+    period_count: int = Field(default=0, ge=0)
+    unreliable_rows: int = Field(default=0, ge=0)
+    unreliable_periods: int = Field(default=0, ge=0)
+    judged_metrics: int = Field(default=0, ge=0)
+    display_only_metrics: int = Field(default=0, ge=0)
+    ignored_metrics: int = Field(default=0, ge=0)
+    fail_metrics: int = Field(default=0, ge=0)
+    warn_metrics: int = Field(default=0, ge=0)
+    alerts: list[KpiAlertItem] = Field(default_factory=list)
     units: list[KpiTaskSummaryUnit] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -435,17 +509,103 @@ class KpiTaskSummary(_StrictModel):
         return self
 
 
-class KpiUnitResultPage(_StrictModel):
-    """单元结果对象分页；标签过滤会收窄指标可见性，不改对象状态。"""
+class KpiUnitMetricPage(_StrictModel):
+    """单元结果指标分页；已忽略指标不参与判定或展示。"""
 
     unit_code: str
     revision: int = Field(ge=1)
     period_minutes: int = Field(ge=1)
     status: MetricStatus
-    items: list[KpiObjectResult] = Field(default_factory=list)
+    window_start: str | None = None
+    window_end: str | None = None
+    ignored_metrics: int = Field(default=0, ge=0)
+    items: list[KpiMetricResult] = Field(default_factory=list)
     page: int = Field(default=1, ge=1)
-    page_size: int = Field(default=10, ge=1, le=200)
+    page_size: int = Field(default=50, ge=1, le=200)
     total: int = Field(default=0, ge=0)
+
+
+class KpiTimelineMetric(_StrictModel):
+    metric_id: str
+    column_name: str
+    display_name: str
+    unreliable_rows: int = Field(default=0, ge=0)
+    status: MetricStatus
+    causes: list[KpiUnreliableCause] = Field(default_factory=list)
+
+
+class KpiTimelineBucket(_StrictModel):
+    start_time: str
+    end_time: str
+    rows: int = Field(default=0, ge=0)
+    periods: int = Field(default=0, ge=0)
+    unreliable_rows: int = Field(default=0, ge=0)
+    status: Literal["pass", "unreliable"]
+
+
+class KpiTimelineResponse(_StrictModel):
+    """单元采样时间线；数据量超限时按小时聚合。"""
+
+    unit_code: str
+    period_minutes: int = Field(ge=1)
+    window_start: str | None = None
+    window_end: str | None = None
+    sample_rows: int = Field(default=0, ge=0)
+    period_count: int = Field(default=0, ge=0)
+    unreliable_rows: int = Field(default=0, ge=0)
+    unreliable_periods: int = Field(default=0, ge=0)
+    unreliable_causes: list[KpiUnreliableCause] = Field(default_factory=list)
+    unreliable_metrics: list[KpiTimelineMetric] = Field(default_factory=list)
+    hourly: bool = False
+    buckets: list[KpiTimelineBucket] = Field(default_factory=list)
+
+
+class KpiTrendPoint(_StrictModel):
+    start_time: str
+    rows: int = Field(default=0, ge=0)
+    value: float | None = None
+    fail_periods: int = Field(default=0, ge=0)
+    warn_periods: int = Field(default=0, ge=0)
+    pass_periods: int = Field(default=0, ge=0)
+
+
+class KpiTrendHourly(_StrictModel):
+    start_time: str
+    status: MetricStatus
+    fail_periods: int = Field(default=0, ge=0)
+    warn_periods: int = Field(default=0, ge=0)
+    pass_periods: int = Field(default=0, ge=0)
+    unreliable_periods: int = Field(default=0, ge=0)
+
+
+class KpiTrendDaily(_StrictModel):
+    date: str
+    sample_rows: int = Field(default=0, ge=0)
+    period_count: int = Field(default=0, ge=0)
+    judged_metrics: int = Field(default=0, ge=0)
+    fail_periods: int = Field(default=0, ge=0)
+
+
+class KpiTrendResponse(_StrictModel):
+    """单元指标趋势与按日健康度。"""
+
+    unit_code: str
+    metric_id: str
+    column_name: str
+    display_name: str
+    granularity: TrendGranularity
+    aggregation: TrendAggregation
+    threshold: KpiThreshold | None = None
+    window_start: str | None = None
+    window_end: str | None = None
+    points: list[KpiTrendPoint] = Field(default_factory=list)
+    peak: KpiTrendPoint | None = None
+    lowest: KpiTrendPoint | None = None
+    mean: float | None = None
+    fail_periods: int = Field(default=0, ge=0)
+    warn_periods: int = Field(default=0, ge=0)
+    hourly: list[KpiTrendHourly] = Field(default_factory=list)
+    daily: list[KpiTrendDaily] = Field(default_factory=list)
 
 
 _PageT = TypeVar("_PageT")

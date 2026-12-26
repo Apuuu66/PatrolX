@@ -1,4 +1,4 @@
-"""KPI 046 HTML 报告上下文测试。"""
+"""KPI 047 HTML 报告上下文测试。"""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def _write_kpi_artifacts(task_dir: Path) -> None:
         json.dumps(
             {
                 "task_id": "task-kpi-report",
-                "rule_version": "9.0.1",
+                "rule_version": "10.0.0",
                 "network_element_type": "UMF",
                 "generated_at": "2026-12-14T00:00:00+00:00",
                 "rule_status": "fail",
@@ -44,8 +44,10 @@ def _write_kpi_artifacts(task_dir: Path) -> None:
                         "period_minutes": 15,
                         "judged_metrics": 2,
                         "display_only_metrics": 1,
-                        "fail_objects": 1,
-                        "warn_objects": 1,
+                        "fail_metrics": 1,
+                        "warn_metrics": 1,
+                        "key_metrics": 1,
+                        "ignored_metrics": 0,
                         "new_metrics": 1,
                     }
                 ],
@@ -61,52 +63,72 @@ def _write_kpi_artifacts(task_dir: Path) -> None:
                 "revision": 2,
                 "period_minutes": 15,
                 "status": "fail",
-                "objects": [
+                "window_start": "2026-12-14 09:00:00",
+                "window_end": "2026-12-14 09:15:00",
+                "sample_rows": 3,
+                "period_count": 3,
+                "judged_metrics": 2,
+                "display_only_metrics": 1,
+                "ignored_metrics": 0,
+                "metrics": [
                     {
-                        "object_key": "pod-b|node-a",
-                        "dimensions": ["pod-b", "node-a"],
-                        "status": "warn",
-                        "metrics": [
-                            {
-                                "metric_id": "metric-cpu",
-                                "column_name": "CPU Usage(%)",
-                                "status": "warn",
-                                "worst_value": 91.2,
-                                "worst_sample": {
-                                    "path": "kpi/pod.csv",
-                                    "start_time": "2026-12-13 00:15:00",
-                                    "value": 91.2,
-                                    "threshold": {"comparison": "above", "warn_value": 90.0, "fail_value": 95.0},
-                                },
-                                "unreliable_rows": 0,
-                                "missing_rows": 0,
-                            }
-                        ],
+                        "metric_id": "metric-cpu",
+                        "column_name": "CPU Usage(%)",
+                        "status": "fail",
+                        "key": True,
+                        "latest_value": 80.0,
+                        "latest_time": "2026-12-14 09:00:00",
+                        "worst_value": 95.6,
+                        "worst_time": "2026-12-14 09:15:00",
+                        "worst_sample": {
+                            "path": "kpi/pod.csv",
+                            "start_time": "2026-12-14 09:15:00",
+                            "value": 95.6,
+                            "threshold": {"comparison": "above", "warn_value": 90.0, "fail_value": 95.0},
+                        },
+                        "fail_periods": 1,
+                        "warn_periods": 0,
+                        "unreliable_rows": 0,
+                        "missing_rows": 0,
                     },
                     {
-                        "object_key": "pod-c|node-a",
-                        "dimensions": ["pod-c", "node-a"],
-                        "status": "fail",
-                        "metrics": [
-                            {
-                                "metric_id": "metric-cpu",
-                                "column_name": "CPU Usage(%)",
-                                "status": "fail",
-                                "worst_value": 95.6,
-                                "worst_sample": {
-                                    "path": "kpi/pod.csv",
-                                    "start_time": "2026-12-13 00:30:00",
-                                    "value": 95.6,
-                                    "threshold": {"comparison": "above", "warn_value": 90.0, "fail_value": 95.0},
-                                },
-                                "unreliable_rows": 0,
-                                "missing_rows": 0,
-                            }
-                        ],
+                        "metric_id": "metric-memory",
+                        "column_name": "Physical Memory Usage(%)",
+                        "status": "warn",
+                        "key": False,
+                        "latest_value": 76.0,
+                        "latest_time": "2026-12-14 09:15:00",
+                        "worst_value": 76.0,
+                        "worst_time": "2026-12-14 09:15:00",
+                        "worst_sample": {
+                            "path": "kpi/pod.csv",
+                            "start_time": "2026-12-14 09:15:00",
+                            "value": 76.0,
+                            "threshold": {"comparison": "above", "warn_value": 75.0, "fail_value": 95.0},
+                        },
+                        "fail_periods": 0,
+                        "warn_periods": 1,
+                        "unreliable_rows": 0,
+                        "missing_rows": 0,
+                    },
+                    {
+                        "metric_id": "metric-display",
+                        "column_name": "Connection Count",
+                        "status": "not_judged",
+                        "key": False,
+                        "latest_value": 32.0,
+                        "latest_time": "2026-12-14 09:15:00",
+                        "worst_value": 32.0,
+                        "worst_time": "2026-12-14 09:15:00",
+                        "worst_sample": None,
+                        "fail_periods": 0,
+                        "warn_periods": 0,
+                        "unreliable_rows": 0,
+                        "missing_rows": 0,
                     },
                 ],
-                "display_only_metrics": 1,
                 "unreliable_rows": 0,
+                "unreliable_periods": 0,
             },
             ensure_ascii=False,
         ),
@@ -136,10 +158,15 @@ def test_kpi_report_context_reads_frozen_results(tmp_path: Path, monkeypatch) ->
     assert unit["unit_code"] == "pod_metric_unit"
     assert unit["name"] == "Pod Metric Unit"
     assert unit["new_metrics"] == 1
-    assert unit["total_objects"] == 2
-    assert [item["object_key"] for item in unit["objects"]] == ["pod-b|node-a", "pod-c|node-a"]
-    assert [item["status"] for item in unit["objects"]] == ["warn", "fail"]
-    assert unit["objects"][0]["attention_metrics"] == ["CPU Usage(%)"]
+    assert unit["fail_metrics"] == 1
+    assert unit["warn_metrics"] == 1
+    assert unit["total_metrics"] == 3
+    assert [item["column_name"] for item in unit["metrics"]] == [
+        "CPU Usage(%)",
+        "Physical Memory Usage(%)",
+        "Connection Count",
+    ]
+    assert [item["attention"] for item in unit["metrics"]] == [True, True, False]
 
 
 def test_kpi_report_renders_frozen_kpi_results_without_v8(tmp_path: Path, monkeypatch) -> None:
@@ -167,8 +194,10 @@ def test_kpi_report_renders_frozen_kpi_results_without_v8(tmp_path: Path, monkey
     assert "新登记指标 1 个" in text
     assert "Pod Metric Unit" in text
     assert "周期 15 分钟" in text
-    assert "pod-b|node-a" in text
-    assert "pod-c|node-a" in text
+    assert "失败指标 1 个" in text
+    assert "告警指标 1 个" in text
+    assert "pod-b|node-a" not in text
+    assert "pod-c|node-a" not in text
     assert "CPU Usage(%)" in text
     assert "95.6" in report
     for status in ("fail", "warn", "not_judged", "unreliable", "no_data"):

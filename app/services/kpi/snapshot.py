@@ -44,6 +44,9 @@ from app.models.kpi import (
 from app.models.kpi import (
     KpiMetric as KpiMetricModel,
 )
+from app.models.kpi import (
+    KpiTag as KpiTagModel,
+)
 from app.services.kpi.candidates import CandidateOccurrence, upsert_candidates
 from app.services.kpi.files import (
     FileDiscoveryResult,
@@ -53,7 +56,7 @@ from app.services.kpi.files import (
 from app.services.kpi.formats import load_formats
 from app.services.kpi.normalization import normalize_column_name, normalize_name
 
-RULE_VERSION = "9.0.2"
+RULE_VERSION = "10.0.0"
 SNAPSHOT_FILE_NAME = "snapshot.json"
 _RESULTS_DIR_NAME = "kpi/results"
 _SUMMARY_FILE_NAME = "kpi/summary.json"
@@ -167,9 +170,21 @@ def _upsert_metrics(
             .all()
         )
         metrics_by_key = {(row.unit_id, row.column_norm): row for row in metric_rows}
-        tags_by_metric: dict[str, list[str]] = defaultdict(list)
+        tags_by_metric: dict[str, list[KpiTagModel]] = defaultdict(list)
         for row in metric_rows:
-            tags_by_metric[row.metric_id] = [tag.name for tag in row.tags]
+            tags_by_metric[row.metric_id] = [
+                KpiTagModel(
+                    tag_id=tag.tag_id,
+                    preset_key=tag.preset_key,
+                    name=tag.name,
+                    color=tag.color,
+                    sort_order=tag.sort_order,
+                    enabled=tag.enabled,
+                    created_at=tag.created_at,
+                    updated_at=tag.updated_at,
+                )
+                for tag in row.tags
+            ]
 
         created = 0
         result: dict[str, list[KpiMetricModel]] = {}
@@ -246,6 +261,7 @@ def _upsert_metrics(
                             name_zh=row.name_zh,
                             unit_text=row.unit_text,
                             ignored=row.ignored,
+                            key=bool(row.key_metric),
                             first_seen_at=row.first_seen_at,
                             last_seen_at=row.last_seen_at,
                             last_task_id=row.last_task_id,
@@ -418,9 +434,18 @@ def write_result_skeletons(snapshot: KpiTaskSnapshot, task_dir: Path) -> None:
             revision=unit.revision,
             period_minutes=unit.period_minutes,
             status=MetricStatus.NOT_JUDGED,
-            objects=[],
-            display_only_metrics=len(unit.metrics),
+            window_start=None,
+            window_end=None,
+            sample_rows=0,
+            period_count=0,
             unreliable_rows=0,
+            unreliable_periods=0,
+            unreliable_causes=[],
+            invalid_time_rows=0,
+            judged_metrics=0,
+            display_only_metrics=len(unit.metrics),
+            ignored_metrics=sum(metric.ignored for metric in unit.metrics),
+            metrics=[],
         )
         summary_units.append(
             KpiTaskSummaryUnit(
@@ -430,8 +455,10 @@ def write_result_skeletons(snapshot: KpiTaskSnapshot, task_dir: Path) -> None:
                 period_minutes=unit.period_minutes,
                 judged_metrics=0,
                 display_only_metrics=len(unit.metrics),
-                fail_objects=0,
-                warn_objects=0,
+                ignored_metrics=sum(metric.ignored for metric in unit.metrics),
+                fail_metrics=0,
+                warn_metrics=0,
+                key_metrics=sum(metric.key and not metric.ignored for metric in unit.metrics),
                 new_metrics=unit.registered_new_metric_count,
             )
         )

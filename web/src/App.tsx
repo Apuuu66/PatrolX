@@ -10,11 +10,6 @@ const TaskListPage = lazy(() =>
 const TaskDetailPage = lazy(() =>
   import("./pages/TaskDetailPage").then(({ TaskDetailPage }) => ({ default: TaskDetailPage })),
 );
-const TaskKpiResultPage = lazy(() =>
-  import("./pages/TaskKpiResultPage").then(({ TaskKpiResultPage }) => ({
-    default: TaskKpiResultPage,
-  })),
-);
 const RuleDetailPage = lazy(() =>
   import("./pages/RuleDetailPage").then(({ RuleDetailPage }) => ({ default: RuleDetailPage })),
 );
@@ -48,7 +43,6 @@ function buildRouter() {
       children: [
         { index: true, element: <TaskListPage /> },
         { path: "tasks", element: <TaskListPage /> },
-        { path: "tasks/:taskId/kpi", element: <TaskKpiResultPage /> },
         { path: "tasks/:taskId", element: <TaskDetailPage /> },
         { path: "tasks/:taskId/rules/:ruleCode", element: <RuleDetailPage /> },
         { path: "tasks/:taskId/report", element: <ReportPage /> },

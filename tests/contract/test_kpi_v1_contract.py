@@ -35,13 +35,13 @@ def test_kpi_pagination_contract_defaults() -> None:
     schemas = contract["components"]["schemas"]
     assert schemas["KpiPage_KpiCandidate_"]["properties"]["page"]["default"] == 1
     assert schemas["KpiPage_KpiCandidate_"]["properties"]["page_size"]["default"] == 10
-    assert schemas["KpiUnitResultPage"]["properties"]["page"]["default"] == 1
-    assert schemas["KpiUnitResultPage"]["properties"]["page_size"]["default"] == 10
+    assert schemas["KpiUnitMetricPage"]["properties"]["page"]["default"] == 1
+    assert schemas["KpiUnitMetricPage"]["properties"]["page_size"]["default"] == 50
 
-    unit_result_path = "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}"
-    parameters = {item["name"]: item for item in contract["paths"][unit_result_path]["get"]["parameters"]}
+    metrics_path = "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/metrics"
+    parameters = {item["name"]: item for item in contract["paths"][metrics_path]["get"]["parameters"]}
     assert parameters["page"]["schema"]["default"] == 1
-    assert parameters["page_size"]["schema"]["default"] == 10
+    assert parameters["page_size"]["schema"]["default"] == 50
 
 
 def test_kpi_error_body_contract() -> None:
@@ -66,6 +66,18 @@ def test_kpi_accepted_operations_declare_location() -> None:
         method = "post"
         responses = contract["paths"][path][method]["responses"]
         assert responses["202"]["headers"]["Location"]["schema"]["type"] == "string"
+
+
+def test_047_result_contract_has_no_object_page() -> None:
+    paths = _contract()["paths"]
+    assert "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}" not in paths
+    assert "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/metrics" in paths
+    assert "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/timeline" in paths
+    assert "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/trend" in paths
+    schemas = _contract()["components"]["schemas"]
+    assert "KpiUnitResult" not in schemas
+    assert "KpiUnitResultPage" not in schemas
+    assert {"KpiUnitMetricPage", "KpiTimelineResponse", "KpiTrendResponse"} <= set(schemas)
 
 
 def test_no_retired_kpi_contract_paths() -> None:

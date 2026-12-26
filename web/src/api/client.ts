@@ -24,7 +24,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}": {
+    "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/metrics": {
         parameters: {
             query?: never;
             header?: never;
@@ -32,10 +32,50 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Kpi Task Unit Result
-         * @description 返回单元内对象结果分页。
+         * Get Kpi Task Unit Metrics
+         * @description 返回单元内指标结果分页。
          */
-        get: operations["get_kpi_task_unit_result_api_v1_kpi_tasks__task_id__result_units__unit_code__get"];
+        get: operations["get_kpi_task_unit_metrics_api_v1_kpi_tasks__task_id__result_units__unit_code__metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Kpi Task Unit Timeline
+         * @description 返回单元采样时间线。
+         */
+        get: operations["get_kpi_task_unit_timeline_api_v1_kpi_tasks__task_id__result_units__unit_code__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Kpi Task Unit Trend
+         * @description 返回指标趋势与按日健康度。
+         */
+        get: operations["get_kpi_task_unit_trend_api_v1_kpi_tasks__task_id__result_units__unit_code__trend_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1519,6 +1559,33 @@ export interface components {
              */
             has_gap: boolean;
         };
+        /**
+         * KpiAlertItem
+         * @description 任务级失败 / 告警指标摘要。
+         */
+        KpiAlertItem: {
+            /** Unit Code */
+            unit_code: string;
+            /** Unit Name */
+            unit_name: string;
+            /** Metric Id */
+            metric_id: string;
+            /** Column Name */
+            column_name: string;
+            /** Display Name */
+            display_name: string;
+            status: components["schemas"]["MetricStatus"];
+            /** Worst Value */
+            worst_value?: number | null;
+            /** Worst Time */
+            worst_time?: string | null;
+            threshold: components["schemas"]["KpiThreshold"];
+            /**
+             * Key
+             * @default false
+             */
+            key: boolean;
+        };
         /** KpiCandidate */
         KpiCandidate: {
             /** Name Norm */
@@ -1680,6 +1747,11 @@ export interface components {
              */
             ignored: boolean;
             /**
+             * Key
+             * @default false
+             */
+            key: boolean;
+            /**
              * First Seen At
              * Format: date-time
              */
@@ -1699,6 +1771,8 @@ export interface components {
         KpiMetricPatchRequest: {
             /** Ignored */
             ignored?: boolean | null;
+            /** Key */
+            key?: boolean | null;
             /** Display Name */
             display_name?: string | null;
             /**
@@ -1713,10 +1787,38 @@ export interface components {
             metric_id: string;
             /** Column Name */
             column_name: string;
+            /** Display Name */
+            display_name: string;
+            /** Name Zh */
+            name_zh?: string | null;
             status: components["schemas"]["MetricStatus"];
+            /**
+             * Key
+             * @default false
+             */
+            key: boolean;
+            threshold?: components["schemas"]["KpiThreshold"] | null;
+            /** Tags */
+            tags?: components["schemas"]["KpiTag"][];
+            /** Latest Value */
+            latest_value?: number | null;
+            /** Latest Time */
+            latest_time?: string | null;
             /** Worst Value */
             worst_value?: number | null;
+            /** Worst Time */
+            worst_time?: string | null;
             worst_sample?: components["schemas"]["KpiWorstSample"] | null;
+            /**
+             * Fail Periods
+             * @default 0
+             */
+            fail_periods: number;
+            /**
+             * Warn Periods
+             * @default 0
+             */
+            warn_periods: number;
             /**
              * Unreliable Rows
              * @default 0
@@ -1738,16 +1840,6 @@ export interface components {
             name_en: string;
             /** Name Norm */
             name_norm: string;
-        };
-        /** KpiObjectResult */
-        KpiObjectResult: {
-            /** Object Key */
-            object_key: string;
-            /** Dimensions */
-            dimensions?: string[];
-            status: components["schemas"]["MetricStatus"];
-            /** Metrics */
-            metrics?: components["schemas"]["KpiMetricResult"][];
         };
         /** KpiPage[KpiCandidate] */
         KpiPage_KpiCandidate_: {
@@ -2074,6 +2166,57 @@ export interface components {
             /** Skip Reason */
             skip_reason?: string | null;
             counts?: components["schemas"]["KpiSnapshotCounts"];
+            /** Window Start */
+            window_start?: string | null;
+            /** Window End */
+            window_end?: string | null;
+            /**
+             * Sample Rows
+             * @default 0
+             */
+            sample_rows: number;
+            /**
+             * Period Count
+             * @default 0
+             */
+            period_count: number;
+            /**
+             * Unreliable Rows
+             * @default 0
+             */
+            unreliable_rows: number;
+            /**
+             * Unreliable Periods
+             * @default 0
+             */
+            unreliable_periods: number;
+            /**
+             * Judged Metrics
+             * @default 0
+             */
+            judged_metrics: number;
+            /**
+             * Display Only Metrics
+             * @default 0
+             */
+            display_only_metrics: number;
+            /**
+             * Ignored Metrics
+             * @default 0
+             */
+            ignored_metrics: number;
+            /**
+             * Fail Metrics
+             * @default 0
+             */
+            fail_metrics: number;
+            /**
+             * Warn Metrics
+             * @default 0
+             */
+            warn_metrics: number;
+            /** Alerts */
+            alerts?: components["schemas"]["KpiAlertItem"][];
             /** Units */
             units?: components["schemas"]["KpiTaskSummaryUnit"][];
         };
@@ -2086,6 +2229,30 @@ export interface components {
             status: components["schemas"]["MetricStatus"];
             /** Period Minutes */
             period_minutes: number;
+            /** Window Start */
+            window_start?: string | null;
+            /** Window End */
+            window_end?: string | null;
+            /**
+             * Sample Rows
+             * @default 0
+             */
+            sample_rows: number;
+            /**
+             * Period Count
+             * @default 0
+             */
+            period_count: number;
+            /**
+             * Unreliable Rows
+             * @default 0
+             */
+            unreliable_rows: number;
+            /**
+             * Unreliable Periods
+             * @default 0
+             */
+            unreliable_periods: number;
             /**
              * Judged Metrics
              * @default 0
@@ -2097,15 +2264,25 @@ export interface components {
              */
             display_only_metrics: number;
             /**
-             * Fail Objects
+             * Ignored Metrics
              * @default 0
              */
-            fail_objects: number;
+            ignored_metrics: number;
             /**
-             * Warn Objects
+             * Fail Metrics
              * @default 0
              */
-            warn_objects: number;
+            fail_metrics: number;
+            /**
+             * Warn Metrics
+             * @default 0
+             */
+            warn_metrics: number;
+            /**
+             * Key Metrics
+             * @default 0
+             */
+            key_metrics: number;
             /**
              * New Metrics
              * @default 0
@@ -2156,6 +2333,214 @@ export interface components {
              * @default local
              */
             actor: string;
+        };
+        /** KpiTimelineBucket */
+        KpiTimelineBucket: {
+            /** Start Time */
+            start_time: string;
+            /** End Time */
+            end_time: string;
+            /**
+             * Rows
+             * @default 0
+             */
+            rows: number;
+            /**
+             * Periods
+             * @default 0
+             */
+            periods: number;
+            /**
+             * Unreliable Rows
+             * @default 0
+             */
+            unreliable_rows: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "unreliable";
+        };
+        /** KpiTimelineMetric */
+        KpiTimelineMetric: {
+            /** Metric Id */
+            metric_id: string;
+            /** Column Name */
+            column_name: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Unreliable Rows
+             * @default 0
+             */
+            unreliable_rows: number;
+            status: components["schemas"]["MetricStatus"];
+            /** Causes */
+            causes?: components["schemas"]["KpiUnreliableCause"][];
+        };
+        /**
+         * KpiTimelineResponse
+         * @description 单元采样时间线；数据量超限时按小时聚合。
+         */
+        KpiTimelineResponse: {
+            /** Unit Code */
+            unit_code: string;
+            /** Period Minutes */
+            period_minutes: number;
+            /** Window Start */
+            window_start?: string | null;
+            /** Window End */
+            window_end?: string | null;
+            /**
+             * Sample Rows
+             * @default 0
+             */
+            sample_rows: number;
+            /**
+             * Period Count
+             * @default 0
+             */
+            period_count: number;
+            /**
+             * Unreliable Rows
+             * @default 0
+             */
+            unreliable_rows: number;
+            /**
+             * Unreliable Periods
+             * @default 0
+             */
+            unreliable_periods: number;
+            /** Unreliable Causes */
+            unreliable_causes?: components["schemas"]["KpiUnreliableCause"][];
+            /** Unreliable Metrics */
+            unreliable_metrics?: components["schemas"]["KpiTimelineMetric"][];
+            /**
+             * Hourly
+             * @default false
+             */
+            hourly: boolean;
+            /** Buckets */
+            buckets?: components["schemas"]["KpiTimelineBucket"][];
+        };
+        /** KpiTrendDaily */
+        KpiTrendDaily: {
+            /** Date */
+            date: string;
+            /**
+             * Sample Rows
+             * @default 0
+             */
+            sample_rows: number;
+            /**
+             * Period Count
+             * @default 0
+             */
+            period_count: number;
+            /**
+             * Judged Metrics
+             * @default 0
+             */
+            judged_metrics: number;
+            /**
+             * Fail Periods
+             * @default 0
+             */
+            fail_periods: number;
+        };
+        /** KpiTrendHourly */
+        KpiTrendHourly: {
+            /** Start Time */
+            start_time: string;
+            status: components["schemas"]["MetricStatus"];
+            /**
+             * Fail Periods
+             * @default 0
+             */
+            fail_periods: number;
+            /**
+             * Warn Periods
+             * @default 0
+             */
+            warn_periods: number;
+            /**
+             * Pass Periods
+             * @default 0
+             */
+            pass_periods: number;
+            /**
+             * Unreliable Periods
+             * @default 0
+             */
+            unreliable_periods: number;
+        };
+        /** KpiTrendPoint */
+        KpiTrendPoint: {
+            /** Start Time */
+            start_time: string;
+            /**
+             * Rows
+             * @default 0
+             */
+            rows: number;
+            /** Value */
+            value?: number | null;
+            /**
+             * Fail Periods
+             * @default 0
+             */
+            fail_periods: number;
+            /**
+             * Warn Periods
+             * @default 0
+             */
+            warn_periods: number;
+            /**
+             * Pass Periods
+             * @default 0
+             */
+            pass_periods: number;
+        };
+        /**
+         * KpiTrendResponse
+         * @description 单元指标趋势与按日健康度。
+         */
+        KpiTrendResponse: {
+            /** Unit Code */
+            unit_code: string;
+            /** Metric Id */
+            metric_id: string;
+            /** Column Name */
+            column_name: string;
+            /** Display Name */
+            display_name: string;
+            granularity: components["schemas"]["TrendGranularity"];
+            aggregation: components["schemas"]["TrendAggregation"];
+            threshold?: components["schemas"]["KpiThreshold"] | null;
+            /** Window Start */
+            window_start?: string | null;
+            /** Window End */
+            window_end?: string | null;
+            /** Points */
+            points?: components["schemas"]["KpiTrendPoint"][];
+            peak?: components["schemas"]["KpiTrendPoint"] | null;
+            lowest?: components["schemas"]["KpiTrendPoint"] | null;
+            /** Mean */
+            mean?: number | null;
+            /**
+             * Fail Periods
+             * @default 0
+             */
+            fail_periods: number;
+            /**
+             * Warn Periods
+             * @default 0
+             */
+            warn_periods: number;
+            /** Hourly */
+            hourly?: components["schemas"]["KpiTrendHourly"][];
+            /** Daily */
+            daily?: components["schemas"]["KpiTrendDaily"][];
         };
         /** KpiUnit */
         KpiUnit: {
@@ -2237,6 +2622,45 @@ export interface components {
             /** Excluded Reason */
             excluded_reason?: ("other_fragment" | "other_period") | null;
         };
+        /**
+         * KpiUnitMetricPage
+         * @description 单元结果指标分页；已忽略指标不参与判定或展示。
+         */
+        KpiUnitMetricPage: {
+            /** Unit Code */
+            unit_code: string;
+            /** Revision */
+            revision: number;
+            /** Period Minutes */
+            period_minutes: number;
+            status: components["schemas"]["MetricStatus"];
+            /** Window Start */
+            window_start?: string | null;
+            /** Window End */
+            window_end?: string | null;
+            /**
+             * Ignored Metrics
+             * @default 0
+             */
+            ignored_metrics: number;
+            /** Items */
+            items?: components["schemas"]["KpiMetricResult"][];
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Page Size
+             * @default 50
+             */
+            page_size: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
         /** KpiUnitPatchRequest */
         KpiUnitPatchRequest: {
             /** Name Zh */
@@ -2253,35 +2677,15 @@ export interface components {
              */
             actor: string;
         };
-        /**
-         * KpiUnitResultPage
-         * @description 单元结果对象分页；标签过滤会收窄指标可见性，不改对象状态。
-         */
-        KpiUnitResultPage: {
-            /** Unit Code */
-            unit_code: string;
-            /** Revision */
-            revision: number;
-            /** Period Minutes */
-            period_minutes: number;
-            status: components["schemas"]["MetricStatus"];
-            /** Items */
-            items?: components["schemas"]["KpiObjectResult"][];
+        /** KpiUnreliableCause */
+        KpiUnreliableCause: {
+            /** Cause */
+            cause: string;
             /**
-             * Page
-             * @default 1
-             */
-            page: number;
-            /**
-             * Page Size
-             * @default 10
-             */
-            page_size: number;
-            /**
-             * Total
+             * Rows
              * @default 0
              */
-            total: number;
+            rows: number;
         };
         /** KpiWorstSample */
         KpiWorstSample: {
@@ -3019,6 +3423,18 @@ export interface components {
          */
         ThresholdComparison: "above" | "below";
         /**
+         * TrendAggregation
+         * @description 趋势聚合方式。
+         * @enum {string}
+         */
+        TrendAggregation: "sum" | "avg" | "max" | "min";
+        /**
+         * TrendGranularity
+         * @description 趋势聚合粒度。
+         * @enum {string}
+         */
+        TrendGranularity: "hour" | "period";
+        /**
          * UnitSource
          * @description 测量单元的两个唯一来源。
          * @enum {string}
@@ -3160,12 +3576,13 @@ export interface operations {
             };
         };
     };
-    get_kpi_task_unit_result_api_v1_kpi_tasks__task_id__result_units__unit_code__get: {
+    get_kpi_task_unit_metrics_api_v1_kpi_tasks__task_id__result_units__unit_code__metrics_get: {
         parameters: {
             query?: {
                 keyword?: string | null;
                 tag_id?: string | null;
                 status?: components["schemas"]["MetricStatus"] | null;
+                judged?: boolean | null;
                 page?: number;
                 page_size?: number;
             };
@@ -3184,7 +3601,75 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["KpiUnitResultPage"];
+                    "application/json": components["schemas"]["KpiUnitMetricPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_kpi_task_unit_timeline_api_v1_kpi_tasks__task_id__result_units__unit_code__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                unit_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiTimelineResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_kpi_task_unit_trend_api_v1_kpi_tasks__task_id__result_units__unit_code__trend_get: {
+        parameters: {
+            query: {
+                metric_id: string;
+                aggregation?: components["schemas"]["TrendAggregation"] | null;
+                granularity?: components["schemas"]["TrendGranularity"];
+            };
+            header?: never;
+            path: {
+                task_id: string;
+                unit_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiTrendResponse"];
                 };
             };
             /** @description Validation Error */

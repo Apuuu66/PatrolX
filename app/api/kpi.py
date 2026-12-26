@@ -29,12 +29,16 @@ from app.models.kpi import (
     KpiTaskSummary,
     KpiThresholdAudit,
     KpiThresholdPutRequest,
+    KpiTimelineResponse,
+    KpiTrendResponse,
     KpiUnit,
     KpiUnitActionRequest,
     KpiUnitFile,
+    KpiUnitMetricPage,
     KpiUnitPatchRequest,
-    KpiUnitResultPage,
     MetricStatus,
+    TrendAggregation,
+    TrendGranularity,
 )
 from app.services.auth import require_role
 from app.services.kpi.imports import (
@@ -45,7 +49,13 @@ from app.services.kpi.imports import (
     list_name_lookup,
 )
 from app.services.kpi.metrics import list_metrics, list_unit_metrics, update_metric
-from app.services.kpi.results import load_file_results, load_task_result, load_unit_result
+from app.services.kpi.results import (
+    load_file_results,
+    load_task_result,
+    load_timeline,
+    load_trend,
+    load_unit_metrics,
+)
 from app.services.kpi.tags import (
     create_tag,
     delete_tag,
@@ -104,29 +114,72 @@ def get_kpi_task_result(
 
 
 @router.get(
-    "/tasks/{task_id}/result/units/{unit_code}",
-    response_model=KpiUnitResultPage,
+    "/tasks/{task_id}/result/units/{unit_code}/metrics",
+    response_model=KpiUnitMetricPage,
 )
-def get_kpi_task_unit_result(
+def get_kpi_task_unit_metrics(
     task_id: str,
     unit_code: str,
     _user: Annotated[object, Depends(require_role("viewer"))],
     keyword: str | None = Query(default=None),
     tag_id: str | None = Query(default=None),
     status: MetricStatus | None = Query(default=None),
+    judged: bool | None = Query(default=None),
     page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=200)] = 10,
-) -> KpiUnitResultPage:
-    """返回单元内对象结果分页。"""
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> KpiUnitMetricPage:
+    """返回单元内指标结果分页。"""
     try:
-        return load_unit_result(
+        return load_unit_metrics(
             task_id,
             unit_code,
             keyword=keyword,
             tag_id=tag_id,
             status=status,
+            judged=judged,
             page=page,
             page_size=page_size,
+        )
+    except KpiError as exc:
+        raise to_app_error(exc) from exc
+
+
+@router.get(
+    "/tasks/{task_id}/result/units/{unit_code}/timeline",
+    response_model=KpiTimelineResponse,
+)
+def get_kpi_task_unit_timeline(
+    task_id: str,
+    unit_code: str,
+    _user: Annotated[object, Depends(require_role("viewer"))],
+) -> KpiTimelineResponse:
+    """返回单元采样时间线。"""
+    try:
+        return load_timeline(task_id, unit_code)
+    except KpiError as exc:
+        raise to_app_error(exc) from exc
+
+
+@router.get(
+    "/tasks/{task_id}/result/units/{unit_code}/trend",
+    response_model=KpiTrendResponse,
+)
+def get_kpi_task_unit_trend(
+    task_id: str,
+    unit_code: str,
+    _user: Annotated[object, Depends(require_role("viewer"))],
+    metric_id: str = Query(),
+    aggregation: TrendAggregation | None = Query(default=None),
+    granularity: TrendGranularity = Query(default=TrendGranularity.HOUR),
+) -> KpiTrendResponse:
+    """返回指标趋势与按日健康度。"""
+    try:
+        return load_trend(
+            task_id,
+            unit_code,
+            metric_id,
+            aggregation=aggregation,
+            granularity=granularity,
         )
     except KpiError as exc:
         raise to_app_error(exc) from exc

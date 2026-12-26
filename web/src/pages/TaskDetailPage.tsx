@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Alert, Button, Card, Collapse, Descriptions, Flex, Tag, Tabs, Typography } from "antd";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -6,7 +6,7 @@ import {
   type PreparationItem,
   type RuleStatus,
 } from "../api/http";
-import { loadKpiTaskResult, type KpiTaskSummary } from "../api/kpi046";
+import { TaskKpiPanel } from "../components/task-detail/kpi/TaskKpiPanel";
 import { EmptyState, LoadErrorState, PageSkeleton } from "../components/PageState";
 import { DensitySegmented } from "../components/DensitySegmented";
 import { useTableDensity } from "../hooks/useTableDensity";
@@ -53,15 +53,6 @@ const PREPARATION_STATUS_COLORS: Record<PreparationItem["status"], string> = {
   skip: "blue",
 };
 
-const KPI_RESULT_STATUS_COLORS: Record<string, string> = {
-  pass: "green",
-  warn: "gold",
-  fail: "red",
-  no_data: "default",
-  not_judged: "purple",
-  unreliable: "volcano",
-};
-
 function PreparationUnits({ preparation }: { preparation: DataPreparation }) {
   const display = getPreparationDisplay(preparation);
   return (
@@ -100,9 +91,6 @@ export function TaskDetailPage() {
   const navigate = useNavigate();
   const { filters, updateFilters } = useTaskDetailFilters();
   const [attentionExpanded, setAttentionExpanded] = useState(false);
-  const [kpiResult, setKpiResult] = useState<KpiTaskSummary | null>(null);
-  const [kpiLoading, setKpiLoading] = useState(false);
-  const [kpiError, setKpiError] = useState<string | null>(null);
   const { density, tableSize, setDensity } = useTableDensity();
 
   const { data, loading, busy, reload } = useTaskDetailData(taskId);
@@ -117,40 +105,6 @@ export function TaskDetailPage() {
   const actions = useTaskActions(taskId, reload);
   const canRebuild = task?.status === "completed" || task?.status === "failed";
   const statusFilter = filters.status;
-
-  const loadKpiResult = useCallback(async () => {
-    if (!user) {
-      setKpiResult(null);
-      setKpiError(null);
-      setKpiLoading(false);
-      return;
-    }
-    setKpiLoading(true);
-    setKpiError(null);
-    try {
-      setKpiResult(await loadKpiTaskResult(taskId));
-    } catch (error) {
-      setKpiResult(null);
-      setKpiError(error instanceof Error ? error.message : "KPI 巡检结果加载失败");
-    } finally {
-      setKpiLoading(false);
-    }
-  }, [taskId, user]);
-
-  useEffect(() => {
-    if (task?.status !== "completed" && task?.status !== "failed") {
-      setKpiResult(null);
-      setKpiError(null);
-      return;
-    }
-    if (!user) {
-      setKpiResult(null);
-      setKpiError(null);
-      setKpiLoading(false);
-      return;
-    }
-    void loadKpiResult();
-  }, [loadKpiResult, task?.status, user]);
 
   const handleStatusClick = useCallback(
     (status: RuleStatus) => {
@@ -251,58 +205,6 @@ export function TaskDetailPage() {
         }
       />
 
-      {kpiError ? (
-        <Alert
-          type="error"
-          showIcon
-          className="task-detail-alert"
-          data-testid="task-kpi-load-error"
-          message="KPI 巡检结果加载失败"
-          description={kpiError}
-          action={
-            <Button size="small" loading={kpiLoading} onClick={() => void loadKpiResult()}>
-              重试
-            </Button>
-          }
-        />
-      ) : kpiResult ? (
-        <Card
-          title="KPI 巡检结果"
-          className="task-detail-panel task-kpi-entry"
-          data-testid="task-kpi-entry"
-          extra={
-            <Button type="primary" onClick={() => navigate(`/tasks/${taskId}/kpi`)}>
-              查看 KPI 巡检结果
-            </Button>
-          }
-        >
-          <Flex align="center" gap={12} wrap>
-            <Tag color={KPI_RESULT_STATUS_COLORS[kpiResult.rule_status] ?? "default"}>
-              {kpiResult.rule_status}
-            </Tag>
-            <Typography.Text>测量单元 {(kpiResult.units ?? []).length}</Typography.Text>
-            <Typography.Text>匹配文件 {kpiResult.counts?.files_matched ?? 0}</Typography.Text>
-            <Typography.Text>新识别测量单元 {kpiResult.counts?.new_candidates ?? 0}</Typography.Text>
-            <Typography.Text>新登记指标 {kpiResult.counts?.new_metrics ?? 0}</Typography.Text>
-            <Typography.Text>待确认文件 {kpiResult.counts?.files_pending_candidate ?? 0}</Typography.Text>
-          </Flex>
-          <Flex className="task-kpi-entry-second" align="center" gap={12} wrap>
-            <Typography.Text>
-              判定指标 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.judged_metrics, 0)}
-            </Typography.Text>
-            <Typography.Text>
-              仅展示 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.display_only_metrics, 0)}
-            </Typography.Text>
-            <Typography.Text>失败对象 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.fail_objects, 0)}</Typography.Text>
-            <Typography.Text>告警对象 {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.warn_objects, 0)}</Typography.Text>
-            <Typography.Text strong>
-              需处理对象{' '}
-              {(kpiResult.units ?? []).reduce((sum, unit) => sum + unit.fail_objects + unit.warn_objects, 0)}
-            </Typography.Text>
-          </Flex>
-        </Card>
-      ) : null}
-
       {systemError && !rulesUnavailable && (
         <Alert
           type="warning"
@@ -370,6 +272,18 @@ export function TaskDetailPage() {
         activeKey={filters.tab === "rules" ? "" : filters.tab}
         onChange={handleTabChange}
         items={[
+          {
+            key: "kpi",
+            label: "KPI 巡检",
+            children: (
+              <TaskKpiPanel
+                taskId={taskId}
+                taskStatus={task.status}
+                filters={filters}
+                updateFilters={updateFilters}
+              />
+            ),
+          },
           {
             key: "logs",
             label: "执行日志",

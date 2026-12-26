@@ -90,7 +90,7 @@ def test_confirmed_candidates_rebuild_evaluates_thresholds(env: Env) -> None:
     with session_factory() as session:
         metrics = session.execute(
             text("SELECT metric_id, column_name FROM kpi_metrics WHERE column_name IN (:cpu, :memory, :call)"),
-            {"cpu": "CPU Usage(%)", "memory": "Memory Usage(%)", "call": "Call Success Rate(%)"},
+            {"cpu": "CPU Usage(%)", "memory": "Physical Memory Usage(%)", "call": "Call Success Rate(%)"},
         ).all()
     metric_ids = {column_name: metric_id for metric_id, column_name in metrics}
     put_threshold(
@@ -98,7 +98,7 @@ def test_confirmed_candidates_rebuild_evaluates_thresholds(env: Env) -> None:
         KpiThresholdPutRequest(comparison="above", warn_value=90, fail_value=95),
     )
     put_threshold(
-        metric_ids["Memory Usage(%)"],
+        metric_ids["Physical Memory Usage(%)"],
         KpiThresholdPutRequest(comparison="above", warn_value=75, fail_value=95),
     )
     put_threshold(
@@ -130,17 +130,13 @@ def test_confirmed_candidates_rebuild_evaluates_thresholds(env: Env) -> None:
     }
     assert [item["period_minutes"] for item in summary["units"] if item["unit_code"] == "pod_metric_unit"] == [15]
     pod_result = json.loads((task_dir / "kpi/results/pod_metric_unit.json").read_text(encoding="utf-8"))
-    assert pod_result["objects"][0]["object_key"] == "__all__"
+    assert "objects" not in pod_result
     assert pod_result["status"] == "fail"
     assert pod_result["unreliable_rows"] == 1
-    metric_status = {item["column_name"]: item["status"] for item in pod_result["objects"][0]["metrics"]}
-    assert metric_status["CPU Usage(%)"] == "pass"
-    object_statuses = {item["object_key"]: item["status"] for item in pod_result["objects"]}
-    assert object_statuses["pod-b|node-a"] == "warn"
-    assert object_statuses["pod-c|node-a"] == "fail"
-    assert metric_status["Physical Memory Usage(%)"] == "not_judged"
-    pod_c = next(item for item in pod_result["objects"] if item["object_key"] == "pod-c|node-a")
-    failed_cpu = next(item for item in pod_c["metrics"] if item["column_name"] == "CPU Usage(%)")
+    metric_status = {item["column_name"]: item["status"] for item in pod_result["metrics"]}
+    assert metric_status["CPU Usage(%)"] == "fail"
+    assert metric_status["Physical Memory Usage(%)"] == "pass"
+    failed_cpu = next(item for item in pod_result["metrics"] if item["column_name"] == "CPU Usage(%)")
     assert failed_cpu["worst_sample"]["path"].endswith("Pod_Metric_Unit_15_0_202612140900.csv")
     assert failed_cpu["worst_sample"]["value"] == 95.6
 
@@ -150,7 +146,7 @@ def test_confirmed_candidates_rebuild_evaluates_thresholds(env: Env) -> None:
         unit_result = json.loads(unit_result_path.read_text(encoding="utf-8"))
         assert unit_result["unit_code"] == unit_code
         assert unit_result["status"] in {"fail", "warn", "pass", "not_judged"}
-        assert isinstance(unit_result["objects"], list)
+        assert isinstance(unit_result["metrics"], list)
 
     assert len(list((task_dir / "kpi/results").glob("*.json"))) == 4
 

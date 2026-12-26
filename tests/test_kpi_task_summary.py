@@ -1,4 +1,4 @@
-"""046 KPI 任务摘要契约测试。"""
+"""047 KPI 任务摘要契约测试。"""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def _result(status: RuleStatus = RuleStatus.SKIP) -> object:
         category=RuleCategory.KPI,
         severity=Severity.MEDIUM,
         priority=Priority.P1,
-        rule_version="9.0.1",
+        rule_version="10.0.0",
         description="",
         recommendation="",
     )
@@ -43,7 +43,7 @@ def _result(status: RuleStatus = RuleStatus.SKIP) -> object:
 def _snapshot(task_dir: Path) -> None:
     payload = KpiTaskSnapshot(
         schema_version="1",
-        rule_version="9.0.1",
+        rule_version="10.0.0",
         task_id="task-1",
         network_element_type="UMF",
         frozen_at=datetime.now(UTC),
@@ -75,7 +75,7 @@ def test_existing_result_summary_is_compacted(tmp_path: Path) -> None:
     _snapshot(task_dir)
     payload = {
         "task_id": "task-1",
-        "rule_version": "9.0.1",
+        "rule_version": "10.0.0",
         "network_element_type": "UMF",
         "generated_at": "2026-12-14T00:00:00+00:00",
         "rule_status": "warn",
@@ -103,8 +103,10 @@ def test_existing_result_summary_is_compacted(tmp_path: Path) -> None:
                 "period_minutes": 15,
                 "judged_metrics": 1,
                 "display_only_metrics": 0,
-                "fail_objects": 0,
-                "warn_objects": 1,
+                "ignored_metrics": 0,
+                "fail_metrics": 0,
+                "warn_metrics": 1,
+                "key_metrics": 0,
                 "new_metrics": 0,
             }
         ],
@@ -116,4 +118,7 @@ def test_existing_result_summary_is_compacted(tmp_path: Path) -> None:
     compact = attached.metadata["kpi_summary"]
     assert compact["rule_status"] == "warn"
     assert compact["units"][0]["unit_code"] == "pod_metric_unit"
+    assert compact["units"][0]["warn_metrics"] == 1
+    assert compact["fail_metrics"] == 0
+    assert compact["alerts"] == []
     assert "objects" not in compact["units"][0]

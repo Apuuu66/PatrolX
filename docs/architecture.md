@@ -180,6 +180,12 @@ python build.py run
      测量单元/指标/阈值/标签/候选资产签名，基础数据变化后同任务重跑会重建快照。
    - KPI inspect 只消费冻结快照，结果写入任务私有现场 `output/<task_id>/kpi/`：`summary.json` 与
      `results/<unit_code>.json`。SQLite 不保存任务级 KPI 指标结果；任务列表摘要由现场 summary 校验后挂载。
+   - KPI 10.0.0 不使用对象维度：窗口内全部数据行按同一测量对象聚合。判定窗口默认取最近两天，
+     不足 8 个周期时向前扩展；关键指标只影响展示优先级，忽略指标不判定也不展示。summary 的失败、
+     告警和采样计数覆盖全部单元，`alerts[]` 置顶跨单元失败与告警指标。
+   - 单元结果读取接口为 `/result/units/{unit_code}/metrics`、`/timeline` 与 `/trend`；序列响应可复用
+     `output/<task_id>/kpi/cache/<unit_code>/` 下的只读缓存，缓存以规则版本与结果生成时间绑定失效，
+     重跑前整目录重建。
    - 读取 KPI 任务现场使用共享锁；发布与留存清理使用独占锁。产物缺失或损坏映射为
      `410 TASK_DATA_PURGED`，不表现为 500，也不从 CSV 推导伪造结果。
    - 终态发布完成并写出现场文件后触发留存清理。
@@ -501,11 +507,9 @@ python build.py gen-web-api
 | `/tasks/:taskId/report` | 报告预览 |
 | `/tasks/:taskId/logs` | 执行日志 |
 | `/inspectors` | 规则管理 |
-| `/tasks/:taskId/kpi` | KPI 结果工作台（任务详情唯一 KPI 入口） |
-| `/measurement-units` | 测量单元 |
-| `/metrics-labels` | 指标与标签 |
-| `/baselines` | 基线管理 |
-| `/tag-dictionary` | 标签字典 |
+| `/tasks/:taskId?view=kpi` | 任务详情 KPI 页签（任务详情唯一 KPI 入口） |
+| `/measurement-units` | 测量单元与指标 |
+| `/tags` | 标签字典 |
 | `/dicts` | 数据字典 |
 
 前端原则：
@@ -610,7 +614,7 @@ python build.py gen-web-api
 
 ### 7.8 KPI 测量单元、指标与结果工作台
 
-KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=9.0.2`）承载。测量单元是全局长期资产，
+KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=10.0.0`）承载。测量单元是全局长期资产，
 不按任务复制，也不按对象维度建模。系统没有预置测量单元、指标或阈值；`kpi_presets.yaml` 已废弃，唯一来源是
 资源目录导入与真实压缩包识别后的人工确认。
 
@@ -636,7 +640,7 @@ KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=9.0.2`）
 
 - prepare 冻结快照写入 `prepared/kpi.measurement_units/snapshot.json`；缓存指纹纳入规则文件、格式配置、
   单元、指标、阈值、标签、候选与名称对照。运行态 `first/last_seen` 字段不参与指纹，避免同任务重跑误判。
-- inspect 读取快照并按对象键评估；对象键只来自 CSV 中已有身份列，空身份聚合为 `__all__`，不引入任务外对象模型。
+- inspect 读取快照并按测量单元评估；窗口内全部数据行视为同一对象，不引入 CSV 身份列或任务外对象模型。
 - 产物是 `kpi/summary.json` 与 `kpi/results/<unit_code>.json`。读取方不解析 CSV、不重建结果、不混合旧产物。
 - KPI-only retention 只清理 `kpi/` 和 `prepared/kpi.measurement_units/`；任务、普通规则结果、报告、日志和
   长期资产保留。清理后 KPI API 返回 `410 TASK_DATA_PURGED`。
@@ -645,7 +649,7 @@ KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=9.0.2`）
 
 - 维护接口统一在 `/api/v1/kpi`：units、candidates、imports、import-events、name-lookup、metrics、
   thresholds、threshold-audits、tags 和 task result；契约以 `docs/api/openapi.yaml` 为准。
-- 前端入口是 `/measurement-units` 与任务详情唯一 KPI 工作台 `/tasks/:taskId/kpi`。任务结果页不提供
+- 前端入口是 `/measurement-units` 与任务详情唯一 KPI 页签 `/tasks/:taskId?view=kpi`。任务结果页不提供
   “修改归属”或顺手导入；候选确认、单元归属、指标阈值和标签在测量单元页面维护。
 
 ### 7.9 扫描规则生成辅助

@@ -49,9 +49,14 @@ def main(argv: list[str] | None = None) -> int:
         "单元: "
         f"units={counts['units_total']} "
         f"metrics={counts['new_metrics']} "
+        f"window={judgment['window_start']}..{judgment['window_end']} "
+        f"sample_rows={judgment['sample_rows']} "
+        f"period_count={judgment['period_count']} "
+        f"unreliable_rows={judgment['unreliable_rows']} "
+        f"unreliable_periods={judgment['unreliable_periods']} "
         f"judged_metrics={judgment['judged_metrics']} "
-        f"warn_objects={judgment['warn_objects']} "
-        f"fail_objects={judgment['fail_objects']} "
+        f"warn_metrics={judgment['warn_metrics']} "
+        f"fail_metrics={judgment['fail_metrics']} "
         f"duration_ms={result.duration_ms}"
     )
     return 0

@@ -119,7 +119,7 @@ test("KPI 读取接口按 KPI-only 清理状态返回 410 或最新结果", asyn
 
   const purgedId = report.cleaned_task_id;
   for (const endpoint of [
-    `/api/v1/kpi/tasks/${purgedId}/result/units/pod_metric_unit`,
+    `/api/v1/kpi/tasks/${purgedId}/result/units/pod_metric_unit/metrics`,
     `/api/v1/kpi/tasks/${purgedId}/result/files`,
   ]) {
     const response = await page.request.get(endpoint, { headers });

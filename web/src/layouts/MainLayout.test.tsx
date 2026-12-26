@@ -45,7 +45,7 @@ describe("MainLayout", () => {
     expect(resolvePageTitle("/tasks/task-a")).toBe("任务详情");
     expect(resolvePageTitle("/tasks/task-a/rules/log.filter")).toBe("规则详情");
     expect(resolvePageTitle("/tasks/task-a/report")).toBe("巡检报告");
-    expect(resolvePageTitle("/tasks/task-a/kpi")).toBe("KPI 结果");
+    expect(resolvePageTitle("/tasks/task-a?view=kpi")).toBe("任务详情");
     expect(resolvePageTitle("/measurement-units")).toBe("测量单元");
     expect(resolvePageTitle("/tags")).toBe("标签字典");
     expect(resolvePageTitle("/inventory/devices/dev-1")).toBe("设备详情");

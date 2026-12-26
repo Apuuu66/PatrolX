@@ -244,6 +244,8 @@ KPI_V8_BOUNDARY_PACKAGE_NAME = "KPI_V8_Boundary_20261203.zip"
 KPI_046_UNIT_BASE_PACKAGE_NAME = "KPI_046_Unit_Base_UMF_20261214.zip"
 KPI_046_UNIT_BASE_ZH_PACKAGE_NAME = "KPI_046_Unit_Base_UMF_zh_20261214.zip"
 KPI_046_UNIT_BASE_DATE = (2026, 12, 14)
+KPI_047_TASK_RESULT_PACKAGE_NAME = "KPI_047_Task_Result_Tab_UMF_20261226.zip"
+KPI_047_TASK_RESULT_DATE = (2026, 12, 26)
 
 
 def _kpi_046_unit_base_members(*, zh: bool = False) -> dict[str, bytes]:
@@ -339,6 +341,93 @@ def build_kpi_046_unit_base_fixture(directory: Path, *, zh: bool = False) -> Pat
         _add_bytes(
             archive,
             f"{UMF_SCENE_ROOT}/Performance Measurement Results/PerfResult_20261214090000.zip",
+            performance,
+            performance_date,
+        )
+    return output
+
+
+KPI_047_CALL_START = "2026-12-11 00:00:00"
+KPI_047_CALL_END = "2026-12-21 00:00:00"
+
+
+def _kpi_047_call_rows() -> list[str]:
+    """生成 10 天 × 15 分钟的判定窗口样例；特殊周期显式覆盖。"""
+    start = datetime.strptime(KPI_047_CALL_START, "%Y-%m-%d %H:%M:%S")
+    end = datetime.strptime(KPI_047_CALL_END, "%Y-%m-%d %H:%M:%S")
+    special_unreliable = {
+        "2026-12-11 00:00:00",
+        "2026-12-19 00:00:00",
+        "2026-12-20 13:45:00",
+    }
+    causes = {
+        "2026-12-11 00:00:00": "export_error",
+        "2026-12-19 00:00:00": "timeout",
+        "2026-12-20 13:45:00": "parse_error",
+    }
+    failure_times = {"2026-12-15 09:00:00", "2026-12-20 09:00:00"}
+    warning_time = "2026-12-20 09:00:00"
+    rows: list[str] = []
+    current = start
+    while current < end:
+        start_text = current.strftime("%Y-%m-%d %H:%M:%S")
+        end_text = (current + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+        reliability = "Unreliable" if start_text in special_unreliable else "Reliable"
+        cause = causes.get(start_text, "")
+        call_requests = 1200 if start_text in failure_times else 720
+        success_rate = 99.50 if start_text == warning_time else 99.95
+        failure_responses = 1 if start_text == warning_time else 0
+        memory_usage = 5120 + (rows.__len__() % 10)
+        rows.append(
+            "service-a,inst-a,"
+            f"{start_text},{end_text},15,{reliability},{cause},"
+            f"{call_requests},{success_rate:.2f},{failure_responses},0,70.00,{memory_usage}"
+        )
+        current += timedelta(minutes=15)
+    return rows
+
+
+def _kpi_047_call_csv() -> bytes:
+    header = (
+        "Service Name,Instance,StarTime,EndTime,Period(Minute),Reliability,Cause,"
+        "Call Requests(times),Call Success Rate(%),Call Failure Responses(times),"
+        "Unused DC Requests(times),CPU Usage(%),Memory Usage(MB)"
+    )
+    body = "\n".join(_kpi_047_call_rows())
+    return ('NE Type:UMF\nMeasurement Unit Name:"Call Session 5 0"\n' + header + "\n" + body + "\n").encode("utf-8")
+
+
+def _kpi_047_media_csv() -> bytes:
+    header = "Channel Name,StarTime,EndTime,Period(Minute),Reliability,Cause,Media Success Rate(%)"
+    values = (99.50, 99.50, 98.50)
+    rows = [
+        f"media-a,2026-12-{day:02d} 00:00:00,2026-12-{day + 1:02d} 00:00:00,1440,Reliable,,{value:.2f}"
+        for day, value in zip((18, 19, 20), values, strict=True)
+    ]
+    return ('NE Type:UMF\nMeasurement Unit Name:"Media Metric Unit"\n' + header + "\n" + "\n".join(rows) + "\n").encode(
+        "utf-8"
+    )
+
+
+def _kpi_047_task_result_members() -> dict[str, bytes]:
+    """生成 047 任务结果页签专用的两单元代表样例。"""
+    timestamp = "202612260900"
+    return {
+        f"ne331_Call_Session_5_0_15_0_{timestamp}.csv": _kpi_047_call_csv(),
+        f"ne333_Media_Metric_Unit_1440_0_{timestamp}.csv": _kpi_047_media_csv(),
+    }
+
+
+def build_kpi_047_fixture(directory: Path) -> Path:
+    """生成幂等的 047 KPI 结果页签样例包；既有样例只增不减。"""
+    directory.mkdir(parents=True, exist_ok=True)
+    output = directory / KPI_047_TASK_RESULT_PACKAGE_NAME
+    performance_date = (*KPI_047_TASK_RESULT_DATE, 9, 0, 0)
+    performance = _zip_bytes(_kpi_047_task_result_members(), performance_date)
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        _add_bytes(
+            archive,
+            f"{UMF_SCENE_ROOT}/Performance Measurement Results/PerfResult_20261226090000.zip",
             performance,
             performance_date,
         )

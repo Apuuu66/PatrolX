@@ -31,13 +31,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/kpi/tasks/{task_id}/result/units/{unit_code}:
+  /api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/metrics:
     get:
       tags:
       - Kpi
-      summary: Get Kpi Task Unit Result
-      description: 返回单元内对象结果分页。
-      operationId: get_kpi_task_unit_result_api_v1_kpi_tasks__task_id__result_units__unit_code__get
+      summary: Get Kpi Task Unit Metrics
+      description: 返回单元内指标结果分页。
+      operationId: get_kpi_task_unit_metrics_api_v1_kpi_tasks__task_id__result_units__unit_code__metrics_get
       parameters:
       - name: task_id
         in: path
@@ -75,6 +75,14 @@ paths:
           - $ref: '#/components/schemas/MetricStatus'
           - type: 'null'
           title: Status
+      - name: judged
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Judged
       - name: page
         in: query
         required: false
@@ -90,7 +98,7 @@ paths:
           type: integer
           maximum: 200
           minimum: 1
-          default: 10
+          default: 50
           title: Page Size
       responses:
         '200':
@@ -98,7 +106,93 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/KpiUnitResultPage'
+                $ref: '#/components/schemas/KpiUnitMetricPage'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/timeline:
+    get:
+      tags:
+      - Kpi
+      summary: Get Kpi Task Unit Timeline
+      description: 返回单元采样时间线。
+      operationId: get_kpi_task_unit_timeline_api_v1_kpi_tasks__task_id__result_units__unit_code__timeline_get
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Task Id
+      - name: unit_code
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Unit Code
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiTimelineResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/kpi/tasks/{task_id}/result/units/{unit_code}/trend:
+    get:
+      tags:
+      - Kpi
+      summary: Get Kpi Task Unit Trend
+      description: 返回指标趋势与按日健康度。
+      operationId: get_kpi_task_unit_trend_api_v1_kpi_tasks__task_id__result_units__unit_code__trend_get
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Task Id
+      - name: unit_code
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Unit Code
+      - name: metric_id
+        in: query
+        required: true
+        schema:
+          type: string
+          title: Metric Id
+      - name: aggregation
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/TrendAggregation'
+          - type: 'null'
+          title: Aggregation
+      - name: granularity
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/TrendGranularity'
+          default: hour
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiTrendResponse'
         '422':
           description: Validation Error
           content:
@@ -3327,6 +3421,53 @@ components:
       - task_id
       - version_status
       title: InventoryVersionPoint
+    KpiAlertItem:
+      properties:
+        unit_code:
+          type: string
+          title: Unit Code
+        unit_name:
+          type: string
+          title: Unit Name
+        metric_id:
+          type: string
+          title: Metric Id
+        column_name:
+          type: string
+          title: Column Name
+        display_name:
+          type: string
+          title: Display Name
+        status:
+          $ref: '#/components/schemas/MetricStatus'
+        worst_value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Worst Value
+        worst_time:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Worst Time
+        threshold:
+          $ref: '#/components/schemas/KpiThreshold'
+        key:
+          type: boolean
+          title: Key
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - unit_code
+      - unit_name
+      - metric_id
+      - column_name
+      - display_name
+      - status
+      - threshold
+      title: KpiAlertItem
+      description: 任务级失败 / 告警指标摘要。
     KpiCandidate:
       properties:
         name_norm:
@@ -3596,6 +3737,10 @@ components:
           type: boolean
           title: Ignored
           default: false
+        key:
+          type: boolean
+          title: Key
+          default: false
         first_seen_at:
           type: string
           format: date-time
@@ -3636,6 +3781,11 @@ components:
           - type: boolean
           - type: 'null'
           title: Ignored
+        key:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Key
         display_name:
           anyOf:
           - type: string
@@ -3656,17 +3806,63 @@ components:
         column_name:
           type: string
           title: Column Name
+        display_name:
+          type: string
+          title: Display Name
+        name_zh:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name Zh
         status:
           $ref: '#/components/schemas/MetricStatus'
+        key:
+          type: boolean
+          title: Key
+          default: false
+        threshold:
+          anyOf:
+          - $ref: '#/components/schemas/KpiThreshold'
+          - type: 'null'
+        tags:
+          items:
+            $ref: '#/components/schemas/KpiTag'
+          type: array
+          title: Tags
+        latest_value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Latest Value
+        latest_time:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Latest Time
         worst_value:
           anyOf:
           - type: number
           - type: 'null'
           title: Worst Value
+        worst_time:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Worst Time
         worst_sample:
           anyOf:
           - $ref: '#/components/schemas/KpiWorstSample'
           - type: 'null'
+        fail_periods:
+          type: integer
+          minimum: 0.0
+          title: Fail Periods
+          default: 0
+        warn_periods:
+          type: integer
+          minimum: 0.0
+          title: Warn Periods
+          default: 0
         unreliable_rows:
           type: integer
           minimum: 0.0
@@ -3682,6 +3878,7 @@ components:
       required:
       - metric_id
       - column_name
+      - display_name
       - status
       title: KpiMetricResult
     KpiNameLookup:
@@ -3707,29 +3904,6 @@ components:
       - name_en
       - name_norm
       title: KpiNameLookup
-    KpiObjectResult:
-      properties:
-        object_key:
-          type: string
-          title: Object Key
-        dimensions:
-          items:
-            type: string
-          type: array
-          title: Dimensions
-        status:
-          $ref: '#/components/schemas/MetricStatus'
-        metrics:
-          items:
-            $ref: '#/components/schemas/KpiMetricResult'
-          type: array
-          title: Metrics
-      additionalProperties: false
-      type: object
-      required:
-      - object_key
-      - status
-      title: KpiObjectResult
     KpiPage_KpiCandidate_:
       properties:
         items:
@@ -4165,6 +4339,66 @@ components:
           title: Skip Reason
         counts:
           $ref: '#/components/schemas/KpiSnapshotCounts'
+        window_start:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window Start
+        window_end:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window End
+        sample_rows:
+          type: integer
+          minimum: 0.0
+          title: Sample Rows
+          default: 0
+        period_count:
+          type: integer
+          minimum: 0.0
+          title: Period Count
+          default: 0
+        unreliable_rows:
+          type: integer
+          minimum: 0.0
+          title: Unreliable Rows
+          default: 0
+        unreliable_periods:
+          type: integer
+          minimum: 0.0
+          title: Unreliable Periods
+          default: 0
+        judged_metrics:
+          type: integer
+          minimum: 0.0
+          title: Judged Metrics
+          default: 0
+        display_only_metrics:
+          type: integer
+          minimum: 0.0
+          title: Display Only Metrics
+          default: 0
+        ignored_metrics:
+          type: integer
+          minimum: 0.0
+          title: Ignored Metrics
+          default: 0
+        fail_metrics:
+          type: integer
+          minimum: 0.0
+          title: Fail Metrics
+          default: 0
+        warn_metrics:
+          type: integer
+          minimum: 0.0
+          title: Warn Metrics
+          default: 0
+        alerts:
+          items:
+            $ref: '#/components/schemas/KpiAlertItem'
+          type: array
+          title: Alerts
         units:
           items:
             $ref: '#/components/schemas/KpiTaskSummaryUnit'
@@ -4192,6 +4426,36 @@ components:
         period_minutes:
           type: integer
           title: Period Minutes
+        window_start:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window Start
+        window_end:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window End
+        sample_rows:
+          type: integer
+          minimum: 0.0
+          title: Sample Rows
+          default: 0
+        period_count:
+          type: integer
+          minimum: 0.0
+          title: Period Count
+          default: 0
+        unreliable_rows:
+          type: integer
+          minimum: 0.0
+          title: Unreliable Rows
+          default: 0
+        unreliable_periods:
+          type: integer
+          minimum: 0.0
+          title: Unreliable Periods
+          default: 0
         judged_metrics:
           type: integer
           minimum: 0.0
@@ -4202,15 +4466,25 @@ components:
           minimum: 0.0
           title: Display Only Metrics
           default: 0
-        fail_objects:
+        ignored_metrics:
           type: integer
           minimum: 0.0
-          title: Fail Objects
+          title: Ignored Metrics
           default: 0
-        warn_objects:
+        fail_metrics:
           type: integer
           minimum: 0.0
-          title: Warn Objects
+          title: Fail Metrics
+          default: 0
+        warn_metrics:
+          type: integer
+          minimum: 0.0
+          title: Warn Metrics
+          default: 0
+        key_metrics:
+          type: integer
+          minimum: 0.0
+          title: Key Metrics
           default: 0
         new_metrics:
           type: integer
@@ -4308,6 +4582,317 @@ components:
       required:
       - comparison
       title: KpiThresholdPutRequest
+    KpiTimelineBucket:
+      properties:
+        start_time:
+          type: string
+          title: Start Time
+        end_time:
+          type: string
+          title: End Time
+        rows:
+          type: integer
+          minimum: 0.0
+          title: Rows
+          default: 0
+        periods:
+          type: integer
+          minimum: 0.0
+          title: Periods
+          default: 0
+        unreliable_rows:
+          type: integer
+          minimum: 0.0
+          title: Unreliable Rows
+          default: 0
+        status:
+          type: string
+          enum:
+          - pass
+          - unreliable
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - start_time
+      - end_time
+      - status
+      title: KpiTimelineBucket
+    KpiTimelineMetric:
+      properties:
+        metric_id:
+          type: string
+          title: Metric Id
+        column_name:
+          type: string
+          title: Column Name
+        display_name:
+          type: string
+          title: Display Name
+        unreliable_rows:
+          type: integer
+          minimum: 0.0
+          title: Unreliable Rows
+          default: 0
+        status:
+          $ref: '#/components/schemas/MetricStatus'
+        causes:
+          items:
+            $ref: '#/components/schemas/KpiUnreliableCause'
+          type: array
+          title: Causes
+      additionalProperties: false
+      type: object
+      required:
+      - metric_id
+      - column_name
+      - display_name
+      - status
+      title: KpiTimelineMetric
+    KpiTimelineResponse:
+      properties:
+        unit_code:
+          type: string
+          title: Unit Code
+        period_minutes:
+          type: integer
+          minimum: 1.0
+          title: Period Minutes
+        window_start:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window Start
+        window_end:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window End
+        sample_rows:
+          type: integer
+          minimum: 0.0
+          title: Sample Rows
+          default: 0
+        period_count:
+          type: integer
+          minimum: 0.0
+          title: Period Count
+          default: 0
+        unreliable_rows:
+          type: integer
+          minimum: 0.0
+          title: Unreliable Rows
+          default: 0
+        unreliable_periods:
+          type: integer
+          minimum: 0.0
+          title: Unreliable Periods
+          default: 0
+        unreliable_causes:
+          items:
+            $ref: '#/components/schemas/KpiUnreliableCause'
+          type: array
+          title: Unreliable Causes
+        unreliable_metrics:
+          items:
+            $ref: '#/components/schemas/KpiTimelineMetric'
+          type: array
+          title: Unreliable Metrics
+        hourly:
+          type: boolean
+          title: Hourly
+          default: false
+        buckets:
+          items:
+            $ref: '#/components/schemas/KpiTimelineBucket'
+          type: array
+          title: Buckets
+      additionalProperties: false
+      type: object
+      required:
+      - unit_code
+      - period_minutes
+      title: KpiTimelineResponse
+      description: 单元采样时间线；数据量超限时按小时聚合。
+    KpiTrendDaily:
+      properties:
+        date:
+          type: string
+          title: Date
+        sample_rows:
+          type: integer
+          minimum: 0.0
+          title: Sample Rows
+          default: 0
+        period_count:
+          type: integer
+          minimum: 0.0
+          title: Period Count
+          default: 0
+        judged_metrics:
+          type: integer
+          minimum: 0.0
+          title: Judged Metrics
+          default: 0
+        fail_periods:
+          type: integer
+          minimum: 0.0
+          title: Fail Periods
+          default: 0
+      additionalProperties: false
+      type: object
+      required:
+      - date
+      title: KpiTrendDaily
+    KpiTrendHourly:
+      properties:
+        start_time:
+          type: string
+          title: Start Time
+        status:
+          $ref: '#/components/schemas/MetricStatus'
+        fail_periods:
+          type: integer
+          minimum: 0.0
+          title: Fail Periods
+          default: 0
+        warn_periods:
+          type: integer
+          minimum: 0.0
+          title: Warn Periods
+          default: 0
+        pass_periods:
+          type: integer
+          minimum: 0.0
+          title: Pass Periods
+          default: 0
+        unreliable_periods:
+          type: integer
+          minimum: 0.0
+          title: Unreliable Periods
+          default: 0
+      additionalProperties: false
+      type: object
+      required:
+      - start_time
+      - status
+      title: KpiTrendHourly
+    KpiTrendPoint:
+      properties:
+        start_time:
+          type: string
+          title: Start Time
+        rows:
+          type: integer
+          minimum: 0.0
+          title: Rows
+          default: 0
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Value
+        fail_periods:
+          type: integer
+          minimum: 0.0
+          title: Fail Periods
+          default: 0
+        warn_periods:
+          type: integer
+          minimum: 0.0
+          title: Warn Periods
+          default: 0
+        pass_periods:
+          type: integer
+          minimum: 0.0
+          title: Pass Periods
+          default: 0
+      additionalProperties: false
+      type: object
+      required:
+      - start_time
+      title: KpiTrendPoint
+    KpiTrendResponse:
+      properties:
+        unit_code:
+          type: string
+          title: Unit Code
+        metric_id:
+          type: string
+          title: Metric Id
+        column_name:
+          type: string
+          title: Column Name
+        display_name:
+          type: string
+          title: Display Name
+        granularity:
+          $ref: '#/components/schemas/TrendGranularity'
+        aggregation:
+          $ref: '#/components/schemas/TrendAggregation'
+        threshold:
+          anyOf:
+          - $ref: '#/components/schemas/KpiThreshold'
+          - type: 'null'
+        window_start:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window Start
+        window_end:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window End
+        points:
+          items:
+            $ref: '#/components/schemas/KpiTrendPoint'
+          type: array
+          title: Points
+        peak:
+          anyOf:
+          - $ref: '#/components/schemas/KpiTrendPoint'
+          - type: 'null'
+        lowest:
+          anyOf:
+          - $ref: '#/components/schemas/KpiTrendPoint'
+          - type: 'null'
+        mean:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Mean
+        fail_periods:
+          type: integer
+          minimum: 0.0
+          title: Fail Periods
+          default: 0
+        warn_periods:
+          type: integer
+          minimum: 0.0
+          title: Warn Periods
+          default: 0
+        hourly:
+          items:
+            $ref: '#/components/schemas/KpiTrendHourly'
+          type: array
+          title: Hourly
+        daily:
+          items:
+            $ref: '#/components/schemas/KpiTrendDaily'
+          type: array
+          title: Daily
+      additionalProperties: false
+      type: object
+      required:
+      - unit_code
+      - metric_id
+      - column_name
+      - display_name
+      - granularity
+      - aggregation
+      title: KpiTrendResponse
+      description: 单元指标趋势与按日健康度。
     KpiUnit:
       properties:
         unit_id:
@@ -4452,6 +5037,66 @@ components:
       - path
       - outcome
       title: KpiUnitFile
+    KpiUnitMetricPage:
+      properties:
+        unit_code:
+          type: string
+          title: Unit Code
+        revision:
+          type: integer
+          minimum: 1.0
+          title: Revision
+        period_minutes:
+          type: integer
+          minimum: 1.0
+          title: Period Minutes
+        status:
+          $ref: '#/components/schemas/MetricStatus'
+        window_start:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window Start
+        window_end:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Window End
+        ignored_metrics:
+          type: integer
+          minimum: 0.0
+          title: Ignored Metrics
+          default: 0
+        items:
+          items:
+            $ref: '#/components/schemas/KpiMetricResult'
+          type: array
+          title: Items
+        page:
+          type: integer
+          minimum: 1.0
+          title: Page
+          default: 1
+        page_size:
+          type: integer
+          maximum: 200.0
+          minimum: 1.0
+          title: Page Size
+          default: 50
+        total:
+          type: integer
+          minimum: 0.0
+          title: Total
+          default: 0
+      additionalProperties: false
+      type: object
+      required:
+      - unit_code
+      - revision
+      - period_minutes
+      - status
+      title: KpiUnitMetricPage
+      description: 单元结果指标分页；已忽略指标不参与判定或展示。
     KpiUnitPatchRequest:
       properties:
         name_zh:
@@ -4486,51 +5131,21 @@ components:
       additionalProperties: false
       type: object
       title: KpiUnitPatchRequest
-    KpiUnitResultPage:
+    KpiUnreliableCause:
       properties:
-        unit_code:
+        cause:
           type: string
-          title: Unit Code
-        revision:
-          type: integer
-          minimum: 1.0
-          title: Revision
-        period_minutes:
-          type: integer
-          minimum: 1.0
-          title: Period Minutes
-        status:
-          $ref: '#/components/schemas/MetricStatus'
-        items:
-          items:
-            $ref: '#/components/schemas/KpiObjectResult'
-          type: array
-          title: Items
-        page:
-          type: integer
-          minimum: 1.0
-          title: Page
-          default: 1
-        page_size:
-          type: integer
-          maximum: 200.0
-          minimum: 1.0
-          title: Page Size
-          default: 10
-        total:
+          title: Cause
+        rows:
           type: integer
           minimum: 0.0
-          title: Total
+          title: Rows
           default: 0
       additionalProperties: false
       type: object
       required:
-      - unit_code
-      - revision
-      - period_minutes
-      - status
-      title: KpiUnitResultPage
-      description: 单元结果对象分页；标签过滤会收窄指标可见性，不改对象状态。
+      - cause
+      title: KpiUnreliableCause
     KpiWorstSample:
       properties:
         path:
@@ -6012,6 +6627,22 @@ components:
       - below
       title: ThresholdComparison
       description: 指标阈值方向。
+    TrendAggregation:
+      type: string
+      enum:
+      - sum
+      - avg
+      - max
+      - min
+      title: TrendAggregation
+      description: 趋势聚合方式。
+    TrendGranularity:
+      type: string
+      enum:
+      - hour
+      - period
+      title: TrendGranularity
+      description: 趋势聚合粒度。
     UnitSource:
       type: string
       enum:

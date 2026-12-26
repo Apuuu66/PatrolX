@@ -19,8 +19,10 @@ _UNIT_FIELDS = (
     "period_minutes",
     "judged_metrics",
     "display_only_metrics",
-    "fail_objects",
-    "warn_objects",
+    "ignored_metrics",
+    "fail_metrics",
+    "warn_metrics",
+    "key_metrics",
     "new_metrics",
 )
 
@@ -56,6 +58,18 @@ def _compact(summary: KpiTaskSummary) -> dict[str, Any]:
         "rule_status": summary.rule_status.value,
         "skip_reason": summary.skip_reason,
         "counts": summary.counts.model_dump(mode="json"),
+        "window_start": summary.window_start,
+        "window_end": summary.window_end,
+        "sample_rows": summary.sample_rows,
+        "period_count": summary.period_count,
+        "unreliable_rows": summary.unreliable_rows,
+        "unreliable_periods": summary.unreliable_periods,
+        "judged_metrics": summary.judged_metrics,
+        "display_only_metrics": summary.display_only_metrics,
+        "ignored_metrics": summary.ignored_metrics,
+        "fail_metrics": summary.fail_metrics,
+        "warn_metrics": summary.warn_metrics,
+        "alerts": [item.model_dump(mode="json") for item in summary.alerts],
         "units": [unit.model_dump(mode="json") for unit in summary.units],
     }
 

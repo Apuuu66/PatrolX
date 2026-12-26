@@ -1,44 +1,49 @@
-"""KPI 判定器：消费 prepare 冻结快照，生成可追溯的单元与任务结果。"""
+"""KPI 判定器：以测量单元为对象生成 10.0.0 结果与任务摘要。"""
 
 from __future__ import annotations
 
-import csv
-import math
 import os
+import shutil
 import uuid
-from dataclasses import dataclass, field
-from decimal import Decimal
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import structlog
 
 from app.models.kpi import (
+    KpiAlertItem,
     KpiMetricResult,
-    KpiObjectResult,
     KpiTaskSnapshot,
     KpiTaskSummary,
     KpiTaskSummaryUnit,
+    KpiThreshold,
     KpiUnitResult,
+    KpiUnitSnapshot,
+    KpiUnreliableCause,
     KpiWorstSample,
     MetricStatus,
     TaskKpiStatus,
 )
 from app.services.kpi.formats import ResolvedFormatSpec, load_formats
+from app.services.kpi.reader import UnitRow, read_unit_rows
 from app.services.kpi.snapshot import load_snapshot
+from app.services.kpi.window import select_window
 
 logger = structlog.get_logger(__name__)
 
 _RESULTS_DIR_NAME = "kpi/results"
+_CACHE_DIR_NAME = "kpi/cache"
 _SUMMARY_FILE_NAME = "kpi/summary.json"
 
 _METRIC_STATUS_RANK = {
     MetricStatus.FAIL: 0,
     MetricStatus.WARN: 1,
-    MetricStatus.PASS: 2,
-    MetricStatus.UNRELIABLE: 3,
-    MetricStatus.NO_DATA: 4,
-    MetricStatus.NOT_JUDGED: 5,
+    MetricStatus.UNRELIABLE: 2,
+    MetricStatus.NO_DATA: 3,
+    MetricStatus.NOT_JUDGED: 4,
+    MetricStatus.PASS: 5,
 }
 
 _UNIT_STATUS_RANK = {
@@ -50,23 +55,6 @@ _UNIT_STATUS_RANK = {
 }
 
 
-@dataclass(slots=True)
-class _Sample:
-    """一条采样；不可靠样本保留用于状态，但不参与阈值判定。"""
-
-    value: float | None
-    start_time: str
-    unreliable: bool = False
-
-
-@dataclass(slots=True)
-class _ObjectData:
-    dimensions: list[str] = field(default_factory=list)
-    rows: int = 0
-    unreliable_rows: int = 0
-    samples: dict[str, list[_Sample]] = field(default_factory=dict)
-
-
 def _atomic_write_json(path: Path, payload: KpiUnitResult | KpiTaskSummary) -> None:
     """临时文件 + 原子替换，避免读取方看到半截 JSON。"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -76,46 +64,6 @@ def _atomic_write_json(path: Path, payload: KpiUnitResult | KpiTaskSummary) -> N
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
-
-
-def _decode(data_dir: Path, path: str) -> str:
-    """统一解码 UTF-8 / GB18030。"""
-    raw = (data_dir / path).read_bytes()
-    try:
-        return raw.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        try:
-            return raw.decode("gb18030")
-        except UnicodeDecodeError as gb_exc:
-            raise ValueError(f"无法解码：{exc}; {gb_exc}") from gb_exc
-
-
-def _column_index(header: list[str], predicate: Any) -> int | None:
-    for index, name in enumerate(header):
-        if predicate(name):
-            return index
-    return None
-
-
-def _metric_index(header: list[str], column_name: str) -> int | None:
-    exact = header.index(column_name) if column_name in header else None
-    if exact is not None:
-        return exact
-    lowered = column_name.strip().casefold()
-    for index, name in enumerate(header):
-        if name.strip().casefold() == lowered:
-            return index
-    return None
-
-
-def _numeric(value: str | None) -> float | None:
-    if value is None or not value.strip():
-        return None
-    try:
-        number = float(Decimal(value.strip()))
-    except (Decimal.InvalidOperation, ValueError, OverflowError):
-        return None
-    return number if math.isfinite(number) else None
 
 
 def _status(value: float, comparison: str, warn_value: float | None, fail_value: float | None) -> MetricStatus:
@@ -134,7 +82,7 @@ def _status(value: float, comparison: str, warn_value: float | None, fail_value:
 
 
 def _aggregate_status(statuses: list[MetricStatus]) -> MetricStatus:
-    """fail > warn > pass；没有判定时区分 unreliable / no_data / not_judged。"""
+    """指标与单元均按最差状态聚合。"""
     for status in (MetricStatus.FAIL, MetricStatus.WARN, MetricStatus.PASS):
         if status in statuses:
             return status
@@ -146,10 +94,8 @@ def _aggregate_status(statuses: list[MetricStatus]) -> MetricStatus:
 
 def _rule_status(statuses: list[MetricStatus]) -> TaskKpiStatus:
     """任务状态与单元状态使用同一最差聚合语义。"""
-    unit_statuses = [_unit_status_of(status) for status in statuses]
-    if not unit_statuses:
-        return TaskKpiStatus.SKIP
-    return min(unit_statuses, key=lambda status: _UNIT_STATUS_RANK[status])
+    mapped = [_unit_status_of(status) for status in statuses]
+    return min(mapped, key=lambda status: _UNIT_STATUS_RANK[status]) if mapped else TaskKpiStatus.SKIP
 
 
 def _unit_status_of(status: MetricStatus) -> TaskKpiStatus:
@@ -164,22 +110,13 @@ def _unit_status_of(status: MetricStatus) -> TaskKpiStatus:
     return TaskKpiStatus.SKIP
 
 
-def _is_worse_sample(status: MetricStatus, value: float, threshold: Any, samples: list[KpiWorstSample]) -> bool:
-    """选出与最终状态一致的极值；同类状态下 above 取最大，below 取最小。"""
-    expected = [
-        _status(sample.value, threshold.comparison.value, threshold.warn_value, threshold.fail_value)
-        for sample in samples
-    ]
-    return status in expected
-
-
 def _worst_sample(
-    samples: list[KpiWorstSample], comparison: str, status: MetricStatus, threshold: Any
+    samples: list[KpiWorstSample], comparison: str, status: MetricStatus, threshold: KpiThreshold
 ) -> KpiWorstSample | None:
     matched = [
         sample
         for sample in samples
-        if _status(sample.value, threshold.comparison.value, threshold.warn_value, threshold.fail_value) is status
+        if _status(sample.value, comparison, threshold.warn_value, threshold.fail_value) is status
     ]
     if not matched:
         return None
@@ -188,180 +125,127 @@ def _worst_sample(
     return max(matched, key=lambda item: item.value)
 
 
-def _parse_file(
-    path: str,
-    data_dir: Path,
-    formats: ResolvedFormatSpec,
-    metrics: list[Any],
-) -> tuple[dict[str, _ObjectData], bool]:
-    """解析一个文件并按对象、指标收集样本；失败返回空数据。"""
-    rows = list(csv.reader(_decode(data_dir, path).splitlines()))
-    header_index = next(
-        (index for index, row in enumerate(rows) if any(formats.matches_period_column(cell) for cell in row)), None
-    )
-    if header_index is None:
-        raise ValueError("找不到周期表头")
-    header = rows[header_index]
-    period_index = _column_index(header, formats.matches_period_column)
-    reliability_index = _column_index(header, formats.is_quality_column)
-    start_time_index = _column_index(header, formats.is_time_column)
-    if period_index is None:
-        raise ValueError("周期列索引缺失")
-
-    dimensions: list[int] = []
-    for index in range(period_index):
-        if not formats.is_time_column(header[index]) and not formats.is_quality_column(header[index]):
-            dimensions.append(index)
-
-    objects: dict[str, _ObjectData] = {}
-    metric_indexes = [(metric, _metric_index(header, metric.column_name)) for metric in metrics]
-    for raw_row in rows[header_index + 1 :]:
-        if not raw_row:
-            continue
-        values = [raw_row[index].strip() for index in dimensions if index < len(raw_row)]
-        nonempty = [value for value in values if value]
-        object_key = "|".join(nonempty) if nonempty else "__all__"
-        data = objects.setdefault(object_key, _ObjectData(dimensions=nonempty))
-        data.rows += 1
-        if reliability_index is not None and reliability_index < len(raw_row):
-            if raw_row[reliability_index].strip().casefold() in {"unreliable", "不可靠"}:
-                data.unreliable_rows += 1
-        start_time = (
-            raw_row[start_time_index].strip()
-            if start_time_index is not None and start_time_index < len(raw_row)
-            else ""
-        )
-        for metric, metric_index in metric_indexes:
-            if metric_index is None or metric.ignored:
-                continue
-            sample_value = _numeric(raw_row[metric_index] if metric_index < len(raw_row) else None)
-            unreliable = (
-                reliability_index is not None
-                and reliability_index < len(raw_row)
-                and raw_row[reliability_index].strip().casefold() in {"unreliable", "不可靠"}
-            )
-            if sample_value is not None or unreliable:
-                data.samples.setdefault(metric.metric_id, []).append(
-                    _Sample(value=sample_value, start_time=start_time, unreliable=unreliable)
-                )
-    return objects, True
+def _unreliable_causes(rows: list[UnitRow]) -> list[KpiUnreliableCause]:
+    counts = Counter(row.cause or "unspecified" for row in rows if row.unreliable)
+    return [
+        KpiUnreliableCause(cause=cause, rows=count)
+        for cause, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
 
 
-def _evaluate_metric(data: _ObjectData, metric: Any, path: str) -> KpiMetricResult:
-    """把一个对象的一个指标聚合为最差状态与证据。"""
-    samples = data.samples.get(metric.metric_id, [])
-    if not samples:
-        return KpiMetricResult(
-            metric_id=metric.metric_id,
-            column_name=metric.column_name,
-            status=MetricStatus.NO_DATA,
-            missing_rows=data.rows,
-        )
-    unreliable_rows = sum(sample.unreliable for sample in samples)
-    reliable_samples = [sample for sample in samples if not sample.unreliable]
-
+def _evaluate_metric(rows: list[UnitRow], metric: Any) -> KpiMetricResult:
+    """把窗口内全部行视为同一对象，聚合一个指标结果。"""
+    samples = [row for row in rows if row.values.get(metric.metric_id) is not None or row.unreliable]
+    reliable_rows = [row for row in samples if not row.unreliable and row.values.get(metric.metric_id) is not None]
+    unreliable_rows = sum(row.unreliable for row in samples)
+    missing_rows = len(rows) - len(samples)
     threshold = metric.threshold
+    common = {
+        "metric_id": metric.metric_id,
+        "column_name": metric.column_name,
+        "display_name": metric.display_name,
+        "name_zh": metric.name_zh,
+        "key": metric.key,
+        "threshold": threshold,
+        "tags": metric.tags,
+        "unreliable_rows": unreliable_rows,
+        "missing_rows": missing_rows,
+    }
+
+    if reliable_rows:
+        latest_row = max(reliable_rows, key=lambda row: (row.start_at, row.start_time))
+        common.update(latest_value=latest_row.values[metric.metric_id], latest_time=latest_row.start_time)
+
     if threshold is None:
         return KpiMetricResult(
-            metric_id=metric.metric_id,
-            column_name=metric.column_name,
-            status=MetricStatus.UNRELIABLE if not reliable_samples else MetricStatus.NOT_JUDGED,
-            worst_value=reliable_samples[0].value if reliable_samples else None,
-            unreliable_rows=unreliable_rows,
-            missing_rows=data.rows - len(samples),
+            **common,
+            status=MetricStatus.UNRELIABLE if not reliable_rows else MetricStatus.NOT_JUDGED,
+            worst_value=common.get("latest_value"),
+            worst_time=common.get("latest_time"),
         )
 
-    if not reliable_samples:
-        return KpiMetricResult(
-            metric_id=metric.metric_id,
-            column_name=metric.column_name,
-            status=MetricStatus.UNRELIABLE,
-            unreliable_rows=unreliable_rows,
-            missing_rows=data.rows - len(samples),
-        )
+    if not reliable_rows:
+        return KpiMetricResult(**common, status=MetricStatus.UNRELIABLE)
+
     statuses = [
-        _status(sample.value, threshold.comparison.value, threshold.warn_value, threshold.fail_value)
-        for sample in reliable_samples
+        _status(row.values[metric.metric_id], threshold.comparison.value, threshold.warn_value, threshold.fail_value)
+        for row in reliable_rows
     ]
     status = _aggregate_status(statuses)
-    if status in {MetricStatus.UNRELIABLE, MetricStatus.NO_DATA}:
-        worst_value = None
-        worst_sample = None
-    else:
-        worst_value = (
-            min(sample.value for sample in reliable_samples)
-            if threshold.comparison.value == "below"
-            else max(sample.value for sample in reliable_samples)
-        )
-        evidence = [
-            KpiWorstSample(path=path, start_time=sample.start_time, value=sample.value, threshold=threshold)
-            for sample in reliable_samples
+    worst_value: float | None = None
+    worst_time: str | None = None
+    worst_sample: KpiWorstSample | None = None
+    if status is MetricStatus.PASS or status is MetricStatus.WARN or status is MetricStatus.FAIL:
+        candidates = [
+            (row.values[metric.metric_id], row.start_time)
+            for row in reliable_rows
+            if row.values[metric.metric_id] is not None
         ]
-        worst_sample = _worst_sample(evidence, threshold.comparison.value, status, threshold)
+        if candidates:
+            worst_value, worst_time = min(candidates) if threshold.comparison.value == "below" else max(candidates)
+            evidence = [
+                KpiWorstSample(
+                    path=row.path,
+                    start_time=row.start_time,
+                    value=row.values[metric.metric_id],
+                    threshold=threshold,
+                )
+                for row in reliable_rows
+                if row.values[metric.metric_id] is not None
+            ]
+            worst_sample = _worst_sample(evidence, threshold.comparison.value, status, threshold)
+
+    period_status: dict[str, MetricStatus] = defaultdict(lambda: MetricStatus.PASS)
+    rank = {MetricStatus.FAIL: 0, MetricStatus.WARN: 1, MetricStatus.PASS: 2}
+    for row in reliable_rows:
+        sample_status = _status(
+            row.values[metric.metric_id], threshold.comparison.value, threshold.warn_value, threshold.fail_value
+        )
+        key = row.start_time
+        if rank[sample_status] < rank[period_status[key]]:
+            period_status[key] = sample_status
+    values = list(period_status.values())
     return KpiMetricResult(
-        metric_id=metric.metric_id,
-        column_name=metric.column_name,
+        **common,
         status=status,
         worst_value=worst_value,
+        worst_time=worst_time,
         worst_sample=worst_sample,
-        unreliable_rows=unreliable_rows,
-        missing_rows=data.rows - len(samples),
+        fail_periods=sum(value is MetricStatus.FAIL for value in values),
+        warn_periods=sum(value is MetricStatus.WARN for value in values),
     )
 
 
-def _evaluate_unit(snapshot: KpiTaskSnapshot, unit: Any, data_dir: Path, formats: ResolvedFormatSpec) -> KpiUnitResult:
-    """按单元读取全部选中文件并聚合；单文件失败不中断任务。"""
+def _evaluate_unit(
+    snapshot: KpiTaskSnapshot, unit: KpiUnitSnapshot, data_dir: Path, formats: ResolvedFormatSpec
+) -> KpiUnitResult:
+    """按单元读取、选窗、逐指标判定；单文件失败不中断任务。"""
+    all_rows, invalid_time_rows = read_unit_rows(data_dir, unit, formats=formats)
+    rows = select_window(all_rows, unit.period_minutes)
     active_metrics = [metric for metric in unit.metrics if not metric.ignored]
-    object_data: dict[str, _ObjectData] = {}
-    parsed_files = 0
-    for path in unit.files:
-        try:
-            file_objects, _ok = _parse_file(path, data_dir, formats, active_metrics)
-        except Exception as exc:
-            logger.warning(
-                "kpi_result_file_parse_failed",
-                task_id=snapshot.task_id,
-                unit_code=unit.unit_code,
-                path=path,
-                error=str(exc),
-            )
-            continue
-        parsed_files += 1
-        for key, data in file_objects.items():
-            current = object_data.setdefault(key, _ObjectData(dimensions=data.dimensions))
-            if not current.dimensions:
-                current.dimensions = data.dimensions
-            current.rows += data.rows
-            current.unreliable_rows += data.unreliable_rows
-            for metric_id, samples in data.samples.items():
-                current.samples.setdefault(metric_id, []).extend(samples)
-
-    objects: list[KpiObjectResult] = []
-    object_statuses: list[MetricStatus] = []
-    for key in sorted(object_data):
-        data = object_data[key]
-        metric_results = [_evaluate_metric(data, metric, next(iter(unit.files), "")) for metric in active_metrics]
-        status = _aggregate_status([result.status for result in metric_results])
-        object_statuses.append(status)
-        objects.append(
-            KpiObjectResult(
-                object_key=key,
-                dimensions=data.dimensions,
-                status=status,
-                metrics=metric_results,
-            )
-        )
-
-    if not object_statuses:
-        object_statuses = [MetricStatus.NO_DATA]
+    metric_results = [_evaluate_metric(rows, metric) for metric in active_metrics]
+    metric_results.sort(key=lambda item: (_METRIC_STATUS_RANK[item.status], item.display_name.casefold()))
+    unreliable_rows = sum(row.unreliable for row in rows)
+    unreliable_period_times = {row.start_time for row in rows if row.unreliable}
     return KpiUnitResult(
         unit_code=unit.unit_code,
         revision=unit.revision,
         period_minutes=unit.period_minutes,
-        status=_aggregate_status(object_statuses),
-        objects=objects,
+        status=(
+            _aggregate_status([result.status for result in metric_results]) if metric_results else MetricStatus.NO_DATA
+        ),
+        window_start=rows[0].start_time if rows else None,
+        window_end=rows[-1].start_time if rows else None,
+        sample_rows=len(rows),
+        period_count=len({row.start_time for row in rows}),
+        unreliable_rows=unreliable_rows,
+        unreliable_periods=len(unreliable_period_times),
+        unreliable_causes=_unreliable_causes(rows),
+        invalid_time_rows=invalid_time_rows,
+        judged_metrics=sum(metric.threshold is not None for metric in active_metrics),
         display_only_metrics=sum(metric.threshold is None for metric in active_metrics),
-        unreliable_rows=sum(data.unreliable_rows for data in object_data.values()),
+        ignored_metrics=sum(metric.ignored for metric in unit.metrics),
+        metrics=metric_results,
     )
 
 
@@ -374,10 +258,15 @@ class KpiEvaluation:
 
 
 def evaluate_snapshot(snapshot: KpiTaskSnapshot, task_dir: Path) -> KpiEvaluation:
-    """评估全部冻结单元；先写单元结果，最后原子写 summary。"""
+    """评估全部冻结单元；写结果前清空只读序列缓存。"""
     formats = load_formats(None).resolve(snapshot.network_element_type)
     results = tuple(_evaluate_unit(snapshot, unit, task_dir, formats) for unit in snapshot.units)
-    summary_units = []
+    cache_dir = task_dir / _CACHE_DIR_NAME
+    if cache_dir.exists():
+        shutil.rmtree(cache_dir)
+
+    summary_units: list[KpiTaskSummaryUnit] = []
+    alerts: list[KpiAlertItem] = []
     for unit, result in zip(snapshot.units, results, strict=True):
         summary_units.append(
             KpiTaskSummaryUnit(
@@ -385,13 +274,55 @@ def evaluate_snapshot(snapshot: KpiTaskSnapshot, task_dir: Path) -> KpiEvaluatio
                 name=unit.name_zh or unit.name_en,
                 status=result.status,
                 period_minutes=result.period_minutes,
-                judged_metrics=sum(metric.threshold is not None for metric in unit.metrics if not metric.ignored),
+                window_start=result.window_start,
+                window_end=result.window_end,
+                sample_rows=result.sample_rows,
+                period_count=result.period_count,
+                unreliable_rows=result.unreliable_rows,
+                unreliable_periods=result.unreliable_periods,
+                judged_metrics=result.judged_metrics,
                 display_only_metrics=result.display_only_metrics,
-                fail_objects=sum(obj.status is MetricStatus.FAIL for obj in result.objects),
-                warn_objects=sum(obj.status is MetricStatus.WARN for obj in result.objects),
+                ignored_metrics=result.ignored_metrics,
+                fail_metrics=sum(metric.status is MetricStatus.FAIL for metric in result.metrics),
+                warn_metrics=sum(metric.status is MetricStatus.WARN for metric in result.metrics),
+                key_metrics=sum(metric.key for metric in result.metrics),
                 new_metrics=unit.registered_new_metric_count,
             )
         )
+        for metric in result.metrics:
+            if metric.status not in {MetricStatus.FAIL, MetricStatus.WARN} or metric.threshold is None:
+                continue
+            alerts.append(
+                KpiAlertItem(
+                    unit_code=result.unit_code,
+                    unit_name=unit.name_zh or unit.name_en,
+                    metric_id=metric.metric_id,
+                    column_name=metric.column_name,
+                    display_name=metric.display_name,
+                    status=metric.status,
+                    worst_value=metric.worst_value,
+                    worst_time=metric.worst_time,
+                    threshold=metric.threshold,
+                    key=metric.key,
+                )
+            )
+
+    def alert_sort_key(item: KpiAlertItem) -> tuple[Any, ...]:
+        deviation = 0.0
+        if item.worst_value is not None:
+            fail_value = item.threshold.fail_value
+            warn_value = item.threshold.warn_value
+            boundary = fail_value if fail_value is not None else warn_value
+            if boundary:
+                deviation = abs(item.worst_value - boundary) / abs(boundary)
+        return (
+            0 if item.status is MetricStatus.FAIL else 1,
+            -deviation,
+            item.unit_code,
+            item.column_name,
+        )
+
+    alerts.sort(key=alert_sort_key)
     unit_statuses = [result.status for result in results]
     rule_status = _rule_status(unit_statuses) if unit_statuses else TaskKpiStatus.SKIP
     summary = KpiTaskSummary(
@@ -402,6 +333,18 @@ def evaluate_snapshot(snapshot: KpiTaskSnapshot, task_dir: Path) -> KpiEvaluatio
         rule_status=rule_status,
         skip_reason=None if rule_status is not TaskKpiStatus.SKIP else "threshold_judgment_not_ready",
         counts=snapshot.counts,
+        window_start=min((result.window_start for result in results if result.window_start), default=None),
+        window_end=max((result.window_end for result in results if result.window_end), default=None),
+        sample_rows=sum(result.sample_rows for result in results),
+        period_count=sum(result.period_count for result in results),
+        unreliable_rows=sum(result.unreliable_rows for result in results),
+        unreliable_periods=sum(result.unreliable_periods for result in results),
+        judged_metrics=sum(result.judged_metrics for result in results),
+        display_only_metrics=sum(result.display_only_metrics for result in results),
+        ignored_metrics=sum(result.ignored_metrics for result in results),
+        fail_metrics=sum(unit.fail_metrics for unit in summary_units),
+        warn_metrics=sum(unit.warn_metrics for unit in summary_units),
+        alerts=alerts,
         units=summary_units,
     )
     for result in results:

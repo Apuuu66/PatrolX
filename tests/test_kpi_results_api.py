@@ -93,20 +93,20 @@ def test_kpi_result_api_reads_task_files_and_purged_state(env: Env, client: Test
     assert len(payload["units"]) == 4
 
     unit_response = client.get(
-        f"/api/v1/kpi/tasks/{task_id}/result/units/pod_metric_unit",
-        params={"keyword": "pod-b", "status": "warn"},
+        f"/api/v1/kpi/tasks/{task_id}/result/units/pod_metric_unit/metrics",
+        params={"page_size": 50},
     )
     assert unit_response.status_code == 200, unit_response.text
     unit_payload = unit_response.json()
     assert unit_payload["unit_code"] == "pod_metric_unit"
-    assert unit_payload["total"] == 1
-    assert unit_payload["items"][0]["object_key"] == "pod-b|node-a"
-    assert unit_payload["items"][0]["metrics"][0]["column_name"] == "CPU Usage(%)"
+    assert unit_payload["total"] == 2
+    assert {item["column_name"] for item in unit_payload["items"]} == {"CPU Usage(%)", "Physical Memory Usage(%)"}
+    assert next(item for item in unit_payload["items"] if item["column_name"] == "CPU Usage(%)")["status"] == "fail"
 
     from app.services.kpi.results import load_unit_result
 
-    blank_result = load_unit_result(task_id, "pod_metric_unit", keyword=None)
-    assert blank_result.total == 5
+    blank_result = load_unit_result(task_id, "pod_metric_unit")
+    assert len(blank_result.metrics) == 2
 
     files_response = client.get(f"/api/v1/kpi/tasks/{task_id}/result/files", params={"outcome": "matched"})
     assert files_response.status_code == 200, files_response.text
@@ -120,7 +120,7 @@ def test_kpi_result_api_reads_task_files_and_purged_state(env: Env, client: Test
     shutil.rmtree(env.task_dir(task_id) / "prepared/kpi.measurement_units")
     for path in (
         f"/api/v1/kpi/tasks/{task_id}/result",
-        f"/api/v1/kpi/tasks/{task_id}/result/units/pod_metric_unit",
+        f"/api/v1/kpi/tasks/{task_id}/result/units/pod_metric_unit/metrics",
         f"/api/v1/kpi/tasks/{task_id}/result/files",
     ):
         response = client.get(path)

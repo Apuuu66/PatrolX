@@ -14,7 +14,6 @@ vi.mock("./api/auth", async (importOriginal) => {
 
 vi.mock("./pages/TaskListPage", () => ({ TaskListPage: () => "任务列表页" }));
 vi.mock("./pages/TaskDetailPage", () => ({ TaskDetailPage: () => "任务详情页" }));
-vi.mock("./pages/TaskKpiResultPage", () => ({ TaskKpiResultPage: () => "KPI 结果页" }));
 vi.mock("./pages/RuleDetailPage", () => ({ RuleDetailPage: () => "规则详情页" }));
 vi.mock("./pages/ReportPage", () => ({ ReportPage: () => "巡检报告页" }));
 vi.mock("./pages/LogsPage", () => ({ LogsPage: () => "执行日志页" }));
@@ -55,10 +54,10 @@ describe("App 路由接线", () => {
     render(<App />);
     expect(await screen.findByText("数据字典页")).toBeTruthy();
 
-    window.history.pushState({}, "", "/tasks/task-1/kpi");
+    window.history.pushState({}, "", "/tasks/task-1?view=kpi");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    expect(await screen.findByText("KPI 结果页")).toBeTruthy();
-    expect(screen.getByTestId("app-page-title").textContent).toBe("KPI 结果");
+    expect(await screen.findByText("任务详情页")).toBeTruthy();
+    expect(screen.getByTestId("app-page-title").textContent).toBe("任务详情");
 
     window.history.pushState({}, "", "/tasks/task-1");
     window.dispatchEvent(new PopStateEvent("popstate"));

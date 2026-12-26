@@ -29,6 +29,7 @@ def _metric_model(row: KpiMetricRow) -> KpiMetric:
         name_zh=row.name_zh,
         unit_text=row.unit_text,
         ignored=row.ignored,
+        key=bool(row.key_metric),
         first_seen_at=row.first_seen_at,
         last_seen_at=row.last_seen_at,
         last_task_id=row.last_task_id,
@@ -140,11 +141,19 @@ def list_metrics(
 
 
 def update_metric(metric_id: str, request: KpiMetricPatchRequest) -> KpiMetric:
-    """维护指标展示名与是否忽略；不改变指标身份。"""
+    """维护指标展示名、忽略与关键标记；不改变指标身份。"""
     with session_factory() as session:
         row = _metric(session, metric_id)
+        if request.key is True and row.ignored:
+            raise KpiError(
+                KpiErrorCode.METRIC_FLAG_CONFLICT,
+                "已忽略指标不能标记为关键指标",
+                status_code=400,
+            )
         if request.ignored is not None:
             row.ignored = request.ignored
+        if request.key is not None:
+            row.key_metric = request.key
         if request.display_name is not None:
             cleaned = request.display_name.strip()
             row.display_name = cleaned or row.column_name

@@ -1,9 +1,8 @@
-"""KPI 判定器单元测试：只验证结果状态、聚合与证据契约。"""
+"""KPI 10.0.0 判定器行为测试。"""
 
 from __future__ import annotations
 
-import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.models.kpi import (
@@ -13,214 +12,257 @@ from app.models.kpi import (
     KpiUnitFile,
     KpiUnitSnapshot,
     MetricStatus,
+    TaskKpiStatus,
     ThresholdComparison,
 )
 from app.services.kpi.evaluator import evaluate_snapshot
 
-FIXED_AT = datetime(2026, 12, 14, 9, 0, 0, tzinfo=UTC)
-SEEN_AT = datetime(2026, 12, 14, 8, 0, 0, tzinfo=UTC)
+FIXED_AT = datetime(2026, 12, 20, 23, 0, tzinfo=UTC)
+SEEN_AT = datetime(2026, 12, 20, 22, 0, tzinfo=UTC)
 
 
-def _metric(unit_id: str, column: str, threshold: KpiThreshold | None = None) -> KpiMetric:
+def _metric(
+    metric_id: str,
+    column: str,
+    *,
+    threshold: KpiThreshold | None = None,
+    key: bool = False,
+    ignored: bool = False,
+    unit_id: str = "unit-1",
+) -> KpiMetric:
     return KpiMetric(
-        metric_id=f"m-{unit_id}-{column}",
+        metric_id=metric_id,
         unit_id=unit_id,
         column_name=column,
         column_norm=column.casefold(),
         display_name=column,
+        key=key,
+        ignored=ignored,
         first_seen_at=SEEN_AT,
         last_seen_at=SEEN_AT,
         threshold=threshold,
     )
 
 
-def _snapshot(metrics: list[KpiMetric], file_name: str = "kpi/unit_15_0_202612140900.csv") -> KpiTaskSnapshot:
-    unit = KpiUnitSnapshot(
-        unit_id="u1",
-        unit_code="unit",
-        revision=2,
-        name_en="Unit",
-        period_minutes=15,
-        files=[file_name],
-        metrics=metrics,
-        registered_new_metric_count=len(metrics),
-    )
+def _snapshot(
+    units: list[tuple[str, str, list[KpiMetric], list[str]]],
+    *,
+    period_minutes: int = 15,
+) -> KpiTaskSnapshot:
+    snapshots = [
+        KpiUnitSnapshot(
+            unit_id=unit_id,
+            unit_code=unit_code,
+            revision=1,
+            name_en=unit_code,
+            period_minutes=period_minutes,
+            files=files,
+            metrics=metrics,
+        )
+        for unit_id, unit_code, metrics, files in units
+    ]
     return KpiTaskSnapshot(
         schema_version="1",
-        rule_version="9.0.1",
-        task_id="task-evaluator",
+        rule_version="10.0.0",
+        task_id="task-evaluator-047",
         network_element_type="UMF",
         frozen_at=FIXED_AT,
         format_config_sha256="0" * 64,
-        units=[unit],
-        files=[KpiUnitFile(path=file_name, outcome="matched", period_minutes=15, fragment=0)],
+        units=snapshots,
+        files=[
+            KpiUnitFile(path=path, outcome="matched", period_minutes=period_minutes)
+            for _, _, _, files in units
+            for path in files
+        ],
     )
 
 
-def test_evaluates_above_thresholds_by_object_and_worst_sample(tmp_path: Path) -> None:
-    """逐采样判定方向与对象聚合；失败证据可追溯到文件、时间、数值和阈值。"""
+def _csv(rows: list[str], columns: str = "CPU Usage(%)") -> str:
+    header = f"StarTime,EndTime,Period(Minute),Reliability,Cause,{columns}"
+    return "\n".join([header, *rows]) + "\n"
+
+
+def _row(
+    start: datetime,
+    cpu: str,
+    *,
+    reliability: str = "Reliable",
+    cause: str = "",
+    prefix: str = "",
+) -> str:
+    end = start + timedelta(minutes=15)
+    object_prefix = f"{prefix}," if prefix else ""
+    return f"{object_prefix}{start:%Y-%m-%d %H:%M:%S},{end:%Y-%m-%d %H:%M:%S},15,{reliability},{cause},{cpu}"
+
+
+def test_evaluates_unit_metrics_without_objects_and_keeps_evidence(tmp_path: Path) -> None:
+    """单元内全部行视为同一对象；指标结果直接挂单元并保留源文件证据。"""
+    path = "kpi/unit.csv"
     (tmp_path / "kpi").mkdir()
-    (tmp_path / "kpi" / "unit_15_0_202612140900.csv").write_text(
-        "\n".join(
+    (tmp_path / path).write_text(
+        _csv(
             [
-                "NE Type:UMF",
-                "Measurement Unit Name:Unit",
-                "Pod Name,StarTime,EndTime,Period(Minute),Reliability,Cause,CPU Usage(%)",
-                "pod-pass,2026-12-14 09:00:00,2026-12-14 09:15:00,15,Reliable,,70.00",
-                "pod-warn,2026-12-14 09:00:00,2026-12-14 09:15:00,15,Reliable,,92.00",
-                "pod-fail,2026-12-14 09:00:00,2026-12-14 09:15:00,15,Reliable,,96.00",
+                _row(datetime(2026, 12, 20, 23, 0), "80"),
+                _row(datetime(2026, 12, 20, 23, 15), "92"),
+                _row(datetime(2026, 12, 20, 23, 30), "96"),
             ]
-        )
-        + "\n",
+        ),
         encoding="utf-8",
     )
     metric = _metric(
-        "u1",
+        "m-cpu",
         "CPU Usage(%)",
-        KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=90, fail_value=95, revision=3),
+        threshold=KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=90, fail_value=95, revision=3),
     )
-    evaluation = evaluate_snapshot(_snapshot([metric]), tmp_path)
-    unit_result, summary = evaluation.results[0], evaluation.summary
+    evaluation = evaluate_snapshot(_snapshot([("unit-1", "unit-a", [metric], [path])]), tmp_path)
+    result, summary = evaluation.results[0], evaluation.summary
 
-    assert unit_result.status is MetricStatus.FAIL
-    assert [(obj.object_key, obj.dimensions, obj.status) for obj in unit_result.objects] == [
-        ("pod-fail", ["pod-fail"], MetricStatus.FAIL),
-        ("pod-pass", ["pod-pass"], MetricStatus.PASS),
-        ("pod-warn", ["pod-warn"], MetricStatus.WARN),
-    ]
-    assert unit_result.unreliable_rows == 0
-    assert summary.rule_status.value == "fail"
-    assert [unit.status for unit in summary.units] == [MetricStatus.FAIL]
-    assert [unit.fail_objects for unit in summary.units] == [1]
-    assert [unit.warn_objects for unit in summary.units] == [1]
-    assert [unit.judged_metrics for unit in summary.units] == [1]
-    assert [unit.new_metrics for unit in summary.units] == [1]
+    assert result.unit_code == "unit-a"
+    assert result.status is MetricStatus.FAIL
+    assert result.window_start == "2026-12-20 23:00:00"
+    assert result.window_end == "2026-12-20 23:30:00"
+    assert result.sample_rows == 3
+    assert result.period_count == 3
+    assert result.judged_metrics == 1
+    assert [item.metric_id for item in result.metrics] == [metric.metric_id]
+    failed = result.metrics[0]
+    assert failed.status is MetricStatus.FAIL
+    assert failed.worst_value == 96.0
+    assert failed.worst_time == "2026-12-20 23:30:00"
+    assert failed.worst_sample is not None
+    assert failed.worst_sample.path == path
+    assert failed.worst_sample.start_time == "2026-12-20 23:30:00"
+    assert failed.fail_periods == 1
+    assert summary.rule_status is TaskKpiStatus.FAIL
+    assert summary.fail_metrics == 1
+    assert summary.alerts[0].unit_code == "unit-a"
+    assert summary.alerts[0].metric_id == metric.metric_id
+    assert summary.units[0].key_metrics == 0
 
-    failed_metric = next(item for item in unit_result.objects[0].metrics if item.metric_id == metric.metric_id)
-    assert failed_metric.status is MetricStatus.FAIL
-    assert failed_metric.worst_value == 96.0
-    assert failed_metric.worst_sample is not None
-    assert failed_metric.worst_sample.path == "kpi/unit_15_0_202612140900.csv"
-    assert failed_metric.worst_sample.start_time == "2026-12-14 09:00:00"
-    assert failed_metric.worst_sample.value == 96.0
-    assert failed_metric.worst_sample.threshold.fail_value == 95.0
 
-
-def test_evaluates_single_below_threshold(tmp_path: Path) -> None:
-    """只配置告警阈值时也必须能产生告警。"""
+def test_evaluates_below_threshold_single_value(tmp_path: Path) -> None:
+    path = "kpi/call.csv"
     (tmp_path / "kpi").mkdir()
-    (tmp_path / "kpi" / "unit_15_0_202612140900.csv").write_text(
-        "Service,StarTime,EndTime,Period(Minute),Reliability,Cause,Call Success Rate(%)\n"
-        "service-a,2026-12-14 09:00:00,2026-12-14 09:15:00,15,Reliable,,88.00\n"
-        "service-b,2026-12-14 09:00:00,2026-12-14 09:15:00,15,Reliable,,95.00\n",
+    (tmp_path / path).write_text(
+        "StarTime,EndTime,Period(Minute),Reliability,Cause,Call Success Rate(%)\n"
+        "2026-12-20 23:00:00,2026-12-20 23:15:00,15,Reliable,,88.00\n",
         encoding="utf-8",
     )
     metric = _metric(
-        "u1",
+        "m-call",
         "Call Success Rate(%)",
-        KpiThreshold(comparison=ThresholdComparison.BELOW, warn_value=90, revision=1),
+        threshold=KpiThreshold(comparison=ThresholdComparison.BELOW, warn_value=90),
     )
-    evaluation = evaluate_snapshot(_snapshot([metric]), tmp_path)
-    unit_result = evaluation.results[0]
+    evaluation = evaluate_snapshot(_snapshot([("unit-1", "call", [metric], [path])]), tmp_path)
 
-    assert unit_result.status is MetricStatus.WARN
-    assert [obj.status for obj in unit_result.objects] == [MetricStatus.WARN, MetricStatus.PASS]
+    assert evaluation.results[0].status is MetricStatus.WARN
+    assert evaluation.summary.warn_metrics == 1
 
 
 def test_unreliable_not_judged_and_no_data_are_distinguished(tmp_path: Path) -> None:
-    """不可靠保留为 unreliable，无阈值是 not_judged，真的没有数据才是 no_data。"""
+    path = "kpi/status.csv"
     (tmp_path / "kpi").mkdir()
-    (tmp_path / "kpi" / "unit_15_0_202612140900.csv").write_text(
-        "Object,StarTime,EndTime,Period(Minute),Reliability,Cause,"
-        "Bad Rate(%),Display Rate(%),Absent Rate(%),Only Unreliable Rate(%)\n"
-        "obj-a,2026-12-14 09:00:00,2026-12-14 09:15:00,15,Unreliable,timeout,,80.00,,\n"
-        "obj-b,2026-12-14 09:00:00,2026-12-14 09:15:00,15,Reliable,,10.00,90.00,,\n",
+    (tmp_path / path).write_text(
+        "StarTime,EndTime,Period(Minute),Reliability,Cause,CPU Usage(%),Memory Usage(MB),Disk Usage(%)\n"
+        "2026-12-20 23:00:00,2026-12-20 23:15:00,15,Unreliable,bad,,,95\n"
+        "2026-12-20 23:15:00,2026-12-20 23:30:00,15,Reliable,,80,,\n",
         encoding="utf-8",
     )
-    metrics = [
-        _metric("u1", "Bad Rate(%)", KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=0)),
-        _metric("u1", "Display Rate(%)"),
-        _metric("u1", "Absent Rate(%)"),
-        _metric("u1", "Only Unreliable Rate(%)", KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=0)),
+    cpu = _metric(
+        "m-cpu",
+        "CPU Usage(%)",
+        threshold=KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=90),
+    )
+    memory = _metric("m-memory", "Memory Usage(MB)")
+    disk = _metric(
+        "m-disk",
+        "Disk Usage(%)",
+        threshold=KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=90),
+    )
+    evaluation = evaluate_snapshot(_snapshot([("unit-1", "status", [cpu, memory, disk], [path])]), tmp_path)
+    result = evaluation.results[0]
+    statuses = {item.metric_id: item.status for item in result.metrics}
+
+    assert result.unreliable_rows == 1
+    assert result.unreliable_periods == 1
+    assert result.invalid_time_rows == 0
+    assert statuses["m-cpu"] is MetricStatus.PASS
+    assert statuses["m-memory"] is MetricStatus.UNRELIABLE
+    assert statuses["m-disk"] is MetricStatus.UNRELIABLE
+    assert result.unreliable_causes[0].cause == "bad"
+
+
+def test_key_metrics_count_active_ignored_metrics_are_excluded(tmp_path: Path) -> None:
+    path = "kpi/key.csv"
+    (tmp_path / "kpi").mkdir()
+    (tmp_path / path).write_text(_csv([_row(datetime(2026, 12, 20, 23, 0), "80")]), encoding="utf-8")
+    cpu = _metric(
+        "m-cpu",
+        "CPU Usage(%)",
+        key=True,
+        threshold=KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=90),
+    )
+    ignored = _metric("m-ignored", "Ignored Metric(%)", key=True, ignored=True)
+    evaluation = evaluate_snapshot(_snapshot([("unit-1", "key", [cpu, ignored], [path])]), tmp_path)
+    result, summary_unit = evaluation.results[0], evaluation.summary.units[0]
+
+    assert [item.metric_id for item in result.metrics] == ["m-cpu"]
+    assert result.ignored_metrics == 1
+    assert result.judged_metrics == 1
+    assert summary_unit.key_metrics == 1
+    assert summary_unit.ignored_metrics == 1
+
+
+def test_window_selects_latest_two_days_not_all_history(tmp_path: Path) -> None:
+    path = "kpi/window.csv"
+    (tmp_path / "kpi").mkdir()
+    old = datetime(2026, 12, 15, 23, 0)
+    rows = [
+        _row(old, "99"),
+        *[_row(datetime(2026, 12, 20, 22, 0) + timedelta(minutes=15 * index), "80") for index in range(8)],
     ]
-    evaluation = evaluate_snapshot(_snapshot(metrics), tmp_path)
-    unit_result = evaluation.results[0]
-    assert unit_result.status is MetricStatus.WARN
-    assert unit_result.unreliable_rows == 1
-    assert unit_result.objects[0].status is MetricStatus.UNRELIABLE
-    assert all(item.status is MetricStatus.UNRELIABLE for item in unit_result.objects[0].metrics)
-    statuses = {item.column_name: item.status for item in unit_result.objects[1].metrics}
-    assert statuses == {
-        "Bad Rate(%)": MetricStatus.WARN,
-        "Display Rate(%)": MetricStatus.NOT_JUDGED,
-        "Absent Rate(%)": MetricStatus.NO_DATA,
-        "Only Unreliable Rate(%)": MetricStatus.NO_DATA,
-    }
-
-
-def test_empty_object_dimensions_become_all_and_files_are_atomic(tmp_path: Path) -> None:
-    """对象维度值全空时使用 __all__；先写单元结果，最后写 summary。"""
-    (tmp_path / "kpi").mkdir()
-    path = tmp_path / "kpi" / "unit_15_0_202612140900.csv"
-    path.write_text(
-        "NE Type:UMF\n"
-        "Measurement Unit Name:Unit\n"
-        "Pod Name,StarTime,EndTime,Period(Minute),Reliability,Cause,CPU Usage(%)\n"
-        ",2026-12-14 09:00:00,2026-12-14 09:15:00,15,Reliable,,71.00\n",
-        encoding="utf-8",
+    (tmp_path / path).write_text(_csv(rows), encoding="utf-8")
+    metric = _metric(
+        "m-cpu",
+        "CPU Usage(%)",
+        threshold=KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=90, fail_value=95),
     )
-    metric = _metric("u1", "CPU Usage(%)", KpiThreshold(comparison=ThresholdComparison.ABOVE, fail_value=70))
-    evaluation = evaluate_snapshot(_snapshot([metric]), tmp_path)
-    unit_result = evaluation.results[0]
+    evaluation = evaluate_snapshot(_snapshot([("unit-1", "window", [metric], [path])]), tmp_path)
+    result, failed = evaluation.results[0], evaluation.results[0].metrics[0]
 
-    assert [obj.object_key for obj in unit_result.objects] == ["__all__"]
-    assert unit_result.objects[0].dimensions == []
-    assert (tmp_path / "kpi/results/unit.json").is_file()
-    assert (tmp_path / "kpi/summary.json").is_file()
-    persisted = json.loads((tmp_path / "kpi/results/unit.json").read_text(encoding="utf-8"))
-    assert persisted["objects"][0]["status"] == "fail"
+    assert result.window_start == "2026-12-20 22:00:00"
+    assert result.window_end == "2026-12-20 23:45:00"
+    assert result.sample_rows == 8
+    assert failed.fail_periods == 0
 
 
 def test_corrupt_selected_file_does_not_stop_other_units(tmp_path: Path) -> None:
-    """单文件解析失败只让对应单元缺失，不中断任务。"""
-    first = "kpi/first_15_0_202612140900.csv"
-    second = "kpi/second_15_0_202612140900.csv"
+    good = "kpi/good.csv"
+    bad = "kpi/bad.csv"
     (tmp_path / "kpi").mkdir()
-    (tmp_path / "kpi" / "first_15_0_202612140900.csv").write_bytes(b"\xff\xfe\x00broken")
-    (tmp_path / "kpi" / "second_15_0_202612140900.csv").write_text(
-        "Object,StarTime,EndTime,Period(Minute),Reliability,Cause,Value\n"
-        "ok,2026-12-14 09:00:00,2026-12-14 09:15:00,15,Reliable,,10.00\n",
-        encoding="utf-8",
+    (tmp_path / good).write_text(_csv([_row(datetime(2026, 12, 20, 23, 0), "80")]), encoding="utf-8")
+    (tmp_path / bad).write_text("not csv", encoding="utf-8")
+    good_metric = _metric(
+        "m-good",
+        "CPU Usage(%)",
+        threshold=KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=90),
+    )
+    bad_metric = _metric(
+        "m-bad",
+        "CPU Usage(%)",
+        unit_id="unit-2",
+        threshold=KpiThreshold(comparison=ThresholdComparison.ABOVE, warn_value=90),
+    )
+    evaluation = evaluate_snapshot(
+        _snapshot(
+            [
+                ("unit-1", "good-unit", [good_metric], [good]),
+                ("unit-2", "bad-unit", [bad_metric], [bad]),
+            ]
+        ),
+        tmp_path,
     )
 
-    def snap(unit_id: str, unit_code: str, path: str) -> KpiTaskSnapshot:
-        metric = _metric(
-            unit_id,
-            "Value",
-            KpiThreshold(comparison=ThresholdComparison.ABOVE, fail_value=0),
-        )
-        return _snapshot([metric], path).model_copy(
-            update={
-                "units": [
-                    KpiUnitSnapshot(
-                        unit_id=unit_id,
-                        unit_code=unit_code,
-                        revision=1,
-                        name_en=unit_code,
-                        period_minutes=15,
-                        files=[path],
-                        metrics=[metric],
-                    )
-                ],
-                "files": [KpiUnitFile(path=path, outcome="matched", period_minutes=15, fragment=0)],
-            }
-        )
-
-    evaluation1 = evaluate_snapshot(snap("u1", "first", first), tmp_path)
-    result1, summary1 = evaluation1.results[0], evaluation1.summary
-    evaluation2 = evaluate_snapshot(snap("u2", "second", second), tmp_path)
-    result2, summary2 = evaluation2.results[0], evaluation2.summary
-    assert result1.status is MetricStatus.NO_DATA
-    assert result2.status is MetricStatus.FAIL
-    assert summary1.rule_status.value == "no_data"
-    assert summary2.rule_status.value == "fail"
+    assert evaluation.results[0].status is MetricStatus.PASS
+    assert evaluation.results[1].status is MetricStatus.UNRELIABLE
+    assert evaluation.summary.rule_status is TaskKpiStatus.PASS

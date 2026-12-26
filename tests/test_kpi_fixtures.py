@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tests.fixtures.make_real_package import (
     build_kpi_046_unit_base_fixture,
+    build_kpi_047_fixture,
     build_kpi_daily_health_fixture,
     build_kpi_v6_log_supplement_fixture,
     build_kpi_v6_workbench_fixture,
@@ -58,5 +59,6 @@ def test_existing_representative_packages_still_generate_idempotently() -> None:
         lambda directory: build_kpi_v6_workbench_fixture(directory, network_element_type="CSP"),
         build_kpi_v6_log_supplement_fixture,
         build_kpi_v8_boundary_fixture,
+        build_kpi_047_fixture,
     ):
         assert _assert_idempotent(builder).is_file()

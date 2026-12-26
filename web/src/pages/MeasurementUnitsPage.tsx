@@ -297,6 +297,19 @@ export function MeasurementUnitsPage() {
     if (metricsUnit) await openMetrics(metricsUnit);
   };
 
+  const toggleMetricKey = async (metric: KpiMetric) => {
+    await runAction(
+      () =>
+        patchKpiMetric(metric.metric_id, {
+          key: !metric.key,
+          display_name: metric.display_name,
+          actor: actorName(user?.username),
+        }),
+      "关键指标更新失败",
+    );
+    if (metricsUnit) await openMetrics(metricsUnit);
+  };
+
   const saveUnit = async () => {
     if (!unitEdit) return;
     await runAction(
@@ -487,6 +500,13 @@ export function MeasurementUnitsPage() {
     { title: "单位", dataIndex: "unit_text", key: "unit_text", render: (value: string | null) => value ?? "—" },
     { title: "阈值", key: "threshold", render: (_: unknown, row: KpiMetric) => thresholdText(row) },
     {
+      title: "关键",
+      key: "key_metric",
+      width: 84,
+      render: (_: unknown, row: KpiMetric) =>
+        row.key ? <Tag color="gold">关键</Tag> : <Tag>普通</Tag>,
+    },
+    {
           title: "标签",
           dataIndex: "tags",
           key: "tags",
@@ -511,6 +531,11 @@ export function MeasurementUnitsPage() {
           <Button size="small" onClick={() => void openAudits(row)}>
             审计
           </Button>
+          {canWrite ? (
+            <Button size="small" disabled={actionSaving} onClick={() => void toggleMetricKey(row)}>
+              {row.key ? "取消关键" : "标记关键"}
+            </Button>
+          ) : null}
           {canWrite ? (
             <Button size="small" onClick={() => void toggleMetricIgnored(row)}>
               {row.ignored ? "恢复" : "忽略"}

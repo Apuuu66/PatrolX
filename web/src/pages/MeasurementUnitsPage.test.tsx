@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   disableUnit: vi.fn(),
   listUnitMetrics: vi.fn(),
   putThreshold: vi.fn(),
+  patchMetric: vi.fn(),
   listTagOptions: vi.fn(),
   setMetricTags: vi.fn(),
 }));
@@ -128,6 +129,7 @@ function makeMetric(values: Partial<KpiMetric> = {}): KpiMetric {
     name_zh: null,
     unit_text: "%",
     ignored: false,
+    key: false,
     first_seen_at: "2026-12-14T10:00:00Z",
     last_seen_at: "2026-12-14T10:00:00Z",
     last_task_id: "task-1",
@@ -191,6 +193,7 @@ beforeEach(() => {
     page([makeMetric(), makeMetric({ metric_id: "metric-mem", column_name: "Memory Usage(%)", threshold: null })]),
   );
   mocks.putThreshold.mockResolvedValue(makeMetric());
+  mocks.patchMetric.mockResolvedValue(makeMetric({ key: true }));
   const coreTag: KpiTag = {
     tag_id: "tag-core",
     preset_key: "core_metric",
@@ -290,6 +293,43 @@ describe("MeasurementUnitsPage 046", () => {
 
     await expect(mocks.setMetricTags).toHaveBeenCalledWith("metric-cpu", { tag_ids: ["tag-core"], actor: "admin" });
     await waitFor(() => expect(mocks.listUnitMetrics).toHaveBeenCalledTimes(2));
+  });
+
+  it("标记和取消业务关键指标", { timeout: 30000 }, async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByTestId("kpi046-unit-row-pod_unit");
+    fireEvent.click(within(screen.getByTestId("kpi046-unit-row-pod_unit")).getByRole("button", { name: /^指\s*标$/ }));
+    const metricRow = await screen.findByTestId("kpi046-metric-row-metric-cpu");
+    expect(metricRow.textContent).toContain("普通");
+
+    mocks.listUnitMetrics.mockResolvedValueOnce(
+      page([makeMetric({ key: true }), makeMetric({ metric_id: "metric-mem", column_name: "Memory Usage(%)", threshold: null })]),
+    );
+    await user.click(within(metricRow).getByRole("button", { name: "标记关键" }));
+    await waitFor(() =>
+      expect(mocks.patchMetric).toHaveBeenCalledWith("metric-cpu", {
+        key: true,
+        display_name: "CPU Usage(%)",
+        actor: "admin",
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId("kpi046-metric-row-metric-cpu").textContent).toContain("关键"));
+
+    mocks.patchMetric.mockResolvedValue(makeMetric({ key: false }));
+    mocks.listUnitMetrics.mockResolvedValueOnce(
+      page([makeMetric({ key: false }), makeMetric({ metric_id: "metric-mem", column_name: "Memory Usage(%)", threshold: null })]),
+    );
+    await user.click(within(screen.getByTestId("kpi046-metric-row-metric-cpu")).getByRole("button", { name: "取消关键" }));
+    await waitFor(() => expect(screen.getByTestId("kpi046-metric-row-metric-cpu").textContent).toContain("标记关键"));
+    await waitFor(() =>
+      expect(mocks.patchMetric).toHaveBeenCalledWith("metric-cpu", {
+        key: false,
+        display_name: "CPU Usage(%)",
+        actor: "admin",
+      }),
+    );
   });
 
   it("维护单元归属网元类型、别名并停用单元", { timeout: 30000 }, async () => {

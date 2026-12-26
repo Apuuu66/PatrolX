@@ -10,7 +10,7 @@ const runRoot = path.join(evidenceRoot, "e2e", "kpi046");
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: /kpi-046-[\w-]+\.spec\.ts$/,
+  testMatch: /kpi-04[67]-[\w-]+\.spec\.ts$/,
   timeout: 120_000,
   workers: 1,
   fullyParallel: false,

@@ -107,8 +107,8 @@ def active_alarm_report_context(system: SystemInspection) -> dict[str, Any] | No
     }
 
 
-KPI_REPORT_OBJECT_LIMIT = 20
-"""HTML 报告每个测量单元展示的对象上限，完整明细交给结果页。"""
+KPI_REPORT_METRIC_LIMIT = 20
+"""HTML 报告每个测量单元展示的指标上限，完整明细交给结果页。"""
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:
@@ -120,7 +120,7 @@ def _read_json(path: Path) -> dict[str, Any] | None:
 
 
 def kpi_report_context(task_dir: Path) -> dict[str, Any] | None:
-    """读取 046 冻结 KPI 结果，为 HTML 报告构建只读展示上下文。"""
+    """读取 047 冻结 KPI 结果，为 HTML 报告构建只读展示上下文。"""
     summary = _read_json(task_dir / "kpi" / "summary.json")
     if summary is None:
         return None
@@ -133,41 +133,29 @@ def kpi_report_context(task_dir: Path) -> dict[str, Any] | None:
             continue
         unit_code = str(summary_unit.get("unit_code") or "")
         unit_result = _read_json(task_dir / "kpi" / "results" / f"{unit_code}.json")
-        raw_objects = (
-            unit_result.get("objects")
-            if isinstance(unit_result, dict) and isinstance(unit_result.get("objects"), list)
+        raw_metrics = (
+            unit_result.get("metrics")
+            if isinstance(unit_result, dict) and isinstance(unit_result.get("metrics"), list)
             else []
         )
-        objects: list[dict[str, Any]] = []
-        for raw_object in raw_objects[:KPI_REPORT_OBJECT_LIMIT]:
-            if not isinstance(raw_object, dict):
+        metrics: list[dict[str, Any]] = []
+        for raw_metric in raw_metrics[:KPI_REPORT_METRIC_LIMIT]:
+            if not isinstance(raw_metric, dict):
                 continue
-            raw_metrics = raw_object.get("metrics") if isinstance(raw_object.get("metrics"), list) else []
-            attention_metrics = [
-                str(metric.get("column_name"))
-                for metric in raw_metrics
-                if isinstance(metric, dict)
-                and str(metric.get("status")) in {"warn", "fail"}
-                and metric.get("column_name")
-            ]
-            attention_samples: list[str] = []
-            for metric in raw_metrics:
-                if not isinstance(metric, dict) or str(metric.get("status")) not in {"warn", "fail"}:
-                    continue
-                sample = metric.get("worst_sample")
-                if not isinstance(sample, dict):
-                    continue
-                column_name = str(metric.get("column_name") or "未知指标")
-                attention_samples.append(
-                    f"{column_name} = {metric.get('worst_value')} @ {sample.get('start_time')} ({sample.get('path')})"
-                )
-            objects.append(
+            sample = raw_metric.get("worst_sample")
+            sample_text = "—"
+            if isinstance(sample, dict):
+                sample_text = f"{raw_metric.get('worst_value')} @ {sample.get('start_time')} ({sample.get('path')})"
+            metrics.append(
                 {
-                    "object_key": str(raw_object.get("object_key") or "对象未知"),
-                    "status": str(raw_object.get("status") or "no_data"),
-                    "metric_count": len(raw_metrics),
-                    "attention_metrics": attention_metrics,
-                    "attention_samples": attention_samples,
+                    "column_name": str(raw_metric.get("column_name") or raw_metric.get("display_name") or "未知指标"),
+                    "status": str(raw_metric.get("status") or "no_data"),
+                    "attention": str(raw_metric.get("status")) in {"warn", "fail"},
+                    "latest_value": raw_metric.get("latest_value"),
+                    "latest_time": raw_metric.get("latest_time"),
+                    "worst_value": raw_metric.get("worst_value"),
+                    "worst_time": raw_metric.get("worst_time"),
+                    "sample_text": sample_text,
                 }
             )
         units.append(
@@ -178,12 +166,14 @@ def kpi_report_context(task_dir: Path) -> dict[str, Any] | None:
                 "period_minutes": summary_unit.get("period_minutes"),
                 "judged_metrics": summary_unit.get("judged_metrics"),
                 "display_only_metrics": summary_unit.get("display_only_metrics"),
-                "fail_objects": summary_unit.get("fail_objects"),
-                "warn_objects": summary_unit.get("warn_objects"),
+                "ignored_metrics": summary_unit.get("ignored_metrics"),
+                "fail_metrics": summary_unit.get("fail_metrics"),
+                "warn_metrics": summary_unit.get("warn_metrics"),
+                "key_metrics": summary_unit.get("key_metrics"),
                 "new_metrics": summary_unit.get("new_metrics"),
-                "total_objects": len(raw_objects),
-                "objects": objects,
-                "objects_truncated": len(raw_objects) > KPI_REPORT_OBJECT_LIMIT,
+                "total_metrics": len(raw_metrics),
+                "metrics": metrics,
+                "metrics_truncated": len(raw_metrics) > KPI_REPORT_METRIC_LIMIT,
             }
         )
 

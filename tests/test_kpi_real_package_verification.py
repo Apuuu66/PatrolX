@@ -1,4 +1,4 @@
-"""046 真实包验收工具的隔离运行与只读边界。"""
+"""047 真实包验收工具的隔离运行与只读边界。"""
 
 from __future__ import annotations
 
@@ -32,4 +32,14 @@ def test_real_package_verification_uses_isolated_runtime(tmp_path) -> None:
     assert summary["counts"]["files_format_error"] == 1
     assert summary["counts"]["files_ne_type_mismatch"] == 1
     assert summary["counts"]["units_total"] == 0
+    assert summary["judgment"]["fail_metrics"] == 0
+    assert summary["judgment"]["warn_metrics"] == 0
+    assert summary["judgment"]["window_start"] is None
+    assert summary["judgment"]["window_end"] is None
+    assert summary["judgment"]["sample_rows"] == 0
+    assert summary["judgment"]["period_count"] == 0
+    assert summary["judgment"]["unreliable_rows"] == 0
+    assert summary["judgment"]["unreliable_periods"] == 0
+    assert "fail_objects" not in summary["judgment"]
+    assert "warn_objects" not in summary["judgment"]
     assert result.summary_path.is_file()

@@ -23,14 +23,15 @@ FIXTURE_DIR="$RUN_DIR/fixtures"
 DATABASE="$DATABASE_DIR/patrolx.db"
 
 if [ "${PATROLX_E2E_DRY_RUN:-0}" = "1" ]; then
-  printf '{"scenario":"%s","port":%s,"evidence_root":"%s","run_dir":"%s","database":"%s","uploads":"%s","output":"%s","fixture":"%s"}\n' \
+  printf '{"scenario":"%s","port":%s,"evidence_root":"%s","run_dir":"%s","database":"%s","uploads":"%s","output":"%s","fixture":"%s","fixture_047":"%s"}\n' \
     "$SCENARIO" "$PORT" \
     "$(patrolx_json_escape "$EVIDENCE_ROOT")" \
     "$(patrolx_json_escape "$RUN_DIR")" \
     "$(patrolx_json_escape "$DATABASE")" \
     "$(patrolx_json_escape "$UPLOADS_DIR")" \
     "$(patrolx_json_escape "$OUTPUT_DIR")" \
-    "$(patrolx_json_escape "$FIXTURE_DIR/KPI_046_Unit_Base_UMF_20261214.zip")"
+    "$(patrolx_json_escape "$FIXTURE_DIR/KPI_046_Unit_Base_UMF_20261214.zip")" \
+    "$(patrolx_json_escape "$FIXTURE_DIR/KPI_047_Task_Result_Tab_UMF_20261226.zip")"
   exit 0
 fi
 
@@ -48,8 +49,9 @@ cd "$ROOT_DIR"
 "$VENV_PYTHON" -m app.cli create-default-admin --username e2e-admin --password e2e-admin-123
 "$VENV_PYTHON" - <<PY
 from pathlib import Path
-from tests.fixtures.make_real_package import build_kpi_046_unit_base_fixture
+from tests.fixtures.make_real_package import build_kpi_046_unit_base_fixture, build_kpi_047_fixture
 build_kpi_046_unit_base_fixture(Path("$FIXTURE_DIR"))
+build_kpi_047_fixture(Path("$FIXTURE_DIR"))
 PY
 
 cat > "$RUN_DIR/harness.json" <<JSON
@@ -62,6 +64,7 @@ cat > "$RUN_DIR/harness.json" <<JSON
   "uploads": "$(patrolx_json_escape "$UPLOADS_DIR")",
   "output": "$(patrolx_json_escape "$OUTPUT_DIR")",
   "fixture": "$(patrolx_json_escape "$FIXTURE_DIR/KPI_046_Unit_Base_UMF_20261214.zip")",
+  "fixture_047": "$(patrolx_json_escape "$FIXTURE_DIR/KPI_047_Task_Result_Tab_UMF_20261226.zip")",
   "started_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 JSON

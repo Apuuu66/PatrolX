@@ -26,7 +26,10 @@ async function assignKpiRule(page: Page): Promise<void> {
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "编辑归属" }).click();
   const modal = page.locator(".ant-modal", { hasText: "编辑规则归属" });
-  await modal.getByText("UMF").click();
+  const umfCheckbox = modal.getByRole("checkbox", { name: "UMF" });
+  if (!(await umfCheckbox.isChecked())) {
+    await umfCheckbox.click();
+  }
   await modal.getByRole("button", { name: "保存归属" }).click();
   await expect(modal).toBeHidden();
   await expect(row).toContainText("UMF");
@@ -46,8 +49,8 @@ async function openTaskByName(page: Page, name: string): Promise<string> {
   const row = page.locator("tr", { hasText: name }).first();
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "详情" }).click();
-  await expect(page.getByTestId("task-kpi-entry")).toBeVisible();
-  return page.url().split("/").pop() ?? "";
+  await expect(page.getByRole("tab", { name: "KPI 巡检" })).toBeVisible();
+  return new URL(page.url()).pathname.split("/").pop() ?? "";
 }
 
 async function rerunAndWait(page: Page, taskName: string): Promise<void> {
@@ -93,11 +96,14 @@ test("测量单元从候选确认到阈值判定与证据完整可用", async ({
   await expect(taskRow.getByText("执行中")).toHaveCount(0, { timeout: 60_000 });
   await expect(taskRow.getByText("已完成")).toBeVisible({ timeout: 60_000 });
   await taskRow.getByRole("button", { name: "详情" }).click();
-  await expect(page.getByTestId("task-kpi-entry")).toBeVisible();
-  const taskId = page.url().split("/").pop() ?? "";
+  await expect(page.getByRole("tab", { name: "KPI 巡检" })).toBeVisible();
+  const taskId = new URL(page.url()).pathname.split("/").pop() ?? "";
   expect(taskId).toBeTruthy();
-  await expect(page.getByText("待确认文件 7")).toBeVisible();
-  await expect(page.getByText("新识别测量单元 4")).toBeVisible();
+  await page.getByRole("tab", { name: "KPI 巡检" }).click();
+  await expect(page.getByTestId("task-kpi-panel")).toBeVisible();
+  await page.getByText("文件识别摘要").click();
+  await expect(page.getByTestId("kpi-file-summary")).toContainText("待确认 7");
+  await expect(page.getByTestId("kpi-file-summary")).toContainText("新识别测量单元 4");
 
   // 全局候选表应稳定去重，仍只暴露 4 个格式与网元类型合法候选。
   await page.goto("/measurement-units");
@@ -127,8 +133,8 @@ test("测量单元从候选确认到阈值判定与证据完整可用", async ({
   }
 
   await openTaskByName(page, taskName);
-  await page.getByTestId("task-kpi-entry").getByRole("button", { name: "查看 KPI 巡检结果" }).click();
-  await expect(page.getByRole("heading", { name: "KPI 巡检结果" })).toBeVisible();
+  await page.getByRole("tab", { name: "KPI 巡检" }).click();
+  await expect(page.getByTestId("task-kpi-panel")).toBeVisible();
 
   await rerunAndWait(page, taskName);
 
@@ -145,38 +151,23 @@ test("测量单元从候选确认到阈值判定与证据完整可用", async ({
   await expect(cpuRow).toContainText("warn>=90 fail>=95");
 
   await rerunAndWait(page, taskName);
-  await page.goto(`/tasks/${taskId}/kpi`);
-  await expect(page.getByTestId("kpi046-unit-count")).toHaveText("4");
-  await expect(page.locator(".page-header").getByText(/^fail$/)).toBeVisible();
-
-  const podCard = page.locator(".kpi046-unit-card", { hasText: "Pod Metric Unit" });
-  await podCard.click();
-  await expect(page.getByText("共 5 个对象")).toBeVisible();
-  const allRow = page.locator("tbody tr", { hasText: "__all__" });
-  await expect(allRow).toBeVisible();
-  await expect(allRow).toContainText("pass");
-  await expect(allRow).toContainText("CPU Usage(%) pass");
-  await expect(allRow).toContainText("Physical Memory Usage(%) not_judged");
-
-  const warnRow = page.locator("tbody tr", { hasText: "pod-b|node-a" });
-  await expect(warnRow).toBeVisible();
-  await expect(warnRow).toContainText("warn");
-  await expect(warnRow).toContainText("94.8");
-  await warnRow.getByRole("button", { name: "查看证据" }).click();
-  await expect(page.getByTestId("kpi046-evidence-value")).toHaveText("94.8");
-  await expect(page.getByTestId("kpi046-evidence-path")).toContainText(".csv");
-  await expect(page.getByText(/warn >= 90/)).toBeVisible();
+  await page.goto(`/tasks/${taskId}?view=kpi`);
+  await expect(page.getByTestId("kpi-conclusion-bar")).toBeVisible();
+  await expect(page.getByTestId("kpi-judged-metrics-table")).toBeVisible();
+  const cpuResultRow = page
+    .getByTestId("kpi-judged-metrics-table")
+    .locator("tbody tr", { hasText: "CPU Usage(%)" })
+    .first();
+  await expect(cpuResultRow).toBeVisible();
+  await expect(cpuResultRow).toContainText("失败");
+  await cpuResultRow.getByRole("button", { name: /^证\s*据$/ }).click();
+  await expect(page.getByTestId("kpi-metric-evidence")).toBeVisible();
+  await expect(page.locator(".ant-drawer", { hasText: "CPU Usage(%)" })).toContainText(".csv");
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("kpi046-evidence-value")).toHaveCount(0);
+  await expect(page.getByTestId("kpi-metric-evidence")).toHaveCount(0);
 
-  const failRow = page.locator("tbody tr", { hasText: "pod-c|node-a" });
-  await expect(failRow).toBeVisible();
-  await expect(failRow).toContainText("fail");
-  await expect(failRow).toContainText("95.6");
-
-  const unreliableRow = page.locator("tbody tr", { hasText: "pod-unreliable|node-a" });
-  await expect(unreliableRow).toContainText("unreliable");
-  await expect(page.locator('[aria-label="KPI 结果总览"]').locator(".kpi046-stat", { hasText: "匹配文件" })).toContainText("7");
+  await page.getByText("文件识别摘要").click();
+  await expect(page.getByTestId("kpi-file-summary")).toContainText("匹配文件 7");
 });
 
 test("新建标签并按标签筛选结果", async ({ page }) => {
@@ -202,14 +193,18 @@ test("新建标签并按标签筛选结果", async ({ page }) => {
   await page.getByRole("button", { name: "保存标签" }).click();
   await expect(cpuRow).toContainText("E2E重点");
 
+  // 标签随重跑冻结到结果 JSON；标签筛选验证前必须重跑一次。
+  await rerunAndWait(page, "KPI_046_Unit_Base_UMF_20261214");
   await page.goto("/tasks");
   const taskRow = page.locator("tr", { hasText: "KPI_046_Unit_Base_UMF_20261214" }).first();
   await taskRow.getByRole("button", { name: "详情" }).click();
-  await expect(page.getByTestId("task-kpi-entry")).toBeVisible();
-  await page.getByTestId("task-kpi-entry").getByRole("button", { name: "查看 KPI 巡检结果" }).click();
-  await expect(page.getByRole("heading", { name: "KPI 巡检结果" })).toBeVisible();
-  await page.locator(".kpi046-unit-card", { hasText: "Pod Metric Unit" }).click();
-  await page.getByRole("combobox", { name: "按标签筛选" }).click();
+  await page.getByRole("tab", { name: "KPI 巡检" }).click();
+  await expect(page.getByTestId("task-kpi-panel")).toBeVisible();
+  await page
+    .getByTestId("kpi-judged-metrics-table")
+    .locator(".ant-select")
+    .nth(1)
+    .click();
   await page.locator('.ant-select-item-option[title="E2E重点"]').click();
   await expect(page.locator("tbody tr", { hasText: "CPU Usage(%)" }).first()).toBeVisible();
 });

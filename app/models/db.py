@@ -143,6 +143,7 @@ class KpiMetric(Base):
     name_zh: Mapped[str | None] = mapped_column(String(256), nullable=True)
     unit_text: Mapped[str | None] = mapped_column(String(64), nullable=True)
     ignored: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    key_metric: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_task_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -328,6 +329,7 @@ def init_db() -> None:
                 _rebuild_legacy_inventory_tables(engine)
                 Base.metadata.create_all(engine)
                 _ensure_task_columns(engine)
+                _ensure_kpi_metric_columns(engine)
                 _ensure_inventory_device_columns(engine)
                 _ensure_inventory_observation_columns(engine)
 
@@ -548,6 +550,19 @@ def _ensure_task_columns(engine: Engine) -> None:
         for name, ddl in wanted.items():
             if name not in existing:
                 connection.execute(text(f"ALTER TABLE {TaskRecord.__tablename__} ADD COLUMN {name} {ddl}"))
+
+
+def _ensure_kpi_metric_columns(engine: Engine) -> None:
+    """为旧 KPI 指标表补充关键指标标记；旧行默认不关键。"""
+    table = KpiMetric.__tablename__
+    if not inspect(engine).has_table(table):
+        return
+    existing = {column["name"] for column in inspect(engine).get_columns(table)}
+    if "key_metric" not in existing:
+        with engine.begin() as connection:
+            connection.execute(text(f'ALTER TABLE "{table}" ADD COLUMN key_metric BOOLEAN NOT NULL DEFAULT 0'))
+    with engine.begin() as connection:
+        connection.execute(text(f'UPDATE "{table}" SET key_metric = 0 WHERE key_metric IS NULL'))
 
 
 class InventoryDevice(Base):

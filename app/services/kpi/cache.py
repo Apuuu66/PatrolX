@@ -65,6 +65,7 @@ def kpi_asset_signature() -> str:
                             metric.name_zh,
                             metric.unit_text,
                             metric.ignored,
+                            metric.key_metric,
                             None
                             if metric.threshold is None
                             else (
