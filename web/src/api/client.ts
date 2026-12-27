@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Get Kpi Task Result
-         * @description 返回任务 KPI 结果首屏。
+         * @description 返回任务 KPI 结果首屏；访客可读。
          */
         get: operations["get_kpi_task_result_api_v1_kpi_tasks__task_id__result_get"];
         put?: never;
@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Get Kpi Task Unit Metrics
-         * @description 返回单元内指标结果分页。
+         * @description 返回单元内指标结果分页；访客可读。
          */
         get: operations["get_kpi_task_unit_metrics_api_v1_kpi_tasks__task_id__result_units__unit_code__metrics_get"];
         put?: never;
@@ -53,7 +53,7 @@ export interface paths {
         };
         /**
          * Get Kpi Task Unit Timeline
-         * @description 返回单元采样时间线。
+         * @description 返回单元采样时间线；访客可读。
          */
         get: operations["get_kpi_task_unit_timeline_api_v1_kpi_tasks__task_id__result_units__unit_code__timeline_get"];
         put?: never;
@@ -73,7 +73,7 @@ export interface paths {
         };
         /**
          * Get Kpi Task Unit Trend
-         * @description 返回指标趋势与按日健康度。
+         * @description 返回指标趋势与按日健康度；访客可读。
          */
         get: operations["get_kpi_task_unit_trend_api_v1_kpi_tasks__task_id__result_units__unit_code__trend_get"];
         put?: never;
@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Get Kpi Task File Results
-         * @description 返回文件归属结果分页。
+         * @description 返回文件归属结果分页；访客可读。
          */
         get: operations["get_kpi_task_file_results_api_v1_kpi_tasks__task_id__result_files_get"];
         put?: never;

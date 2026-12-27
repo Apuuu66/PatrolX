@@ -465,9 +465,12 @@ describe("TaskDetailPage", () => {
     expect(within(panel).getByTestId("kpi-alerts-section")).toBeDefined();
   });
 
-  it("访客查看任务详情时不请求需要登录的 KPI 结果", async () => {
+  it("访客可直接查看任务详情中的 KPI 结果", async () => {
     vi.mocked(api.getTask).mockResolvedValue(makeTask());
     vi.mocked(api.getSystem).mockResolvedValue(makeSystem());
+    vi.mocked(loadKpiTaskResult).mockResolvedValue(makeKpiSummary());
+    vi.mocked(loadKpiUnitMetrics).mockResolvedValue(makeKpiUnitMetrics());
+    vi.mocked(loadKpiTimeline).mockResolvedValue(makeKpiTimeline());
 
     renderPage();
 
@@ -476,8 +479,9 @@ describe("TaskDetailPage", () => {
     });
     const user = userEvent.setup();
     await user.click(screen.getByRole("tab", { name: "KPI 巡检" }));
-    expect(await screen.findByText("登录后查看 KPI 巡检结果")).toBeDefined();
-    expect(loadKpiTaskResult).not.toHaveBeenCalled();
+    const panel = await screen.findByTestId("task-kpi-panel");
+    expect(loadKpiTaskResult).toHaveBeenCalledWith("task-001");
+    expect(within(panel).getByTestId("kpi-conclusion-bar")).toBeDefined();
   });
 
   it("KPI 结果读取失败时展示错误与重试", async () => {

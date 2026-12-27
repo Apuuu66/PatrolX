@@ -9,7 +9,6 @@ import {
   type KpiTimelineResponse,
   type KpiUnitMetricPage,
 } from "../../../api/kpi046";
-import { useAuth } from "../../../auth/AuthContext";
 import type { TaskDetailFilterChanges, TaskDetailFilterState } from "../../../utils/taskDetailFilters";
 import { sortUnitsByWorst } from "./kpiDisplay";
 import { KpiAlertsSection } from "./KpiAlertsSection";
@@ -32,7 +31,6 @@ function mapError(error: unknown, fallback: string): string {
 }
 
 export function TaskKpiPanel({ taskId, taskStatus, filters, updateFilters }: Props) {
-  const { user } = useAuth();
   const [summary, setSummary] = useState<KpiTaskSummary | null>(null);
   const [metricPage, setMetricPage] = useState<KpiUnitMetricPage | null>(null);
   const [timeline, setTimeline] = useState<KpiTimelineResponse | null>(null);
@@ -55,12 +53,6 @@ export function TaskKpiPanel({ taskId, taskStatus, filters, updateFilters }: Pro
   }, [taskId]);
 
   useEffect(() => {
-    if (!user) {
-      setSummary(null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
     if (taskStatus === "pending" || taskStatus === "running") {
       setSummary(null);
       setError(null);
@@ -68,7 +60,7 @@ export function TaskKpiPanel({ taskId, taskStatus, filters, updateFilters }: Pro
       return;
     }
     void loadSummary();
-  }, [loadSummary, taskStatus, user]);
+  }, [loadSummary, taskStatus]);
 
   const units = useMemo(() => sortUnitsByWorst(summary?.units ?? []), [summary]);
   const selectedUnit = useMemo(
@@ -104,10 +96,6 @@ export function TaskKpiPanel({ taskId, taskStatus, filters, updateFilters }: Pro
   useEffect(() => {
     if (summary && selectedUnit) void loadDetails(selectedUnit.unit_code);
   }, [loadDetails, selectedUnit?.unit_code, summary]);
-
-  if (!user) {
-    return <Alert showIcon type="info" message="登录后查看 KPI 巡检结果" />;
-  }
 
   if (taskStatus === "pending" || taskStatus === "running") {
     return <Alert showIcon type="info" message="任务执行中，KPI 结果将在完成后自动刷新" />;

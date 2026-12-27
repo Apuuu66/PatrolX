@@ -297,3 +297,15 @@ test("KPI 巡检结果并入任务详情并支持概览与趋势", async ({ page
   await expect(page.locator('[data-testid="kpi-unit-switch"] .ant-btn-primary', { hasText: "Media Metric Unit" })).toBeVisible();
   await expect(page.getByTestId("kpi-trend-view")).toBeVisible();
 });
+
+test("访客可直接查看任务详情中的 KPI 结果", async ({ page }) => {
+  expect(existsSync(HARNESS_PATH), "047 E2E harness 必须由后端 launcher 生成").toBe(true);
+  const harness = JSON.parse(readFileSync(HARNESS_PATH, "utf-8")) as Harness;
+  const taskName = path.basename(harness.fixture_047).replace(/\.zip$/i, "");
+  const taskId = `task-${taskName.toLowerCase()}`;
+
+  await page.goto(`/tasks/${taskId}?view=kpi`);
+  await expect(page.getByTestId("task-kpi-panel")).toBeVisible();
+  await expect(page.getByTestId("kpi-conclusion-bar")).toBeVisible();
+  await expect(page.getByText("登录后查看 KPI 巡检结果")).toHaveCount(0);
+});

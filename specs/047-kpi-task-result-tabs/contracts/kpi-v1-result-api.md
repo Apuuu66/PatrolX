@@ -20,7 +20,8 @@
 | `TASK_NOT_FOUND` | 404 | 任务不存在（已有） |
 
 - 时间线与趋势接口在源文件不可用时不影响首屏聚合结论。
-- 读接口对 `viewer` 开放；`PATCH /metrics/{metric_id}` 保持 `admin`。
+- 任务结果只读接口（首屏、单元指标、时间线、趋势、文件）访客可读；
+  `PATCH /metrics/{metric_id}` 保持 `admin`。
 
 ## 1. 变更：任务首屏 `GET /api/v1/kpi/tasks/{task_id}/result`
 

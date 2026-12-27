@@ -31,6 +31,13 @@ def client() -> TestClient:
     return TestClient(app)
 
 
+@pytest.fixture()
+def guest_client() -> TestClient:
+    app = create_app()
+    app.dependency_overrides.pop(get_current_user, None)
+    return TestClient(app)
+
+
 def _run_confirmed_task(env: Env) -> str:
     """用 046 固定样例走到阈值判定任务，避免在 API 测试里重复断言识别逻辑。"""
     from app.cli import run_task
@@ -132,3 +139,36 @@ def test_kpi_result_api_missing_task(env: Env, client: TestClient) -> None:
     response = client.get("/api/v1/kpi/tasks/missing-task/result")
     assert response.status_code == 404
     assert response.json()["code"] == "TASK_NOT_FOUND"
+
+
+def test_kpi_result_api_is_guest_readable(env: Env, guest_client: TestClient) -> None:
+    """KPI 任务结果是只读巡检产物，访客应与任务详情一样可直接查看。"""
+    task_id = _run_confirmed_task(env)
+
+    result = guest_client.get(f"/api/v1/kpi/tasks/{task_id}/result")
+    assert result.status_code == 200, result.text
+    assert result.json()["task_id"] == task_id
+
+    metrics = guest_client.get(
+        f"/api/v1/kpi/tasks/{task_id}/result/units/pod_metric_unit/metrics",
+        params={"page_size": 50},
+    )
+    assert metrics.status_code == 200, metrics.text
+    metric_id = metrics.json()["items"][0]["metric_id"]
+
+    timeline = guest_client.get(
+        f"/api/v1/kpi/tasks/{task_id}/result/units/pod_metric_unit/timeline",
+    )
+    assert timeline.status_code == 200, timeline.text
+
+    trend = guest_client.get(
+        f"/api/v1/kpi/tasks/{task_id}/result/units/pod_metric_unit/trend",
+        params={"metric_id": metric_id},
+    )
+    assert trend.status_code == 200, trend.text
+
+    files = guest_client.get(
+        f"/api/v1/kpi/tasks/{task_id}/result/files",
+        params={"outcome": "matched"},
+    )
+    assert files.status_code == 200, files.text

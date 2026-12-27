@@ -104,9 +104,8 @@ def to_app_error(exc: KpiError) -> AppError:
 @router.get("/tasks/{task_id}/result", response_model=KpiTaskSummary)
 def get_kpi_task_result(
     task_id: str,
-    _user: Annotated[object, Depends(require_role("viewer"))],
 ) -> KpiTaskSummary:
-    """返回任务 KPI 结果首屏。"""
+    """返回任务 KPI 结果首屏；访客可读。"""
     try:
         return load_task_result(task_id)
     except KpiError as exc:
@@ -120,7 +119,6 @@ def get_kpi_task_result(
 def get_kpi_task_unit_metrics(
     task_id: str,
     unit_code: str,
-    _user: Annotated[object, Depends(require_role("viewer"))],
     keyword: str | None = Query(default=None),
     tag_id: str | None = Query(default=None),
     status: MetricStatus | None = Query(default=None),
@@ -128,7 +126,7 @@ def get_kpi_task_unit_metrics(
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> KpiUnitMetricPage:
-    """返回单元内指标结果分页。"""
+    """返回单元内指标结果分页；访客可读。"""
     try:
         return load_unit_metrics(
             task_id,
@@ -151,9 +149,8 @@ def get_kpi_task_unit_metrics(
 def get_kpi_task_unit_timeline(
     task_id: str,
     unit_code: str,
-    _user: Annotated[object, Depends(require_role("viewer"))],
 ) -> KpiTimelineResponse:
-    """返回单元采样时间线。"""
+    """返回单元采样时间线；访客可读。"""
     try:
         return load_timeline(task_id, unit_code)
     except KpiError as exc:
@@ -167,12 +164,11 @@ def get_kpi_task_unit_timeline(
 def get_kpi_task_unit_trend(
     task_id: str,
     unit_code: str,
-    _user: Annotated[object, Depends(require_role("viewer"))],
     metric_id: str = Query(),
     aggregation: TrendAggregation | None = Query(default=None),
     granularity: TrendGranularity = Query(default=TrendGranularity.HOUR),
 ) -> KpiTrendResponse:
-    """返回指标趋势与按日健康度。"""
+    """返回指标趋势与按日健康度；访客可读。"""
     try:
         return load_trend(
             task_id,
@@ -188,12 +184,11 @@ def get_kpi_task_unit_trend(
 @router.get("/tasks/{task_id}/result/files", response_model=KpiPage[KpiUnitFile])
 def get_kpi_task_file_results(
     task_id: str,
-    _user: Annotated[object, Depends(require_role("viewer"))],
     outcome: FileOutcome | None = Query(default=None),
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=200)] = 10,
 ) -> KpiPage[KpiUnitFile]:
-    """返回文件归属结果分页。"""
+    """返回文件归属结果分页；访客可读。"""
     try:
         return load_file_results(task_id, outcome=outcome, page=page, page_size=page_size)
     except KpiError as exc:
