@@ -507,7 +507,7 @@ inventory_change_audits                    # 覆盖、重建和变更审计
 单个损坏的规则结果文件跳过并记录结构化日志，不中断其他规则结果发布。KPI 结果读取失败映射为
 `410 TASK_DATA_PURGED`，不返回半套或伪造证据。应用启动不回填旧 KPI 结果，也不从 CSV 重建已清理结果。
 
-### KPI 10.0.0 结果现场
+### KPI 10.1.0 结果现场
 
 - 长期资产中 `kpi_metrics.key_metric` 默认为 `0`；DTO 暴露为 `key`。服务层保证 `ignored=true` 与
   `key=true` 互斥，忽略关键指标时保留关键标记但评估时按忽略优先跳过。
@@ -515,7 +515,7 @@ inventory_change_audits                    # 覆盖、重建和变更审计
   `window_end`）、采样行数、周期数、不可靠行与周期、无效时间行，以及判定 / 仅展示 / 已忽略指标数。
 - `KpiMetricResult` 冻结 `key`、阈值和启用标签，保存最新值、判定依据最差值与证据样本、不可靠与缺失行数、
   失败 / 告警周期数。`metrics` 不包含已忽略指标。
-- `KpiTaskSummary` 保存跨单元合计、窗口范围、失败 / 告警指标数和 `alerts[]`。只有 `rule_version=10.0.0`
+- `KpiTaskSummary` 保存跨单元合计、窗口范围、失败 / 告警指标数和 `alerts[]`。只有 `rule_version=10.1.0`
   的 summary 才挂载到任务列表。
 - `kpi/cache/<unit_code>/` 只保存 `timeline-<hash>.json` 和 `trend-<hash>.json`；`result_version =
   "<rule_version>@<generated_at>"`，读取时版本不符即丢弃，评估器重跑前清空缓存目录。

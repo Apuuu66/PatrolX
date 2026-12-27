@@ -17,13 +17,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.core.encoding import read_text_with_fallback
 from app.models.db import (
     KpiMetric,
     KpiMetricNameLookup,
+    KpiMetricThreshold,
+    KpiThresholdAudit,
     KpiUnit,
     KpiUnitCandidate,
     session_factory,
@@ -55,8 +57,12 @@ from app.services.kpi.files import (
 )
 from app.services.kpi.formats import load_formats
 from app.services.kpi.normalization import normalize_column_name, normalize_name
+from app.services.kpi.semantic_thresholds import (
+    SemanticThresholdBundle,
+    load_semantic_thresholds,
+)
 
-RULE_VERSION = "10.0.0"
+RULE_VERSION = "10.1.0"
 SNAPSHOT_FILE_NAME = "snapshot.json"
 _RESULTS_DIR_NAME = "kpi/results"
 _SUMMARY_FILE_NAME = "kpi/summary.json"
@@ -145,6 +151,47 @@ def _metric_column_indexes(rows: list[list[str]], resolved) -> tuple[int, list[i
     return header_index, metric_indexes
 
 
+def _ensure_semantic_threshold(
+    session: Session,
+    row: KpiMetric,
+    bundle: SemanticThresholdBundle,
+    deleted_metric_ids: set[str],
+) -> None:
+    """给语义明确且未被人工意图占用的指标补默认阈值；已有阈值绝不覆盖。"""
+    if row.threshold is not None or row.ignored or row.metric_id in deleted_metric_ids:
+        return
+    semantic = bundle.match(row.column_name)
+    if semantic is None:
+        return
+    threshold = KpiMetricThreshold(
+        metric_id=row.metric_id,
+        comparison=semantic.comparison.value,
+        warn_value=semantic.warn_value,
+        fail_value=semantic.fail_value,
+        revision=1,
+        updated_by=semantic.actor,
+        updated_at=_utc_now(),
+        metric=row,
+    )
+    row.threshold = threshold
+    session.add(threshold)
+    session.add(
+        KpiThresholdAudit(
+            audit_id=f"audit_{uuid.uuid4().hex}",
+            metric_id=row.metric_id,
+            before=None,
+            after=KpiThreshold(
+                comparison=semantic.comparison.value,
+                warn_value=semantic.warn_value,
+                fail_value=semantic.fail_value,
+                revision=1,
+            ).model_dump(mode="json"),
+            actor=semantic.actor,
+            created_at=threshold.updated_at,
+        )
+    )
+
+
 def _upsert_metrics(
     *,
     task_id: str,
@@ -170,6 +217,9 @@ def _upsert_metrics(
             .all()
         )
         metrics_by_key = {(row.unit_id, row.column_norm): row for row in metric_rows}
+        audit_rows = session.execute(select(KpiThresholdAudit.metric_id, KpiThresholdAudit.after)).all()
+        deleted_metric_ids = {row.metric_id for row in audit_rows if row.after is None}
+        semantic_thresholds = load_semantic_thresholds()
         tags_by_metric: dict[str, list[KpiTagModel]] = defaultdict(list)
         for row in metric_rows:
             tags_by_metric[row.metric_id] = [
@@ -240,6 +290,7 @@ def _upsert_metrics(
                         if row.unit_text is None:
                             row.unit_text = _extract_unit_text(column_name)
 
+                    _ensure_semantic_threshold(session, row, semantic_thresholds, deleted_metric_ids)
                     tags = tags_by_metric.get(row.metric_id, [])
                     threshold = None
                     threshold_row = row.threshold

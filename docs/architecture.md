@@ -180,7 +180,7 @@ python build.py run
      测量单元/指标/阈值/标签/候选资产签名，基础数据变化后同任务重跑会重建快照。
    - KPI inspect 只消费冻结快照，结果写入任务私有现场 `output/<task_id>/kpi/`：`summary.json` 与
      `results/<unit_code>.json`。SQLite 不保存任务级 KPI 指标结果；任务列表摘要由现场 summary 校验后挂载。
-   - KPI 10.0.0 不使用对象维度：窗口内全部数据行按同一测量对象聚合。判定窗口默认取最近两天，
+   - KPI 10.1.0 不使用对象维度：窗口内全部数据行按同一测量对象聚合。判定窗口默认取最近两天，
      不足 8 个周期时向前扩展；关键指标只影响展示优先级，忽略指标不判定也不展示。summary 的失败、
      告警和采样计数覆盖全部单元，`alerts[]` 置顶跨单元失败与告警指标。
    - 单元结果读取接口为 `/result/units/{unit_code}/metrics`、`/timeline` 与 `/trend`；序列响应可复用
@@ -614,7 +614,7 @@ python build.py gen-web-api
 
 ### 7.8 KPI 测量单元、指标与结果工作台
 
-KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=10.0.0`）承载。测量单元是全局长期资产，
+KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=10.1.0`）承载。测量单元是全局长期资产，
 不按任务复制，也不按对象维度建模。系统没有预置测量单元、指标或阈值；`kpi_presets.yaml` 已废弃，唯一来源是
 资源目录导入与真实压缩包识别后的人工确认。
 
@@ -634,6 +634,9 @@ KPI 由单一业务规则 `kpi.measurement_units`（P1，`rule_version=10.0.0`�
 - 任务摘要可显示本轮新识别候选数，但 UI 不做“顺手导入”提示；候选去重保证重复任务不增加候选行。
 - 指标在 prepare 阶段按实际选中文件自动登记；只登记 `ignored=false` 的列。阈值直接挂在指标上，
   `warn` / `fail` 至少一项非空，方向可为 `above` 或 `below`；未配置阈值为 `not_judged`。
+- 语义明确指标从 `deploy/config/kpi_semantic_thresholds.yaml` 补默认阈值：成功率 `below`，失败率/失败次数
+  `above`；请求次数、成功次数、CPU/内存、时延、会话峰值等展示型指标仍保持 `not_judged`。已有阈值和明确
+  清除审计不覆盖，自动阈值审计使用 `semantic:<id>`。
 - 标签只影响筛选和关注，不参与阈值判定；`team_focus`、`media`、`core_metric`、`on_call` 是只补缺失的预置标签。
 
 #### 结果与留存

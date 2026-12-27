@@ -1,0 +1,31 @@
+# KPI 语义自动阈值 v1。
+# 只为语义明确的指标提供默认阈值；别名按归一化列名匹配，支持中英文。
+# 匹配顺序按别名长度优先，避免短别名抢在更精确别名之前生效。
+version: 1
+semantic_thresholds:
+  - id: success_rate
+    match:
+      - "success rate"
+      - "成功率"
+    comparison: below
+    warn_value: 99
+    fail_value: 95
+
+  - id: failure_rate
+    match:
+      - "failure rate"
+      - "失败率"
+    comparison: above
+    warn_value: 1
+    fail_value: 5
+
+  - id: failure_count
+    match:
+      - "failure count"
+      - "failure responses"
+      - "failed call requests"
+      - "失败次数"
+      - "失败响应次数"
+    comparison: above
+    warn_value: 0
+    fail_value: 10
