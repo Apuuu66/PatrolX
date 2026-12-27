@@ -357,3 +357,43 @@ def test_reader_matches_metric_by_normalized_column_identity(tmp_path: Path) -> 
     assert invalid_time_rows == 0
     assert len(rows) == 1
     assert rows[0].values[metric.metric_id] == 1200
+
+
+def test_reader_parses_utc_offset_source_times(tmp_path: Path) -> None:
+    """真实包时间值可能带 UTC 偏移；读取器不能把整行误判为无效时间。"""
+    from app.services.kpi.formats import FileSpec, LanguageTexts, ResolvedFormatSpec
+    from app.services.kpi.reader import read_unit_rows
+
+    (tmp_path / "kpi").mkdir()
+    (tmp_path / "kpi/call.csv").write_text(
+        "StarTime,Period(Minute),Reliability,Cause,Call Requests(times)\n2026-10-31 17:25:00+00:00,5,Reliable,,1\n",
+        encoding="utf-8",
+    )
+    metric = _metric("m-requests", "Call Requests")
+    unit = KpiUnitSnapshot(
+        unit_id="unit-1",
+        unit_code="unit-a",
+        revision=1,
+        name_en="Unit A",
+        period_minutes=5,
+        files=["kpi/call.csv"],
+        metrics=[metric],
+    )
+    formats = ResolvedFormatSpec(
+        "UMF",
+        FileSpec(
+            file_format="wide",
+            measurement_unit_name_lines=LanguageTexts(en=["Measurement Unit"]),
+            ne_type_lines=LanguageTexts(en=["NE Type"]),
+            period_columns=LanguageTexts(en=["Period(Minute)"]),
+            time_columns=LanguageTexts(en=["StarTime"]),
+            quality_columns=LanguageTexts(en=["Reliability", "Cause"]),
+        ),
+    )
+
+    rows, invalid_time_rows = read_unit_rows(tmp_path, unit, formats=formats)
+
+    assert invalid_time_rows == 0
+    assert len(rows) == 1
+    assert rows[0].start_at == datetime(2026, 10, 31, 17, 25)
+    assert rows[0].values[metric.metric_id] == 1

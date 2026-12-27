@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,14 @@ from app.services.kpi.snapshot import KpiUnitSnapshot
 
 logger = structlog.get_logger(__name__)
 
-_TIME_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S", "%Y-%m-%d %H:%M")
+_TIME_FORMATS = (
+    "%Y-%m-%d %H:%M:%S",
+    "%Y/%m/%d %H:%M:%S",
+    "%Y-%m-%d %H:%M",
+    "%Y-%m-%d %H:%M:%S%z",
+    "%Y/%m/%d %H:%M:%S%z",
+    "%Y-%m-%d %H:%M%z",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,9 +85,12 @@ def _numeric(value: str | None) -> float | None:
 def _parse_time(value: str) -> datetime | None:
     for fmt in _TIME_FORMATS:
         try:
-            return datetime.strptime(value.strip(), fmt)
+            parsed = datetime.strptime(value.strip(), fmt)
         except ValueError:
             continue
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(UTC).replace(tzinfo=None)
+        return parsed
     return None
 
 
