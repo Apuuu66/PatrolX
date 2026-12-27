@@ -4,7 +4,22 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, type InspectorInfo, type RuleResult } from "../api/http";
+import {
+  loadKpiTaskResult,
+  loadKpiTimeline,
+  loadKpiUnitMetrics,
+  type KpiTaskSummary,
+  type KpiTimelineResponse,
+  type KpiUnitMetricPage,
+} from "../api/kpi046";
 import { RuleDetailPage } from "./RuleDetailPage";
+
+vi.mock("../api/kpi046", () => ({
+  loadKpiTaskResult: vi.fn(),
+  loadKpiUnitMetrics: vi.fn(),
+  loadKpiTimeline: vi.fn(),
+  loadKpiTrend: vi.fn(),
+}));
 
 vi.mock("../api/http", () => ({
   ApiError: class ApiError extends Error {},
@@ -108,6 +123,122 @@ function makeRule(overrides: Partial<RuleResult> = {}): RuleResult {
     metadata: { alarm_flapping: makeAlarmMetadata() },
     ...overrides,
   } as RuleResult;
+}
+
+function makeKpiSummary(): KpiTaskSummary {
+  return {
+    task_id: "task-001",
+    rule_version: "10.0.0",
+    network_element_type: "UMF",
+    generated_at: "2026-12-26T00:00:00Z",
+    rule_status: "fail",
+    skip_reason: null,
+    window_start: "2026-12-19T00:00:00",
+    window_end: "2026-12-20T23:45:00",
+    sample_rows: 192,
+    period_count: 192,
+    unreliable_rows: 2,
+    unreliable_periods: 2,
+    judged_metrics: 4,
+    display_only_metrics: 2,
+    ignored_metrics: 1,
+    fail_metrics: 2,
+    warn_metrics: 1,
+    alerts: [],
+    counts: {
+      matched_units: 1,
+      files_matched: 3,
+      files_pending_candidate: 1,
+      files_ignored_unit: 0,
+      files_unit_out_of_scope: 0,
+      files_unit_disabled: 0,
+      files_ne_type_mismatch: 0,
+      files_format_error: 0,
+      files_unrecognized: 0,
+      files_other_fragment: 0,
+      files_other_period: 0,
+      new_candidates: 4,
+      new_metrics: 2,
+    },
+    units: [
+      {
+        unit_code: "call_session_unit",
+        name: "Call Session 5_0",
+        status: "fail",
+        period_minutes: 15,
+        window_start: "2026-12-19T00:00:00",
+        window_end: "2026-12-20T23:45:00",
+        sample_rows: 192,
+        period_count: 192,
+        unreliable_rows: 2,
+        unreliable_periods: 2,
+        judged_metrics: 2,
+        display_only_metrics: 1,
+        ignored_metrics: 1,
+        fail_metrics: 2,
+        warn_metrics: 1,
+        key_metrics: 2,
+        new_metrics: 1,
+      },
+    ],
+  };
+}
+
+function makeKpiUnitMetrics(): KpiUnitMetricPage {
+  return {
+    unit_code: "call_session_unit",
+    revision: 1,
+    period_minutes: 15,
+    status: "fail",
+    window_start: "2026-12-19T00:00:00",
+    window_end: "2026-12-20T23:45:00",
+    ignored_metrics: 1,
+    page: 1,
+    page_size: 200,
+    total: 1,
+    items: [
+      {
+        metric_id: "metric-call-requests",
+        column_name: "Call Requests(times)",
+        display_name: "Call Requests(times)",
+        status: "fail",
+        key: true,
+        threshold: { comparison: "above", warn_value: 1000, fail_value: 900, revision: 1 },
+        latest_value: 800,
+        latest_time: "2026-12-20T23:45:00",
+        worst_value: 700,
+        worst_time: "2026-12-20T23:45:00",
+        fail_periods: 1,
+        warn_periods: 0,
+        unreliable_rows: 0,
+        missing_rows: 0,
+      },
+    ],
+  };
+}
+
+function makeKpiTimeline(): KpiTimelineResponse {
+  return {
+    unit_code: "call_session_unit",
+    period_minutes: 15,
+    window_start: "2026-12-19T00:00:00",
+    window_end: "2026-12-20T23:45:00",
+    sample_rows: 192,
+    period_count: 192,
+    unreliable_rows: 2,
+    unreliable_periods: 2,
+    hourly: false,
+    buckets: [
+      {
+        start_time: "2026-12-20T23:45:00",
+        end_time: "2026-12-21T00:00:00",
+        rows: 1,
+        periods: 1,
+        unreliable_rows: 1,
+        status: "unreliable",
+      },
+    ],
+  };
 }
 
 function makeInspector(overrides: Partial<InspectorInfo> = {}): InspectorInfo {
@@ -242,27 +373,31 @@ describe("RuleDetailPage", () => {
     });
   });
 
-  it("KPI 规则详情不复制旧结果面板，结论只在 v6 工作台呈现", async () => {
+  it("KPI 规则详情渲染结构化结果，不重复通用发现和证据面板", async () => {
     vi.mocked(api.getRuleResult).mockResolvedValue(
       makeRule({
         code: "kpi.measurement_units",
         name: "KPI 测量单元巡检",
         findings: [],
         metrics: [],
-        metadata: { measurement_units: [] },
+        metadata: {},
       }),
     );
     vi.mocked(api.listInspectors).mockResolvedValue([
       makeInspector({ code: "kpi.measurement_units", name: "KPI 测量单元巡检" }),
     ]);
+    vi.mocked(loadKpiTaskResult).mockResolvedValue(makeKpiSummary());
+    vi.mocked(loadKpiUnitMetrics).mockResolvedValue(makeKpiUnitMetrics());
+    vi.mocked(loadKpiTimeline).mockResolvedValue(makeKpiTimeline());
 
     renderPage("kpi.measurement_units");
 
-    await waitFor(() => expect(screen.getByTestId("rule-section-evidence")).toBeDefined());
+    expect(await screen.findByTestId("kpi-rule-detail-header")).toBeDefined();
+    const panel = await screen.findByTestId("task-kpi-panel");
+    expect(panel.textContent).toContain("2 个指标失败、1 个指标告警");
+    expect(screen.queryByTestId("rule-section-evidence")).toBeNull();
+    expect(screen.queryByTestId("rule-section-findings")).toBeNull();
     expect(screen.queryByTestId("measurement-inspection-panel")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "KPI 日健康兼容提示" })).toBeNull();
-    expect(screen.queryByText("KPI 总览")).toBeNull();
-    expect(screen.queryByText(/健康分/)).toBeNull();
   });
 
   it("skip 且无跳过原因时给出兜底文案，不静默通过", async () => {

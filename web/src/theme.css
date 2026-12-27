@@ -886,6 +886,23 @@
   margin-bottom: var(--space-4);
 }
 
+.kpi-rule-detail-page {
+  row-gap: 0;
+}
+
+.kpi-rule-header.ant-card {
+  border: 1px solid color-mix(in srgb, var(--primary) 14%, var(--border-color-split));
+  box-shadow: 0 10px 24px rgb(15 23 42 / 4%);
+}
+
+.kpi-rule-header .page-header {
+  margin-bottom: 0;
+}
+
+.kpi-rule-header .page-header-title {
+  font-size: 24px;
+}
+
 .rule-detail-recommendation {
   display: flex;
   gap: var(--space-2);

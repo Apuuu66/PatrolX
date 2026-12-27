@@ -44,25 +44,25 @@
 
 ## 阶段 3：用户故事 1 - 在任务里直接看到 KPI 巡检结果（P1）🎯 MVP
 
-**目标**：任务详情新增 KPI 页签，首屏显示结论条；独立页面与入口卡片删除；地址栏表达页签与视图。
+**目标**：任务详情不新增 KPI 页签，KPI 规则详情首屏显示结论条；独立页面与入口卡片删除；地址栏表达规则详情视图。
 
-**独立测试**：执行 047 样例包 → 打开任务详情 → 点击“KPI 巡检”页签看到结论条；刷新保持；`/tasks/{id}/kpi` 不再存在（SC-001 / SC-007 / SC-012）。
+**独立测试**：执行 047 样例包 → 打开任务详情 → 在统一规则结果中进入 KPI 规则详情看到结论条；刷新保持；`/tasks/{id}/kpi` 不再存在（SC-001 / SC-007 / SC-012）。
 
 ### 用户故事 1 的测试
 
-- [x] T009 [P] [US1] 在 `web/src/utils/taskDetailFilters.test.ts` 增加：`kpi` 页签、`kpiView=overview|trend`、`unit`、`metric` 参数的解析与序列化用例（先写，确认失败）
-- [x] T010 [P] [US1] 在 `web/src/pages/TaskDetailPage.test.tsx` 增加：KPI 页签存在、入口卡片不存在、六种页面状态（加载 / 执行中 / 错误重试 / 跳过含原因 / 已清理 / 正常）的用例（先写，确认失败）
-- [x] T011 [P] [US1] 新建 `web/e2e/kpi-047-task-result-tab.spec.ts` 第一段：任务列表 → 详情 → KPI 页签 → 结论条可见、失败与告警区首屏可见、URL 含 `view=kpi`、刷新后保持；`web/e2e/kpi-046-units-result.spec.ts` 入口断言改为页签；`web/playwright.config.ts` 的 `testMatch` 扩为 `kpi-04[67]-*`；`web/e2e/start-backend-046.sh` 同时生成 047 样例包（先写，确认失败）
+- [x] T009 [P] [US1] 在 `web/src/utils/taskDetailFilters.test.ts` 增加：`kpiView / unit / metric` 查询参数与`kpiView=overview|trend`、`unit`、`metric` 参数的解析与序列化用例（先写，确认失败）
+- [x] T010 [P] [US1] 在 `web/src/pages/TaskDetailPage.test.tsx` 增加：KPI 页签不存在、规则详情入口存在、六种页面状态（加载 / 执行中 / 错误重试 / 跳过含原因 / 已清理 / 正常）的用例（先写，确认失败）
+- [x] T011 [P] [US1] 新建 `web/e2e/kpi-047-task-result-tab.spec.ts` 第一段：任务列表 → 详情 → KPI 规则详情 → 结论条可见、失败与告警区首屏可见、URL 为规则详情地址、刷新后保持；`web/e2e/kpi-046-units-result.spec.ts` 入口断言改为规则详情；`web/playwright.config.ts` 的 `testMatch` 扩为 `kpi-04[67]-*`；`web/e2e/start-backend-046.sh` 同时生成 047 样例包（先写，确认失败）
 
 ### 用户故事 1 的实现
 
 - [x] T012 [US1] 在 `app/services/kpi/evaluator.py` 按 10.0.0 评估：调用 `reader` + `window`，去对象（全部行视为同一对象），按单元 × 指标输出 `KpiMetricResult`，summary 内嵌 `alerts[]`，写结果前清空 `output/<task_id>/kpi/cache/`；`app/inspectors/kpi/measurement.py` 的 `rule_version` 升为 `10.0.0`
 - [x] T013 [US1] 在 `app/services/kpi/task_summary.py`、`app/services/report.py`、`app/reports/templates/report.html.j2` 改读 10.0.0 摘要字段（`fail_metrics / warn_metrics`、`alerts`），报告 KPI 段落按单元 × 指标展示
 - [x] T014 [US1] 在 `app/services/kpi/results.py` 增加 `load_unit_metrics`、旧 `rule_version` → `KPI_RESULT_OUTDATED`（409）；在 `app/api/kpi.py` 增加指标分页接口，参数与排序按 contracts §3；在 `tests/test_kpi_evaluator.py`、`tests/test_kpi_results_api.py` 更新去对象 / 窗口 / `alerts` / 409 断言
-- [x] T015 [US1] 在 `web/src/utils/taskDetailFilters.ts` 增加 `kpi` 页签与 `kpiView / unit / metric` 参数；在 `web/src/api/kpi046.ts` 用生成客户端封装首屏、指标分页、时间线、趋势、`key` 标记
-- [x] T016 [US1] 新建 `web/src/components/task-detail/kpi/TaskKpiPanel.tsx`（六种状态、概览 / 趋势分段、单元切换；执行中轮询任务摘要自动更新；`skip` 态显示原因与文件识别概况，不渲染其他区块；`error` 态不显示旧结果）与 `KpiConclusionBar.tsx`（结论条：状态、一句话结论、四组计数、文件识别摘要与展开）；`web/src/pages/TaskDetailPage.tsx` 增加 `kpi` 页签并删除入口卡片；`web/src/App.tsx` 删除 `/tasks/:taskId/kpi` 路由，`web/src/layouts/MainLayout.tsx` 删除对应标题项，删除 `web/src/pages/TaskKpiResultPage.tsx` 及其测试
+- [x] T015 [US1] 在 `web/src/utils/taskDetailFilters.ts` 保留 `kpiView / unit / metric` 参数并用于规则详情路由；不再提供 `kpi` 页签值；在 `web/src/api/kpi046.ts` 用生成客户端封装首屏、指标分页、时间线、趋势、`key` 标记
+- [x] T016 [US1] 新建 `web/src/components/task-detail/kpi/TaskKpiPanel.tsx`（六种状态、概览 / 趋势分段、单元切换；执行中轮询任务摘要自动更新；`skip` 态显示原因与文件识别概况，不渲染其他区块；`error` 态不显示旧结果）与 `KpiConclusionBar.tsx`（结论条：状态、一句话结论、四组计数、文件识别摘要与展开）；`web/src/pages/TaskDetailPage.tsx` 移除 KPI 页签并删除入口卡片，`RuleDetailPage` 渲染 KPI 规则详情；`web/src/App.tsx` 删除 `/tasks/:taskId/kpi` 路由，`web/src/layouts/MainLayout.tsx` 删除对应标题项，删除 `web/src/pages/TaskKpiResultPage.tsx` 及其测试
 
-**检查点**：页签、结论条、地址栏、独立页面删除均可用；E2E 第一段通过。
+**检查点**：规则详情入口、结论条、地址栏、独立页面和 KPI 页签删除均可用；E2E 第一段通过。
 
 ---
 

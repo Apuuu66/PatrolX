@@ -30,10 +30,10 @@ describe("parseTaskDetailFilters", () => {
     });
   });
 
-  it("解析 KPI 页签、视图、单元与指标参数", () => {
-    const params = new URLSearchParams("view=kpi&kpiView=trend&unit=call-session&metric=m-call");
+  it("解析 KPI 规则详情的视图、单元与指标参数", () => {
+    const params = new URLSearchParams("kpiView=trend&unit=call-session&metric=m-call");
     assert.deepEqual(parseTaskDetailFilters(params), {
-      tab: "kpi",
+      tab: "rules",
       status: null,
       category: null,
       search: "",
@@ -70,23 +70,12 @@ describe("applyTaskDetailFilters", () => {
     assert.equal(next.has("status"), false);
   });
 
-  it("更新 KPI 状态并在离开页签时清理 KPI 参数", () => {
-    const current = new URLSearchParams("view=kpi&kpiView=trend&unit=u1&metric=m1");
+  it("切换任务详情页签时清理 KPI 参数", () => {
+    const current = new URLSearchParams("view=logs&kpiView=trend&unit=u1&metric=m1");
     const next = applyTaskDetailFilters(current, { tab: "rules" });
     assert.equal(next.get("view"), null);
     assert.equal(next.has("kpiView"), false);
     assert.equal(next.has("unit"), false);
     assert.equal(next.has("metric"), false);
-
-    const nextKpi = applyTaskDetailFilters(next, {
-      tab: "kpi",
-      kpiView: "trend",
-      kpiUnit: "u1",
-      kpiMetric: "m1",
-    });
-    assert.equal(nextKpi.get("view"), "kpi");
-    assert.equal(nextKpi.get("kpiView"), "trend");
-    assert.equal(nextKpi.get("unit"), "u1");
-    assert.equal(nextKpi.get("metric"), "m1");
   });
 });

@@ -6,9 +6,9 @@
 
 ## 摘要
 
-本功能把 KPI 结果从独立页面并入任务详情页签，并把“结论是否可信”做成可查看的数据：概览按“结论条 → 单元切换 → 失败与告警 → 关键指标 → 全部判定指标 → 折叠的仅展示指标与采样概况”排布，趋势提供小时 / 原始周期的序列、日健康度和按天汇总。判定只使用每单元最近两天（不少于 8 个周期）的数据；第一阶段不区分对象，结果按单元 × 指标组织；测量指标新增“忽略”和“关键”两个人工标记。
+本功能把 KPI 结果从独立页面改为 KPI 规则的结构化详情，任务详情不再分裂 KPI 与普通规则两个世界，并把“结论是否可信”做成可查看的数据：概览按“结论条 → 单元切换 → 失败与告警 → 关键指标 → 全部判定指标 → 折叠的仅展示指标与采样概况”排布，趋势提供小时 / 原始周期的序列、日健康度和按天汇总。判定只使用每单元最近两天（不少于 8 个周期）的数据；第一阶段不区分对象，结果按单元 × 指标组织；测量指标新增“忽略”和“关键”两个人工标记。
 
-技术方案：后端在 046 的单一实现上增量演进——抽出 `reader.py` 共用解析，新增 `window.py`（判定窗口）、`aggregation.py`（聚合策略）、`series.py`（时间线 / 趋势 / 日健康度，按结果版本缓存）；评估器改为按窗口、按单元 × 指标输出并在 summary 内嵌告警清单，`rule_version` 升为 `10.0.0`；结果接口整体替换对象分页为指标分页，新增时间线与趋势接口；`kpi_metrics` 增加 `key_metric`。前端删除独立页面与入口卡片，`TaskDetailPage` 增加 `kpi` 页签（`?view=kpi&kpiView=&unit=&metric=`），组件拆到 `components/task-detail/kpi/`。样例包新增 `KPI_047_Task_Result_Tab_UMF_20261226.zip`，E2E 新增页签完整路径并修正 046 的入口断言。
+技术方案：后端在 046 的单一实现上增量演进——抽出 `reader.py` 共用解析，新增 `window.py`（判定窗口）、`aggregation.py`（聚合策略）、`series.py`（时间线 / 趋势 / 日健康度，按结果版本缓存）；评估器改为按窗口、按单元 × 指标输出并在 summary 内嵌告警清单，`rule_version` 升为 `10.0.0`；结果接口整体替换对象分页为指标分页，新增时间线与趋势接口；`kpi_metrics` 增加 `key_metric`。前端删除独立页面、入口卡片和 KPI 页签，`RuleDetailPage` 对 `kpi.measurement_units` 渲染结构化详情（`?kpiView=&unit=&metric=`），组件拆到 `components/task-detail/kpi/`。样例包新增 `KPI_047_Task_Result_Tab_UMF_20261226.zip`，E2E 新增规则详情完整路径并修正 046 的入口断言。
 
 ## 技术上下文
 
@@ -94,10 +94,10 @@ web/
 │   ├── layouts/MainLayout.tsx         # 删除 KPI 结果标题项
 │   ├── utils/taskDetailFilters.ts     # TaskDetailTab 增加 kpi；kpiView / unit / metric 参数
 │   ├── api/kpi046.ts                  # 新增指标分页、时间线、趋势、key 封装
-│   ├── pages/TaskDetailPage.tsx       # 增加 kpi 页签，删除入口卡片
+│   ├── pages/TaskDetailPage.tsx       # 移除 KPI 页签，统一规则列表进入规则详情
 │   ├── pages/MeasurementUnitsPage.tsx # 指标表增加关键列与操作
 │   ├── pages/TaskKpiResultPage.tsx    # 删除（含测试）
-│   ├── pages/TaskDetailPage.test.tsx # 改：KPI 页签、入口卡片删除
+│   ├── pages/TaskDetailPage.test.tsx # 改：KPI 页签移除、规则详情入口保留
 │   └── components/task-detail/kpi/
 │       ├── TaskKpiPanel.tsx           # 状态、分段、单元切换
 │       ├── KpiConclusionBar.tsx
@@ -110,7 +110,7 @@ web/
 │       └── KpiMetricEvidenceDrawer.tsx
 └── e2e/
     ├── kpi-047-task-result-tab.spec.ts  # 新
-    ├── kpi-046-units-result.spec.ts     # 入口断言改为页签
+    ├── kpi-046-units-result.spec.ts     # 入口断言改为规则详情
     ├── start-backend-046.sh             # 同时生成 047 样例包
     └── ../playwright.config.ts          # testMatch 覆盖 046/047
 
@@ -133,14 +133,14 @@ tests/
 1. **判定与序列同源**：`reader.read_unit_rows()` 一次解析单元选中文件 → `window.resolve_window()` → 评估器判定并落盘 `window_*`；序列接口重新读取源文件后用同一窗口函数过滤，保证首屏与趋势口径一致。
 2. **结果版本即缓存版本**：`generated_at` 由评估器每次运行写入，缓存文件携带 `result_version`，评估器清空 `cache/`，读取校验版本；不新增任何版本表或逐点存储。
 3. **首屏一次请求**：summary 内嵌 `alerts`，单元切换只拉 `.../metrics`；时间线与趋势按需加载；关键指标卡的迷你走势按指标请求小时粒度趋势（命中缓存，并发请求）。
-4. **地址栏是唯一状态源**：页签、视图、单元、指标都写入查询参数；刷新、前进后退、从告警行进入趋势都靠参数还原。
+4. **地址栏是唯一状态源**：规则详情视图、单元、指标都写入查询参数；刷新、前进后退、从告警行进入趋势都靠参数还原。
 5. **状态色沿用**：pass 绿、warn 黄、fail 红、error 灰、skip 蓝；不可靠用现有 `unreliable` 色。
 
 ## 需求追踪
 
 | 规格 | 落点 | 里程碑 |
 | --- | --- | --- |
-| FR-001～005 页签、地址栏、六种状态、分段 | `taskDetailFilters.ts`、`TaskDetailPage`、`TaskKpiPanel` | M5 |
+| FR-001～005 规则详情路由、地址栏、六种状态、分段 | `taskDetailFilters.ts`、`TaskDetailPage`、`TaskKpiPanel` | M5 |
 | FR-006～010 结论条、单元切换、失败与告警 | `KpiTaskSummary.alerts`、`KpiConclusionBar`、`KpiAlertsSection` | M2 / M5 |
 | FR-011、019、023～025 关键指标 | `key_metric`、`KpiMetric.key`、`KpiKeyMetricCards`、基础数据页操作 | M1 / M5 |
 | FR-012、017、018、022 判定指标表、证据、仅展示、已忽略计数 | `KpiUnitMetricPage`、`KpiJudgedMetricsTable`、`KpiMetricEvidenceDrawer` | M3 / M5 |
@@ -161,7 +161,7 @@ tests/
 | M2 评估器 | 去对象、按窗口评估、`KpiMetricResult` 扩展、summary `alerts`、`task_summary`、`rule_version 10.0.0`、清缓存 | `test_kpi_evaluator`：SC-003/009/010 的数据层断言；CLI 与 API 一致 |
 | M3 序列与接口 | `series.py`、`series_cache.py`、`results.py`、`api/kpi.py`；错误码 | `test_kpi_series`、`test_kpi_results_api`：SC-002/004/005/006、409/410 |
 | M4 样例包 | `build_kpi_047_fixture`；看护测试 | 固定时间戳、幂等、既有样例不变 |
-| M5 前端 | 删除独立页；页签与地址栏；概览组件；趋势组件；基础数据页关键操作；`kpi046.ts` | Vitest 组件测试；`web-build` |
+| M5 前端 | 删除独立页；规则详情与地址栏；概览组件；趋势组件；基础数据页关键操作；`kpi046.ts` | Vitest 组件测试；`web-build` |
 | M6 E2E、报告与文档 | `kpi-047` E2E、修正 046 入口、launcher、`testMatch`；报告 KPI 段落改读 10.0.0 摘要；更新 `docs/architecture.md`、`docs/data-model.md`、`docs/design/DESIGN.md`（如需） | `build.py e2e`；lint / test / verify 全绿 |
 | M7 真实包验收 | `tools/verify_real_package.py` 隔离目录运行 | SHA-256 前后一致；窗口与不可靠计数与源文件一致 |
 

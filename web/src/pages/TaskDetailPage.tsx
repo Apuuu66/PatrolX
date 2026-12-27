@@ -6,7 +6,6 @@ import {
   type PreparationItem,
   type RuleStatus,
 } from "../api/http";
-import { TaskKpiPanel } from "../components/task-detail/kpi/TaskKpiPanel";
 import { EmptyState, LoadErrorState, PageSkeleton } from "../components/PageState";
 import { DensitySegmented } from "../components/DensitySegmented";
 import { useTableDensity } from "../hooks/useTableDensity";
@@ -272,18 +271,6 @@ export function TaskDetailPage() {
         activeKey={filters.tab === "rules" ? "" : filters.tab}
         onChange={handleTabChange}
         items={[
-          {
-            key: "kpi",
-            label: "KPI 巡检",
-            children: (
-              <TaskKpiPanel
-                taskId={taskId}
-                taskStatus={task.status}
-                filters={filters}
-                updateFilters={updateFilters}
-              />
-            ),
-          },
           {
             key: "logs",
             label: "执行日志",

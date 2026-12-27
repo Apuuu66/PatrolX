@@ -4,7 +4,7 @@ import path from "node:path";
 import { resolveEvidenceRoot } from "./evidence-root";
 
 /**
- * 047 用户路径：任务详情 KPI 页签承载唯一结果入口，
+ * 047 用户路径：KPI 规则详情承载结构化结果入口，
  * 配置测量单元资产后直接查看概览、告警、趋势与多单元状态。
  */
 const RUN_ROOT = path.join(resolveEvidenceRoot({ create: false }), "e2e", "kpi046");
@@ -58,7 +58,7 @@ async function openTaskByName(page: Page, name: string): Promise<string> {
   const row = page.locator("tr", { hasText: name }).first();
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "详情" }).click();
-  await expect(page.getByRole("tab", { name: "KPI 巡检" })).toBeVisible();
+  await expect(page.getByText("kpi.measurement_units")).toBeVisible();
   return new URL(page.url()).pathname.split("/").pop() ?? "";
 }
 
@@ -175,7 +175,7 @@ async function configureMetric(
   }
 }
 
-test("KPI 巡检结果并入任务详情并支持概览与趋势", async ({ page }) => {
+test("KPI 规则详情支持概览与趋势", async ({ page }) => {
   expect(existsSync(HARNESS_PATH), "047 E2E harness 必须由后端 launcher 生成").toBe(true);
   const harness = JSON.parse(readFileSync(HARNESS_PATH, "utf-8")) as Harness;
   expect(existsSync(harness.fixture_047)).toBe(true);
@@ -248,8 +248,8 @@ test("KPI 巡检结果并入任务详情并支持概览与趋势", async ({ page
   await rerunAndWait(page, taskName);
   await openTaskByName(page, taskName);
 
-  await page.getByRole("tab", { name: "KPI 巡检" }).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}\\?view=kpi`));
+  await page.locator("tr", { hasText: "kpi.measurement_units" }).getByRole("button", { name: "详情" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}/rules/kpi.measurement_units`));
   await expect(page.getByTestId("task-kpi-panel")).toBeVisible();
   await expect(page.getByTestId("task-kpi-entry")).toHaveCount(0);
   const conclusion = page.getByTestId("kpi-conclusion-bar");
@@ -298,13 +298,13 @@ test("KPI 巡检结果并入任务详情并支持概览与趋势", async ({ page
   await expect(page.getByTestId("kpi-trend-view")).toBeVisible();
 });
 
-test("访客可直接查看任务详情中的 KPI 结果", async ({ page }) => {
+test("访客可直接查看 KPI 规则详情", async ({ page }) => {
   expect(existsSync(HARNESS_PATH), "047 E2E harness 必须由后端 launcher 生成").toBe(true);
   const harness = JSON.parse(readFileSync(HARNESS_PATH, "utf-8")) as Harness;
   const taskName = path.basename(harness.fixture_047).replace(/\.zip$/i, "");
   const taskId = `task-${taskName.toLowerCase()}`;
 
-  await page.goto(`/tasks/${taskId}?view=kpi`);
+  await page.goto(`/tasks/${taskId}/rules/kpi.measurement_units`);
   await expect(page.getByTestId("task-kpi-panel")).toBeVisible();
   await expect(page.getByTestId("kpi-conclusion-bar")).toBeVisible();
   await expect(page.getByText("登录后查看 KPI 巡检结果")).toHaveCount(0);

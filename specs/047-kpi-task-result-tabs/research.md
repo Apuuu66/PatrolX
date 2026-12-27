@@ -57,7 +57,7 @@
 
 ### D7 前端：页签 + 分段，地址栏表达全部状态
 
-- **决策**：`TaskDetailTab` 增加 `"kpi"`；查询参数 `view=kpi&kpiView=overview|trend&unit=<unit_code>&metric=<metric_id>`（`kpiView` 缺省 `overview`；`unit`、`metric` 只在趋势视图写入）。删除路由 `/tasks/:taskId/kpi`、`TaskKpiResultPage.tsx` 及其测试、`MainLayout` 标题项与 `task-kpi-entry` 卡片。
+- **决策**：复用既有规则详情路由 `/tasks/:taskId/rules/kpi.measurement_units`；查询参数 `kpiView=overview|trend&unit=<unit_code>&metric=<metric_id>`（`kpiView` 缺省 `overview`；`unit`、`metric` 只在趋势视图写入）。删除路由 `/tasks/:taskId/kpi`、`TaskKpiResultPage.tsx` 及其测试、`MainLayout` 标题项、`task-kpi-entry` 卡片和任务详情 `kpi` 页签。
 - 组件拆分（`web/src/components/task-detail/kpi/`）：`TaskKpiPanel`（六种状态 + 分段 + 单元切换）、`KpiConclusionBar`、`KpiAlertsSection`、`KpiKeyMetricCards`、`KpiJudgedMetricsTable`、`KpiCollapsedSections`（仅展示指标 / 采样概况）、`KpiSamplingTimeline`、`KpiTrendView`（选择器、`KpiTrendChart`、日健康度、按天汇总）、`KpiMetricEvidenceDrawer`。ECharts 使用项目已有的 `lib/echarts` 按需引入；现有 `MetricTrendChart` 面向规则指标契约，不复用。
 - 测量单元基础数据页：指标表增加“关键”列与“标记关键 / 取消关键”操作；`已忽略` 行禁用关键操作。
 - 数据获取沿用页面内 `useEffect` + `kpi046.ts` 封装的方式，不引入新的数据层。
@@ -67,7 +67,7 @@
 - **决策**：`make_real_package.py` 新增 `build_kpi_047_fixture` → `KPI_047_Task_Result_Tab_UMF_20261226.zip`（UMF，固定时间戳 2026-12-26 09:00，幂等）：
   - `Call_Session_5_0`（15 分钟，2026-12-11 00:00 → 12-20 23:45，960 行）：`Call Requests(times)`（关键，阈值 `above 800 告警 / 1000 失败`，窗口内 1 个失败周期，5 天前 1 个失败周期用于 SC-003）、`Call Success Rate(%)`（`below 99.9 告警 / 99 失败`，窗口内 1 个告警）、`Call Failure Responses(times)`（`above 0 失败`，全 0）、`Unused DC Requests(times)`（全 0，用于“忽略”）、`CPU Usage(%)` 与 `Memory Usage(MB)`（无阈值，仅展示）；窗口内 2 行不可靠（原因 `4(Service startup)`、`68(...)`），窗口外 1 行不可靠。
   - `Media_Metric_Unit`（1440 分钟，3 行，其中 1 行失败）：验证 SC-009 与多单元切换。
-- E2E：新增 `web/e2e/kpi-047-task-result-tab.spec.ts`（通过 API 准备基础数据：确认候选、设阈值、标记关键、忽略；上传运行；UI 走“任务列表 → 任务详情 → KPI 巡检 → 概览断言 → 趋势 → 刷新保持 → 返回概览”）。`kpi-046-units-result.spec.ts` 保留基础数据路径，但把入口断言从 `task-kpi-entry` 改为 KPI 页签。`start-backend-046.sh` 同时生成 047 样例包并写入 `harness.json`；`playwright.config.ts` 的 `testMatch` 扩为 `kpi-04[67]-*.spec.ts`。
+- E2E：新增 `web/e2e/kpi-047-task-result-tab.spec.ts`（通过 API 准备基础数据：确认候选、设阈值、标记关键、忽略；上传运行；UI 走“任务列表 → 任务详情 → KPI 规则详情 → 概览断言 → 趋势 → 刷新保持 → 返回概览”）。`kpi-046-units-result.spec.ts` 保留基础数据路径，但把入口断言从 `task-kpi-entry` 改为 KPI 规则详情。`start-backend-046.sh` 同时生成 047 样例包并写入 `harness.json`；`playwright.config.ts` 的 `testMatch` 扩为 `kpi-04[67]-*.spec.ts`。
 
 ### D9 不做的事（与规格一致，记录以防回潮）
 

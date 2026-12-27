@@ -22,6 +22,8 @@ import type { AlarmFlappingMetadata } from "../components/AlarmFlappingPanel";
 import type { AlarmRecurrenceMetadata } from "../components/AlarmRecurrencePanel";
 import { CopyTextButton } from "../components/CopyTextButton";
 import { getStatusTextColor } from "../utils/statusTextColors";
+import { useTaskDetailFilters } from "../hooks/useTaskDetailFilters";
+import { TaskKpiPanel } from "../components/task-detail/kpi/TaskKpiPanel";
 import { PageHeader } from "../components/PageHeader";
 import { FindingItem } from "../components/FindingItem";
 import { EmptyState, LoadErrorState, PageSkeleton } from "../components/PageState";
@@ -32,6 +34,8 @@ import { getRuleCategoryLabel } from "../utils/ruleCategories";
 /** 重跑状态轮询间隔与上限（FR-023）。 */
 const RERUN_POLL_INTERVAL_MS = 1500;
 const RERUN_POLL_TIMEOUT_MS = 120_000;
+
+const KPI_RULE_CODE = "kpi.measurement_units";
 
 const AlarmActiveStatePanel = lazy(() =>
   import("../components/AlarmActiveStatePanel").then((module) => ({ default: module.AlarmActiveStatePanel })),
@@ -72,6 +76,7 @@ export function RuleDetailPage() {
   const { taskId = "", ruleCode = "" } = useParams();
   const navigate = useNavigate();
   const { message } = App.useApp();
+  const { filters, updateFilters } = useTaskDetailFilters();
   const [result, setResult] = useState<RuleResult | null>(null);
   const [meta, setMeta] = useState<InspectorInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -161,6 +166,58 @@ export function RuleDetailPage() {
       if (mountedRef.current) setRerunning(false);
     }
   }, [isHistorical, message, refreshResult, rerunning, result, ruleCode, taskId]);
+
+  if (ruleCode === KPI_RULE_CODE) {
+    return (
+      <div className="rule-detail-page kpi-rule-detail-page">
+        <Breadcrumb
+          className="task-detail-breadcrumb"
+          items={[
+            { title: <Link to="/tasks">巡检任务</Link> },
+            { title: <Link to={`/tasks/${taskId}`}>任务详情</Link> },
+            { title: "KPI 测量单元规则结果" },
+          ]}
+        />
+        <Card
+          className="conclusion-hero rule-detail-panel kpi-rule-header"
+          data-testid="kpi-rule-detail-header"
+        >
+          <PageHeader
+            title="KPI 测量单元规则结果"
+            description={`规则编码：${KPI_RULE_CODE}`}
+            status={
+              result ? (
+                <Space size={8} wrap>
+                  <RuleStatusTag status={result.status} skipReason={result.skip_reason} />
+                  <SeverityTag severity={result.severity} variant="plain" />
+                </Space>
+              ) : null
+            }
+            actions={
+              <Button
+                icon={<RedoOutlined />}
+                loading={rerunning}
+                disabled={rerunning || isHistorical}
+                onClick={() => void rerun()}
+              >
+                {rerunning ? "重跑中…" : "重跑本规则"}
+              </Button>
+            }
+          />
+          {result?.status === "error" && result.summary && (
+            <Alert
+              className="rule-detail-rerun-progress"
+              type="error"
+              showIcon
+              message="KPI 规则执行异常"
+              description={result.summary}
+            />
+          )}
+        </Card>
+        <TaskKpiPanel taskId={taskId} filters={filters} updateFilters={updateFilters} />
+      </div>
+    );
+  }
 
   if (loading && !result) {
     return <PageSkeleton rows={5} />;

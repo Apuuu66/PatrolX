@@ -441,63 +441,22 @@ describe("TaskDetailPage", () => {
     expect(screen.getByText(/archive_corrupt/)).toBeDefined();
   });
 
-  it("任务详情使用 KPI 页签作为唯一结果入口", async () => {
+  it("任务详情不再提供 KPI 页签，KPI 由统一规则结果进入详情", async () => {
     vi.mocked(api.getTask).mockResolvedValue(makeTask());
-    vi.mocked(api.getSystem).mockResolvedValue(makeSystem());
-    setSession("task-detail-test-token", { username: "admin", role: "admin" });
+    vi.mocked(api.getSystem).mockResolvedValue(
+      makeSystem({
+        rules: [makeRule({ code: "kpi.measurement_units", name: "KPI 测量单元巡检", status: "fail" })],
+        summary: makeStats({ total: 1, pass: 0, fail: 1 }),
+      }),
+    );
 
     renderPage();
 
     await waitFor(() => {
       expect(screen.getByTestId("conclusion-hero")).toBeDefined();
     });
+    expect(screen.queryByRole("tab", { name: "KPI 巡检" })).toBeNull();
     expect(screen.queryByTestId("task-kpi-entry")).toBeNull();
-    expect(screen.queryByRole("button", { name: "查看 KPI 巡检结果" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "KPI 巡检" })).toBeDefined();
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("tab", { name: "KPI 巡检" }));
-
-    const panel = await screen.findByTestId("task-kpi-panel");
-    expect(loadKpiTaskResult).toHaveBeenCalledWith("task-001");
-    expect(within(panel).getByTestId("kpi-conclusion-bar")).toBeDefined();
-    expect(within(panel).getByText("2 个指标失败、1 个指标告警")).toBeDefined();
-    expect(within(panel).getByTestId("kpi-alerts-section")).toBeDefined();
-  });
-
-  it("访客可直接查看任务详情中的 KPI 结果", async () => {
-    vi.mocked(api.getTask).mockResolvedValue(makeTask());
-    vi.mocked(api.getSystem).mockResolvedValue(makeSystem());
-    vi.mocked(loadKpiTaskResult).mockResolvedValue(makeKpiSummary());
-    vi.mocked(loadKpiUnitMetrics).mockResolvedValue(makeKpiUnitMetrics());
-    vi.mocked(loadKpiTimeline).mockResolvedValue(makeKpiTimeline());
-
-    renderPage();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("conclusion-hero")).toBeDefined();
-    });
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("tab", { name: "KPI 巡检" }));
-    const panel = await screen.findByTestId("task-kpi-panel");
-    expect(loadKpiTaskResult).toHaveBeenCalledWith("task-001");
-    expect(within(panel).getByTestId("kpi-conclusion-bar")).toBeDefined();
-  });
-
-  it("KPI 结果读取失败时展示错误与重试", async () => {
-    vi.mocked(api.getTask).mockResolvedValue(makeTask());
-    vi.mocked(api.getSystem).mockResolvedValue(makeSystem());
-    setSession("task-detail-test-token", { username: "admin", role: "admin" });
-    vi.mocked(loadKpiTaskResult).mockRejectedValue(new Error("KPI 结果不存在"));
-
-    renderPage();
-
-    await waitFor(() => {
-      expect(screen.getByTestId("conclusion-hero")).toBeDefined();
-    });
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("tab", { name: "KPI 巡检" }));
-    const loadError = await screen.findByTestId("kpi-load-error");
-    expect(loadError.textContent ?? "").toContain("KPI 结果不存在");
+    expect(screen.getByText("kpi.measurement_units")).toBeDefined();
   });
 });

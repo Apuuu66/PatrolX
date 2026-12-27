@@ -49,7 +49,7 @@ async function openTaskByName(page: Page, name: string): Promise<string> {
   const row = page.locator("tr", { hasText: name }).first();
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "详情" }).click();
-  await expect(page.getByRole("tab", { name: "KPI 巡检" })).toBeVisible();
+  await expect(page.getByText("kpi.measurement_units")).toBeVisible();
   return new URL(page.url()).pathname.split("/").pop() ?? "";
 }
 
@@ -96,10 +96,10 @@ test("测量单元从候选确认到阈值判定与证据完整可用", async ({
   await expect(taskRow.getByText("执行中")).toHaveCount(0, { timeout: 60_000 });
   await expect(taskRow.getByText("已完成")).toBeVisible({ timeout: 60_000 });
   await taskRow.getByRole("button", { name: "详情" }).click();
-  await expect(page.getByRole("tab", { name: "KPI 巡检" })).toBeVisible();
+  await expect(page.getByText("kpi.measurement_units")).toBeVisible();
   const taskId = new URL(page.url()).pathname.split("/").pop() ?? "";
   expect(taskId).toBeTruthy();
-  await page.getByRole("tab", { name: "KPI 巡检" }).click();
+  await page.locator("tr", { hasText: "kpi.measurement_units" }).getByRole("button", { name: "详情" }).click();
   await expect(page.getByTestId("task-kpi-panel")).toBeVisible();
   await page.getByText("文件识别摘要").click();
   await expect(page.getByTestId("kpi-file-summary")).toContainText("待确认 7");
@@ -133,7 +133,7 @@ test("测量单元从候选确认到阈值判定与证据完整可用", async ({
   }
 
   await openTaskByName(page, taskName);
-  await page.getByRole("tab", { name: "KPI 巡检" }).click();
+  await page.locator("tr", { hasText: "kpi.measurement_units" }).getByRole("button", { name: "详情" }).click();
   await expect(page.getByTestId("task-kpi-panel")).toBeVisible();
 
   await rerunAndWait(page, taskName);
@@ -151,7 +151,7 @@ test("测量单元从候选确认到阈值判定与证据完整可用", async ({
   await expect(cpuRow).toContainText("warn>=90 fail>=95");
 
   await rerunAndWait(page, taskName);
-  await page.goto(`/tasks/${taskId}?view=kpi`);
+  await page.goto(`/tasks/${taskId}/rules/kpi.measurement_units`);
   await expect(page.getByTestId("kpi-conclusion-bar")).toBeVisible();
   await expect(page.getByTestId("kpi-judged-metrics-table")).toBeVisible();
   const cpuResultRow = page
@@ -198,7 +198,7 @@ test("新建标签并按标签筛选结果", async ({ page }) => {
   await page.goto("/tasks");
   const taskRow = page.locator("tr", { hasText: "KPI_046_Unit_Base_UMF_20261214" }).first();
   await taskRow.getByRole("button", { name: "详情" }).click();
-  await page.getByRole("tab", { name: "KPI 巡检" }).click();
+  await page.locator("tr", { hasText: "kpi.measurement_units" }).getByRole("button", { name: "详情" }).click();
   await expect(page.getByTestId("task-kpi-panel")).toBeVisible();
   await page
     .getByTestId("kpi-judged-metrics-table")

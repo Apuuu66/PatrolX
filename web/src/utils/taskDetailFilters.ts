@@ -2,7 +2,7 @@ import type { RuleStatus } from "../api/http";
 import { STATUS_KEYS, type StatusFilter } from "./taskFilter.ts";
 import type { RuleSortMode } from "./ruleResults.ts";
 
-export type TaskDetailTab = "rules" | "kpi" | "inventory" | "logs" | "report";
+export type TaskDetailTab = "rules" | "inventory" | "logs" | "report";
 export type TaskKpiView = "overview" | "trend";
 
 export interface TaskDetailFilterState {
@@ -27,7 +27,7 @@ export interface TaskDetailFilterChanges {
   kpiMetric?: string | null;
 }
 
-const TABS: TaskDetailTab[] = ["rules", "kpi", "inventory", "logs", "report"];
+const TABS: TaskDetailTab[] = ["rules", "inventory", "logs", "report"];
 const KPI_VIEWS: TaskKpiView[] = ["overview", "trend"];
 
 export function parseTaskDetailFilters(
@@ -60,7 +60,7 @@ export function applyTaskDetailFilters(
     else next.set(key, value);
   };
 
-  const willLeaveKpi = changes.tab === "rules" || changes.tab === "inventory" || changes.tab === "logs" || changes.tab === "report";
+  const willLeaveKpi = changes.tab !== undefined;
   if (changes.tab !== undefined) setValue("view", changes.tab === "rules" ? null : changes.tab);
   if (changes.status !== undefined) setValue("status", changes.status);
   if (changes.category !== undefined) setValue("category", changes.category);
