@@ -126,6 +126,13 @@ def test_unit_maintenance_revision_and_audit(client: TestClient) -> None:
 
 def test_metric_and_threshold_management(client: TestClient) -> None:
     _seed_unit()
+    available = client.get("/api/v1/kpi/metrics", params={"ignored": False})
+    assert available.status_code == 200, available.text
+    assert available.json()["total"] == 1
+    ignored = client.get("/api/v1/kpi/metrics", params={"ignored": True})
+    assert ignored.status_code == 200, ignored.text
+    assert ignored.json()["total"] == 0
+
     metrics = client.get("/api/v1/kpi/units/unit-pod/metrics")
     assert metrics.status_code == 200
     assert metrics.json()["total"] == 1

@@ -108,6 +108,7 @@ def list_unit_metrics(
 def list_metrics(
     *,
     keyword: str | None = None,
+    ignored: bool | None = None,
     tag_id: str | None = None,
     has_threshold: bool | None = None,
     page: int = 1,
@@ -116,6 +117,8 @@ def list_metrics(
     """跨单元指标检索，供阈值维护入口使用。"""
     with session_factory() as session:
         rows = session.scalars(select(KpiMetricRow)).all()
+        if ignored is not None:
+            rows = [row for row in rows if bool(row.ignored) == ignored]
         if has_threshold is not None:
             rows = [row for row in rows if (row.threshold is not None) == has_threshold]
         if tag_id:
