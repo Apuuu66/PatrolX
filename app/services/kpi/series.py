@@ -225,7 +225,12 @@ def build_trend(
             period_statuses = statuses
         else:
             per_period: dict[str, MetricStatus] = defaultdict(lambda: MetricStatus.PASS)
-            rank = {MetricStatus.FAIL: 0, MetricStatus.WARN: 1, MetricStatus.PASS: 2}
+            rank = {
+                MetricStatus.FAIL: 0,
+                MetricStatus.WARN: 1,
+                MetricStatus.PASS: 2,
+                MetricStatus.NOT_JUDGED: 3,
+            }
             for row in bucket_rows:
                 current_status = sample_status(row)
                 if rank[current_status] < rank[per_period[row.start_time]]:

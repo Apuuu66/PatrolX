@@ -172,6 +172,32 @@ def test_timeline_and_trend_use_unit_code_and_task_level_daily_judgment(tmp_path
     ]
 
 
+def test_hourly_trend_handles_not_judged_metric() -> None:
+    """无阈值指标按小时聚合时保持未判定，不因状态 rank 缺失失败。"""
+    start = datetime(2026, 12, 20, 23, 0)
+    from app.services.kpi.reader import UnitRow
+
+    row = UnitRow(
+        path="kpi/a.csv",
+        start_time=start.isoformat(timespec="seconds"),
+        start_at=start,
+        end_time=start.replace(minute=15).isoformat(timespec="seconds"),
+        period_minutes=15,
+        unreliable=False,
+        cause="",
+        values={"m-display": 10.0},
+    )
+    display = _metric("m-display", "Memory Usage(MB)")
+
+    trend = build_trend([row], [row], display, unit_code="unit-a", active_metrics=[display])
+
+    assert trend.unit_code == "unit-a"
+    assert trend.hourly[0].status is MetricStatus.NOT_JUDGED
+    assert trend.hourly[0].fail_periods == 0
+    assert trend.hourly[0].warn_periods == 0
+    assert trend.hourly[0].pass_periods == 0
+
+
 def test_result_reader_uses_configured_output_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """结果读取必须使用 settings.output，而不是进程工作目录下的相对 output。"""
     from app.core.config import settings
