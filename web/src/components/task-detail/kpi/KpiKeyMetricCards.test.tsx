@@ -53,15 +53,36 @@ describe("KpiKeyMetricCards", () => {
     vi.mocked(loadKpiTrend).mockResolvedValue(makeTrend());
   });
 
-  it("只渲染关键指标并按失败优先排序", async () => {
+  it("按失败、成功率、失败响应的业务优先级选择关键指标", async () => {
     render(
       <KpiKeyMetricCards
         taskId="task-001"
         unitCode="call-session"
         metrics={[
-          makeMetric({ metric_id: "m-pass", display_name: "Call Success Rate(%)", status: "pass" }),
-          makeMetric({ metric_id: "m-pending", display_name: "CPU Usage(%)", status: "pending_config" }),
-          makeMetric({ metric_id: "m-ignored", key: false, display_name: "Unused Requests(times)" }),
+          makeMetric({
+            metric_id: "m-request",
+            display_name: "Number of Requests(times)",
+            column_name: "Number of Requests(times)",
+            status: "pass",
+          }),
+          makeMetric({
+            metric_id: "m-rate",
+            display_name: "Media Resource Creation Success Rate(%)",
+            column_name: "Media Resource Creation Success Rate(%)",
+            status: "pass",
+          }),
+          makeMetric({
+            metric_id: "m-failure",
+            display_name: "Number of Failure Responses to Media Resource Creation Requests(times)",
+            column_name: "Number of Failure Responses to Media Resource Creation Requests(times)",
+            status: "fail",
+          }),
+          makeMetric({
+            metric_id: "m-unreliable",
+            display_name: "DC Resource Update Success Rate(%)",
+            column_name: "DC Resource Update Success Rate(%)",
+            status: "unreliable",
+          }),
         ]}
         onOpenTrend={vi.fn()}
         onShowEvidence={vi.fn()}
@@ -69,11 +90,14 @@ describe("KpiKeyMetricCards", () => {
     );
 
     const cards = await screen.findByTestId("kpi-key-metric-cards");
-    expect(cards.textContent).toContain("Call Success Rate(%)");
-    expect(cards.textContent).toContain("CPU Usage(%)");
-    expect(cards.textContent).not.toContain("Unused Requests(times)");
-    expect(screen.getAllByTestId(/^kpi-key-/)[0].textContent).toContain("Call Success Rate(%)");
-    expect(loadKpiTrend).toHaveBeenCalledTimes(2);
+    expect(cards.textContent).toContain("Media Resource Creation Success Rate(%)");
+    expect(cards.textContent).toContain("Number of Failure Responses to Media Resource Creation Requests(times)");
+    expect(cards.textContent).toContain("Number of Requests(times)");
+    expect(cards.textContent).not.toContain("DC Resource Update Success Rate(%)");
+    expect(screen.getAllByTestId(/^kpi-key-/)[0].textContent).toContain(
+      "Number of Failure Responses to Media Resource Creation Requests(times)",
+    );
+    expect(loadKpiTrend).toHaveBeenCalledTimes(3);
   });
 
   it("关键卡片提供证据和趋势入口", async () => {

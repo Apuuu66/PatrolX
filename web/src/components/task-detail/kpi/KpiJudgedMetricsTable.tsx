@@ -1,4 +1,4 @@
-import { Button, Card, Select, Space, Table, Tag, Typography } from "antd";
+import { Button, Card, Select, Space, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo, useState } from "react";
 import type { KpiMetricResult, MetricStatus } from "../../../api/kpi046";
@@ -88,13 +88,15 @@ export function KpiJudgedMetricsTable({ ignoredCount, loading, metrics, tags, on
   return (
     <Card
       title={(
-        <Space size={8}>
-          <span>全部判定指标</span>
-          {ignoredCount > 0 && <Typography.Text type="secondary">已忽略 {ignoredCount} 个</Typography.Text>}
-        </Space>
+        <span className="kpi-card-title">
+          全部判定指标
+          <span className="kpi-count-badge">{metrics.length} 项</span>
+          {metrics.every((metric) => metric.status === "pass") && <span className="kpi-safe-pill">全部通过</span>}
+        </span>
       )}
       className="task-detail-panel"
       data-testid="kpi-judged-metrics-table"
+      extra={<span className="kpi-card-extra">{ignoredCount > 0 ? `已忽略 ${ignoredCount} 个 · ` : ""}状态优先 · 失败 → 告警 → 不可靠 → 通过</span>}
     >
       <Space className="kpi-table-filter" style={{ marginBottom: 12 }} wrap>
         <Select

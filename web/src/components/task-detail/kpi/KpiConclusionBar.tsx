@@ -1,65 +1,89 @@
-import { Card, Collapse, Flex, Tag, Typography } from "antd";
-import type { KpiTaskSummary } from "../../../api/kpi046";
+import { Card, Typography } from "antd";
+import type { KpiTaskSummary, KpiTaskSummaryUnit } from "../../../api/kpi046";
 import { formatKpiTime } from "./kpiDisplay";
 
-const TASK_STATUS_META: Record<string, { label: string; color: string }> = {
-  pass: { label: "整体通过", color: "green" },
-  warn: { label: "整体告警", color: "gold" },
-  fail: { label: "整体失败", color: "red" },
-  no_data: { label: "无 KPI 数据", color: "default" },
-  skip: { label: "已跳过", color: "blue" },
+const TASK_STATUS_META: Record<string, { label: string; className: string; text: string }> = {
+  pass: { label: "整体通过", className: "pass", text: "本次判定范围内无失败、无告警" },
+  warn: { label: "整体告警", className: "warn", text: "存在告警指标，请按严重程度确认" },
+  fail: { label: "整体失败", className: "fail", text: "存在失败指标，请立即关注失败项" },
+  no_data: { label: "无 KPI 数据", className: "no-data", text: "本次任务没有可判定的 KPI 数据" },
+  skip: { label: "已跳过", className: "skip", text: "本任务未执行 KPI 巡检" },
 };
 
-export function KpiConclusionBar({ summary }: { summary: KpiTaskSummary }) {
+type Props = {
+  summary: KpiTaskSummary;
+  unit?: KpiTaskSummaryUnit | null;
+};
+
+export function KpiConclusionBar({ summary, unit }: Props) {
   const status = TASK_STATUS_META[summary.rule_status] ?? TASK_STATUS_META.no_data;
-  const conclusion =
-    summary.rule_status === "pass"
-      ? "本次判定范围内无失败、无告警"
-      : `${summary.fail_metrics} 个指标失败、${summary.warn_metrics} 个指标告警`;
-  const counts = [
-    `失败 ${summary.fail_metrics} / 判定 ${summary.judged_metrics}`,
-    `告警 ${summary.warn_metrics} / 判定 ${summary.judged_metrics}`,
-    `判定 ${summary.judged_metrics} / ${summary.judged_metrics + summary.display_only_metrics}`,
-    `不可靠 ${summary.unreliable_rows} / ${summary.sample_rows}`,
+  const judged = unit?.judged_metrics ?? summary.judged_metrics;
+  const displayOnly = unit?.display_only_metrics ?? summary.display_only_metrics;
+  const sampleRows = unit?.sample_rows ?? summary.sample_rows;
+  const unreliable = unit?.unreliable_rows ?? summary.unreliable_rows;
+  const statusCards = [
+    {
+      label: "失败指标",
+      value: unit?.fail_metrics ?? summary.fail_metrics,
+      hint: (unit?.fail_metrics ?? summary.fail_metrics) === 0 ? "失败必须为 0" : "达到失败阈值",
+      className: "fail",
+    },
+    {
+      label: "告警指标",
+      value: unit?.warn_metrics ?? summary.warn_metrics,
+      hint: (unit?.warn_metrics ?? summary.warn_metrics) === 0 ? "无阈值命中" : "达到告警阈值",
+      className: "warn",
+    },
+    {
+      label: "业务判定",
+      value: judged,
+      hint: `共 ${judged + displayOnly} 个可展示指标`,
+      className: "judged",
+    },
+    {
+      label: "不可靠",
+      value: unreliable,
+      hint: "保留证据，不影响业务结论",
+      className: "unreliable",
+    },
+    {
+      label: "采样范围",
+      value: sampleRows,
+      hint: `共 ${summary.counts?.files_matched ?? 0} 个匹配文件`,
+      className: "sample",
+    },
   ];
 
   return (
-    <Card
-      className="task-detail-panel"
-      data-testid="kpi-conclusion-bar"
-      styles={{ body: { paddingInline: 20 } }}
-    >
-      <Flex align="center" justify="space-between" gap={16} wrap>
-        <Flex align="center" gap={12} wrap>
-          <Tag color={status.color}>{status.label}</Tag>
-          <Typography.Text strong>{conclusion}</Typography.Text>
-          {counts.map((count) => (
-            <Typography.Text key={count} type="secondary">
-              {count}
-            </Typography.Text>
-          ))}
-        </Flex>
-        <Typography.Text type="secondary">
-          {formatKpiTime(summary.window_start)} – {formatKpiTime(summary.window_end)}
+    <Card className="task-detail-panel kpi-conclusion-hero" data-testid="kpi-conclusion-bar">
+      <div className="kpi-conclusion-head">
+        <div className="kpi-conclusion-title">
+          <h1>KPI 巡检结果</h1>
+          <span className={`kpi-status-pill ${status.className}`}>
+            <i aria-hidden />
+            {status.label}
+          </span>
+        </div>
+        <Typography.Text type="secondary" className="kpi-conclusion-meta">
+          网元类型 {summary.network_element_type || "—"}
+          {unit ? ` · 测量单元 ${unit.name}` : ""}
+          {unit ? ` · ${unit.period_minutes} 分钟周期` : ""}
+          · {formatKpiTime(unit?.window_start ?? summary.window_start)} – {formatKpiTime(unit?.window_end ?? summary.window_end)}
         </Typography.Text>
-      </Flex>
-      <Collapse
-        ghost
-        className="kpi-file-collapse"
-        items={[
-          {
-            key: "files",
-            label: "文件识别摘要",
-            children: (
-              <Typography.Text data-testid="kpi-file-summary">
-                匹配单元 {summary.counts?.matched_units ?? 0} · 匹配文件 {summary.counts?.files_matched ?? 0} · 待确认{" "}
-                {summary.counts?.files_pending_candidate ?? 0} · 新识别测量单元 {summary.counts?.new_candidates ?? 0} · 新登记指标{" "}
-                {summary.counts?.new_metrics ?? 0}
-              </Typography.Text>
-            ),
-          },
-        ]}
-      />
+        <div className="kpi-conclusion-rule">
+          <code>rule: kpi.measurement_units</code>
+          <span>由任务规则结果承载，不单独创建页签</span>
+        </div>
+      </div>
+      <div className="kpi-status-cards" data-testid="kpi-status-cards">
+        {statusCards.map((card) => (
+          <div key={card.label} className={`kpi-status-card ${card.className}`}>
+            <span className="kpi-status-label">{card.label}</span>
+            <strong>{card.value}</strong>
+            <span className="kpi-status-hint">{card.hint}</span>
+          </div>
+        ))}
+      </div>
     </Card>
   );
 }

@@ -95,6 +95,50 @@ describe("KpiTrendView", () => {
     expect(screen.getByTestId("kpi-daily-summary").textContent).toContain("2026-12-20");
   });
 
+  it("默认选择成功率而非不可靠或请求数指标", async () => {
+    const onMetricChange = vi.fn();
+    render(
+      <KpiTrendView
+        taskId="task-001"
+        unit={unit}
+        metrics={[
+          makeMetric({
+            metric_id: "m-unreliable-rate",
+            display_name: "DC Resource Update Success Rate(%)",
+            column_name: "DC Resource Update Success Rate(%)",
+            status: "unreliable",
+            threshold: { comparison: "below", warn_value: 99, fail_value: 98, revision: 1 },
+          }),
+          makeMetric({
+            metric_id: "m-request",
+            display_name: "Number of Requests(times)",
+            column_name: "Number of Requests(times)",
+            status: "pass",
+            key: true,
+          }),
+          makeMetric({
+            metric_id: "m-rate",
+            display_name: "Media Resource Creation Success Rate(%)",
+            column_name: "Media Resource Creation Success Rate(%)",
+            status: "pass",
+            threshold: { comparison: "below", warn_value: 99, fail_value: 98, revision: 1 },
+          }),
+        ]}
+        metricId={null}
+        periodMinutes={15}
+        onMetricChange={onMetricChange}
+      />,
+    );
+
+    await waitFor(() => expect(onMetricChange).toHaveBeenCalledWith("m-rate"));
+    await waitFor(() => expect(loadKpiTrend).toHaveBeenCalledWith(
+      "task-001",
+      "call-session",
+      "m-rate",
+      { granularity: "hour", aggregation: "min" },
+    ));
+  });
+
   it("周期不少于 60 分钟时强制原始周期", async () => {
     render(
       <KpiTrendView

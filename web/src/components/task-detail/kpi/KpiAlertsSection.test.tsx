@@ -32,6 +32,6 @@ describe("KpiAlertsSection", () => {
 
   it("无失败告警时展示明确文案", () => {
     render(<KpiAlertsSection alerts={[]} onOpenTrend={vi.fn()} />);
-    expect(screen.getByText("本次判定范围内无失败、无告警")).toBeDefined();
+    expect(screen.getByText("最近两天未发现失败或告警")).toBeDefined();
   });
 });

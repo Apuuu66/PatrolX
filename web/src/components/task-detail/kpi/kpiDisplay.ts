@@ -1,4 +1,6 @@
-import type { MetricStatus } from "../../../api/kpi046";
+import type { KpiMetricResult, MetricStatus } from "../../../api/kpi046";
+
+type KpiMetricLike = Pick<KpiMetricResult, "display_name" | "key" | "status">;
 
 export const KPI_STATUS_META: Record<string, { label: string; color: string }> = {
   pass: { label: "通过", color: "green" },
@@ -61,4 +63,21 @@ export function sortUnitsByWorst<T extends { status: string }>(units: T[]): T[] 
   return [...units].sort(
     (left, right) => (KPI_STATUS_ORDER[left.status] ?? 9) - (KPI_STATUS_ORDER[right.status] ?? 9) || left.status.localeCompare(right.status),
   );
+}
+
+export function selectPreferredKpiMetric<T extends KpiMetricLike>(metrics: T[]): T | null {
+  const namePriority = (metric: T): number => {
+    const name = metric.display_name.toLowerCase();
+    if (metric.status === "fail") return 0;
+    if (metric.status === "warn") return 1;
+    if (name.includes("success rate")) return 2;
+    if (name.includes("failure")) return 3;
+    if (metric.key) return 4;
+    if (metric.status === "pass") return 5;
+    return 6;
+  };
+  return [...metrics]
+    .filter((metric) => metric.status !== "unreliable" && metric.status !== "not_judged")
+    .sort((left, right) => namePriority(left) - namePriority(right)
+      || left.display_name.localeCompare(right.display_name))[0] ?? null;
 }

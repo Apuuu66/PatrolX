@@ -1,4 +1,5 @@
 import { Button, Card, Table, Tag, Typography } from "antd";
+import { CheckCircleFilled } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { KpiAlertItem } from "../../../api/kpi046";
 import { formatKpiThreshold, formatKpiTime, formatKpiValue, kpiStatusMeta } from "./kpiDisplay";
@@ -20,12 +21,7 @@ export function KpiAlertsSection({ alerts, onOpenTrend }: Props) {
       },
     },
     { title: "指标", dataIndex: "display_name", key: "display_name" },
-    {
-      title: "单元",
-      dataIndex: "unit_name",
-      key: "unit_name",
-      ellipsis: true,
-    },
+    { title: "单元", dataIndex: "unit_name", key: "unit_name", ellipsis: true },
     {
       title: "最差值",
       dataIndex: "worst_value",
@@ -61,9 +57,27 @@ export function KpiAlertsSection({ alerts, onOpenTrend }: Props) {
   ];
 
   return (
-    <Card title="失败与告警" className="task-detail-panel" data-testid="kpi-alerts-section">
+    <Card
+      title={(
+        <span className="kpi-card-title">
+          失败与告警
+          {alerts.length === 0 && <span className="kpi-safe-pill">无风险</span>}
+        </span>
+      )}
+      className="task-detail-panel"
+      data-testid="kpi-alerts-section"
+      extra={alerts.length === 0 ? undefined : <span className="kpi-card-extra">按严重程度优先展示</span>}
+    >
       {alerts.length === 0 ? (
-        <Typography.Text type="secondary">本次判定范围内无失败、无告警</Typography.Text>
+        <div className="kpi-empty-alert" data-testid="kpi-alerts-empty">
+          <CheckCircleFilled />
+          <div>
+            <Typography.Text strong>最近两天未发现失败或告警</Typography.Text>
+            <Typography.Text type="secondary">
+              业务成功率保持在阈值内，失败响应为 0；不可靠周期已单独记录。
+            </Typography.Text>
+          </div>
+        </div>
       ) : (
         <Table<KpiAlertItem>
           rowKey={(item) => `${item.unit_code}-${item.metric_id}`}

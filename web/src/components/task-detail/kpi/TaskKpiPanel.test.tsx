@@ -265,7 +265,10 @@ describe("TaskKpiPanel", () => {
     expect(screen.getByTestId("kpi-collapsed-sections")).toBeDefined();
     expect(loadKpiUnitMetrics).toHaveBeenCalledWith("task-001", "call-session", { page: 1, page_size: 200 });
     expect(loadKpiTimeline).toHaveBeenCalledWith("task-001", "call-session");
-    expect(panel.textContent).toContain("失败 1 / 告警 1");
+    expect(panel.textContent).toContain("失败指标");
+    expect(panel.textContent).toContain("告警指标");
+    expect(screen.getByTestId("kpi-summary-sidebar")).toBeDefined();
+    expect(screen.getByTestId("kpi-current-unit-card").textContent).toContain("Call Session");
   });
 
   it("趋势态加载选中的单元与指标", async () => {

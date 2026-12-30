@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Segmented, Space, Spin, Tag, Typography } from "antd";
+import { Alert, Button, Card, Segmented, Spin, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   loadKpiTaskResult,
@@ -16,6 +16,7 @@ import { KpiCollapsedSections } from "./KpiCollapsedSections";
 import { KpiConclusionBar } from "./KpiConclusionBar";
 import { KpiJudgedMetricsTable } from "./KpiJudgedMetricsTable";
 import { KpiKeyMetricCards } from "./KpiKeyMetricCards";
+import { KpiSummarySidebar } from "./KpiSummarySidebar";
 import { KpiTrendView } from "./KpiTrendView";
 
 type Props = {
@@ -149,72 +150,67 @@ export function TaskKpiPanel({ taskId, taskStatus, filters, updateFilters }: Pro
   }
 
   const metrics = metricPage?.items ?? [];
+  const judgedMetrics = metrics.filter((metric) => metric.threshold && metric.status !== "not_judged");
+  const displayOnlyMetrics = metrics.filter((metric) => metric.status === "not_judged");
+  const selectedAlerts = (summary.alerts ?? []).filter((alert) => alert.unit_code === selectedUnit.unit_code);
   const openTrend = (unitCode: string, metricId: string) => {
     updateFilters({ kpiView: "trend", kpiUnit: unitCode, kpiMetric: metricId });
   };
 
   return (
-    <Space direction="vertical" size={16} className="task-kpi-panel" data-testid="task-kpi-panel">
-      <Segmented
-        value={filters.kpiView}
-        onChange={(value) => updateFilters({ kpiView: value as "overview" | "trend" })}
-        options={[{ value: "overview", label: "概览" }, { value: "trend", label: "趋势" }]}
-      />
-
-      <KpiConclusionBar summary={summary} />
-
-      <div className="kpi-unit-switch" data-testid="kpi-unit-switch">
-        {units.map((unit) => {
-          const meta = ({ fail: "red", warn: "gold", pass: "green", unreliable: "volcano", error: "default", skip: "blue" } as Record<string, string>)[unit.status] ?? "default";
-          return (
-            <Button
-              key={unit.unit_code}
-              type={unit.unit_code === selectedUnit.unit_code ? "primary" : "default"}
-              onClick={() => updateFilters({ kpiUnit: unit.unit_code, kpiMetric: null })}
-            >
-              <Space size={6}>
-                <span>{unit.name}</span>
-                <Tag color={meta}>失败 {unit.fail_metrics} / 告警 {unit.warn_metrics}</Tag>
-              </Space>
-            </Button>
-          );
-        })}
-      </div>
-
-      {detailError && <Alert showIcon type="warning" message={detailError} />}
-      {filters.kpiView === "overview" ? (
-        <>
-          <KpiAlertsSection alerts={summary.alerts ?? []} onOpenTrend={openTrend} />
-          <KpiKeyMetricCards
-            taskId={taskId}
-            unitCode={selectedUnit.unit_code}
-            metrics={metrics}
-            onOpenTrend={openTrend}
-            onShowEvidence={() => undefined}
-          />
-          <KpiJudgedMetricsTable
-            ignoredCount={metricPage?.ignored_metrics ?? summary.ignored_metrics}
-            loading={detailLoading}
-            metrics={metrics}
-            tags={Array.from(new Set(metrics.flatMap((metric: KpiMetricResult) => (metric.tags ?? []).map((tag) => tag.name))))}
-            onOpenTrend={(metric) => openTrend(selectedUnit.unit_code, metric.metric_id)}
-          />
-          <KpiCollapsedSections
-            ignoredCount={metricPage?.ignored_metrics ?? summary.ignored_metrics}
-            metrics={metrics}
-            timeline={timeline}
-          />
-        </>
-      ) : (
-        <KpiTrendView
-          taskId={taskId}
-          unit={selectedUnit}
-          metrics={metrics}
-          metricId={filters.kpiMetric}
-          periodMinutes={selectedUnit.period_minutes}
-          onMetricChange={(metricId) => updateFilters({ kpiMetric: metricId })}
+    <div className="task-kpi-panel" data-testid="task-kpi-panel">
+      <KpiConclusionBar summary={summary} unit={selectedUnit} />
+      <div className="kpi-view-switch">
+        <Segmented
+          value={filters.kpiView}
+          onChange={(value) => updateFilters({ kpiView: value as "overview" | "trend" })}
+          options={[{ value: "overview", label: "概览" }, { value: "trend", label: "趋势" }]}
         />
-      )}
-    </Space>
+      </div>
+      <div className="kpi-workspace">
+        <div className="kpi-main">
+          {detailError && <Alert showIcon type="warning" message={detailError} />}
+          {filters.kpiView === "overview" ? (
+            <>
+              <KpiAlertsSection alerts={selectedAlerts} onOpenTrend={openTrend} />
+              <KpiKeyMetricCards
+                taskId={taskId}
+                unitCode={selectedUnit.unit_code}
+                metrics={judgedMetrics}
+                onOpenTrend={openTrend}
+                onShowEvidence={() => undefined}
+              />
+              <KpiJudgedMetricsTable
+                ignoredCount={metricPage?.ignored_metrics ?? summary.ignored_metrics}
+                loading={detailLoading}
+                metrics={judgedMetrics}
+                tags={Array.from(new Set(judgedMetrics.flatMap((metric: KpiMetricResult) => (metric.tags ?? []).map((tag) => tag.name))))}
+                onOpenTrend={(metric) => openTrend(selectedUnit.unit_code, metric.metric_id)}
+              />
+              <KpiCollapsedSections
+                ignoredCount={metricPage?.ignored_metrics ?? summary.ignored_metrics}
+                metrics={displayOnlyMetrics}
+                timeline={timeline}
+              />
+            </>
+          ) : (
+            <KpiTrendView
+              taskId={taskId}
+              unit={selectedUnit}
+              metrics={judgedMetrics}
+              metricId={filters.kpiMetric}
+              periodMinutes={selectedUnit.period_minutes}
+              onMetricChange={(metricId) => updateFilters({ kpiMetric: metricId })}
+            />
+          )}
+        </div>
+        <KpiSummarySidebar
+          summary={summary}
+          units={units}
+          selectedUnit={selectedUnit}
+          onSelectUnit={(unitCode) => updateFilters({ kpiUnit: unitCode, kpiMetric: null })}
+        />
+      </div>
+    </div>
   );
 }

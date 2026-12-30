@@ -53,7 +53,7 @@ describe("KpiJudgedMetricsTable", () => {
       />,
     );
 
-    expect(screen.getByText("已忽略 2 个")).toBeDefined();
+    expect(screen.getByTestId("kpi-judged-metrics-table").textContent).toContain("已忽略 2 个");
     const body = document.querySelector(".ant-table-tbody") as HTMLElement;
     expect(body.textContent).toMatch(/Call Requests.*CPU Usage.*Call Success Rate/);
 

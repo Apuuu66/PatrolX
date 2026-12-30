@@ -394,7 +394,8 @@ describe("RuleDetailPage", () => {
 
     expect(await screen.findByTestId("kpi-rule-detail-header")).toBeDefined();
     const panel = await screen.findByTestId("task-kpi-panel");
-    expect(panel.textContent).toContain("2 个指标失败、1 个指标告警");
+    expect(panel.textContent).toContain("失败指标");
+    expect(panel.textContent).toContain("告警指标");
     expect(screen.queryByTestId("rule-section-evidence")).toBeNull();
     expect(screen.queryByTestId("rule-section-findings")).toBeNull();
     expect(screen.queryByTestId("measurement-inspection-panel")).toBeNull();

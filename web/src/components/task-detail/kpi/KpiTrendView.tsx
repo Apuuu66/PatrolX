@@ -10,7 +10,7 @@ import {
   type TrendAggregation,
   type TrendGranularity,
 } from "../../../api/kpi046";
-import { formatKpiThreshold, formatKpiTime, formatKpiValue, kpiStatusMeta } from "./kpiDisplay";
+import { formatKpiThreshold, formatKpiTime, formatKpiValue, kpiStatusMeta, selectPreferredKpiMetric } from "./kpiDisplay";
 
 type Props = {
   taskId: string;
@@ -36,7 +36,15 @@ export function KpiTrendView({ taskId, unit, metrics, metricId, periodMinutes, o
   const [aggregation, setAggregation] = useState<TrendAggregation>("sum");
   const chartRef = useRef<HTMLDivElement | null>(null);
 
-  const selectedMetric = metrics.find((metric) => metric.metric_id === metricId) ?? metrics[0] ?? null;
+  const selectedMetric = metrics.find((metric) => metric.metric_id === metricId)
+    ?? selectPreferredKpiMetric(metrics);
+  const selectedMetricId = selectedMetric?.metric_id ?? null;
+
+  useEffect(() => {
+    if (metrics.length > 0 && selectedMetricId && metricId !== selectedMetricId) {
+      onMetricChange(selectedMetricId);
+    }
+  }, [metricId, metrics.length, onMetricChange, selectedMetricId]);
 
   useEffect(() => {
     if (selectedMetric) {
