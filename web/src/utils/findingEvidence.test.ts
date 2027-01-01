@@ -22,6 +22,20 @@ describe("parseFindingEvidence", () => {
     );
   });
 
+  it("识别 key=value 等号键值结构（告警规则真实证据格式）", () => {
+    const view = parseFindingEvidence("line_no=30; app_name=MKTHUHCSPW26; alarm_id=135203");
+
+    assert.equal(view?.parts.length, 3);
+    assert.deepEqual(
+      view?.parts.map((part) => ({ label: part.label, value: part.value })),
+      [
+        { label: "line_no", value: "30" },
+        { label: "app_name", value: "MKTHUHCSPW26" },
+        { label: "alarm_id", value: "135203" },
+      ],
+    );
+  });
+
   it("高亮数字、次数与时长", () => {
     const view = parseFindingEvidence("告警次数 12 次，窗口 5 分钟；阈值：80%");
     const highlights = view?.parts.flatMap((part) => part.highlights) ?? [];

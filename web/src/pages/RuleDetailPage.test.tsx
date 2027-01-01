@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { App } from "antd";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -315,8 +316,13 @@ describe("RuleDetailPage", () => {
       screen.getByRole("button", { name: "复制源文件匹配" }),
     ).toBeDefined();
 
-    // 发现条目结构化分行 + 关键数值高亮（FR-012、FR-013）。
+    // 发现默认折叠为一行摘要，展开后才是结构化分行 + 关键数值高亮（FR-012、FR-013）。
     const finding = screen.getByTestId("finding-item");
+    expect(screen.getByTestId("finding-item-toggle").getAttribute("aria-expanded")).toBe("false");
+    expect(finding.textContent).toContain("1051 / UMF核心服务");
+    expect(finding.querySelector('[data-testid="finding-field-source"]')).toBeNull();
+    await userEvent.setup().click(screen.getByTestId("finding-item-toggle"));
+    expect(screen.getByTestId("finding-item-toggle").getAttribute("aria-expanded")).toBe("true");
     expect(finding.querySelector('[data-testid="finding-field-source"]')).not.toBeNull();
     expect(finding.querySelector('[data-testid="finding-field-evidence"]')).not.toBeNull();
     expect(finding.querySelector('[data-testid="finding-field-details"]')).not.toBeNull();
@@ -470,10 +476,13 @@ describe("RuleDetailPage", () => {
     renderPage("alarm.active_state");
 
     await waitFor(() => {
-      expect(screen.getByTestId("rule-section-evidence").textContent).toContain("最高严重级");
+      expect(screen.getByTestId("alarm-rule-overview").textContent).toContain("3");
     });
+    const overview = screen.getByTestId("alarm-rule-overview").textContent ?? "";
+    expect(overview).toContain("活动告警");
+    expect(overview).toContain("紧急");
+    expect(overview).toContain("按数据末刻实时判定");
     const evidence = screen.getByTestId("rule-section-evidence").textContent ?? "";
-    expect(evidence).toContain("最高严重级");
     expect(evidence).not.toContain("告警反复上报");
     expect(evidence).not.toContain("告警生命周期分组");
   });
@@ -513,7 +522,7 @@ describe("RuleDetailPage", () => {
   });
 
   it("证据表默认精简列，切换后显示全部列", async () => {
-    vi.mocked(api.getRuleResult).mockResolvedValue(makeRule());
+    vi.mocked(api.getRuleResult).mockResolvedValue(makeRule({ metadata: {} }));
     vi.mocked(api.listInspectors).mockResolvedValue([makeInspector()]);
 
     renderPage();
@@ -522,14 +531,12 @@ describe("RuleDetailPage", () => {
       expect(screen.getByTestId("rule-section-evidence")).toBeDefined();
     });
 
-    expect(screen.getByRole("columnheader", { name: "结论" })).toBeDefined();
-    expect(screen.queryByRole("columnheader", { name: "来源" })).toBeNull();
+    expect(await screen.findByRole("columnheader", { name: "指标" })).toBeDefined();
     expect(screen.queryByRole("columnheader", { name: "阈值" })).toBeNull();
 
     fireEvent.click(screen.getByRole("switch", { name: "显示全部列" }));
 
-    expect(screen.getByRole("columnheader", { name: "来源" })).toBeDefined();
-    expect(screen.getByRole("columnheader", { name: "阈值" })).toBeDefined();
+    expect(await screen.findByRole("columnheader", { name: "阈值" })).toBeDefined();
   });
 
   it("发现超过 10 条时默认只展示前 10 条，可展开全部并收起", async () => {

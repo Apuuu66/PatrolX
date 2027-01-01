@@ -26,7 +26,8 @@ export const EVIDENCE_COLLAPSE_LINES = 4;
 /** 单行可容纳字符数，用于估算渲染行数（中文按全角估算）。 */
 const CHARS_PER_LINE = 42;
 
-const KEY_VALUE_PATTERN = /^([^：:]{1,16})[：:]\s*(.+)$/;
+// 分隔符支持冒号与等号：告警类规则的真实证据输出为 `key=value` 形式。
+const KEY_VALUE_PATTERN = /^([^：:=]{1,24})[：:=]\s*(.+)$/;
 const KEY_SPACE_VALUE_PATTERN = /^([^\s：:]{1,16})\s+(.+)$/;
 const HIGHLIGHT_PATTERN =
   /\d+(?:\.\d+)?\s*(?:次|条|个|处|项|组|秒|分钟|小时|天|ms|毫秒|%|％)?/g;

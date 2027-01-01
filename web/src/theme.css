@@ -967,7 +967,88 @@
   width: 100%;
 }
 
+/* 发现默认折叠为一行：严重度 + 标题 + 关键摘要，点击展开完整字段 */
+.rule-finding-header {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 8px;
+  margin-inline: -8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rule-finding-header:hover {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.rule-finding-header:focus-visible {
+  outline: 2px solid #1677ff;
+  outline-offset: 2px;
+}
+
+.rule-finding-heading {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.rule-finding-title {
+  white-space: nowrap;
+}
+
+.rule-finding-summary {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: baseline;
+  gap: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.rule-finding-summary-part {
+  display: inline-flex;
+  min-width: 0;
+  align-items: baseline;
+}
+
+.rule-finding-summary-part + .rule-finding-summary-part::before {
+  content: "·";
+  margin: 0 6px;
+  color: var(--text-secondary);
+}
+
+.rule-finding-summary-label {
+  flex: 0 0 auto;
+}
+
+.rule-finding-summary-label::after {
+  content: "：";
+}
+
+.rule-finding-summary-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+}
+
+.rule-finding-chevron {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
 .rule-finding-body {
+  padding: 0 8px var(--space-1);
+  margin-top: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -6213,5 +6294,123 @@ button.kpi-summary-group:hover,
   .kpi-status-cards,
   .kpi-key-cards {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 告警规则首屏：结论句 + KPI 卡 + 口径元数据，把风险规模压成一眼可读的信息层级 */
+.alarm-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-color-split);
+}
+
+.alarm-overview-conclusion.ant-typography {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.alarm-overview-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.alarm-overview-kpi {
+  min-width: 0;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border: 1px solid var(--border-color-split);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.alarm-overview-kpi-label {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alarm-overview-kpi-value {
+  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.alarm-overview-kpi[data-tone="fail"] .alarm-overview-kpi-value {
+  color: var(--status-text-fail);
+}
+
+.alarm-overview-kpi[data-tone="warn"] .alarm-overview-kpi-value {
+  color: var(--status-text-warn);
+}
+
+.alarm-overview-kpi-hint:empty {
+  display: none;
+}
+
+.alarm-overview-kpi-hint {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.alarm-overview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.alarm-overview-meta-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.alarm-overview-meta-label {
+  flex: 0 0 auto;
+}
+
+.alarm-overview-meta-value {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.alarm-overview-distribution {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-3);
+}
+
+.alarm-overview-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.alarm-overview-count-value {
+  font-weight: 600;
+}
+
+@media (max-width: 1200px) {
+  .alarm-overview-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .alarm-overview-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
