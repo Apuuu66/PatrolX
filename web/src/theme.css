@@ -1063,6 +1063,174 @@
   outline-offset: 2px;
 }
 
+/* 告警规则面板：关键指标条 + 分布计数 + 证据标记，用文字与色点替代彩色 Tag 堆叠 */
+.alarm-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-5);
+  row-gap: var(--space-1);
+}
+
+.alarm-summary-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.alarm-summary-label {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.alarm-summary-value {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.alarm-summary-value[data-tone="fail"] {
+  color: var(--status-text-fail);
+}
+
+.alarm-summary-value[data-tone="warn"] {
+  color: var(--status-text-warn);
+}
+
+.alarm-summary-note.ant-typography {
+  flex-basis: 100%;
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-caption);
+}
+
+.alarm-meta.ant-descriptions {
+  margin-bottom: var(--space-3);
+}
+
+.alarm-distribution-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin-bottom: var(--space-3);
+}
+
+.alarm-distribution-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.alarm-count-distribution {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.alarm-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+.alarm-count-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.alarm-count-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.alarm-severity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.alarm-alert {
+  margin-bottom: var(--space-3);
+}
+
+.alarm-section-hint.ant-typography {
+  margin-left: var(--space-2);
+  font-size: var(--font-size-caption);
+}
+
+.alarm-table {
+  margin-top: var(--space-2);
+}
+
+.alarm-repeat-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  font-size: var(--font-size-caption);
+}
+
+.alarm-flags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.alarm-flag {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-round);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.alarm-flag[data-tone="fail"] {
+  border-color: #ffa39e;
+  background: #fff1f0;
+  color: var(--status-text-fail);
+}
+
+.alarm-flag[data-tone="warn"] {
+  border-color: #ffd591;
+  background: #fff7e6;
+  color: var(--status-text-warn);
+}
+
+.alarm-expand-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1677ff;
+  cursor: pointer;
+}
+
+.alarm-expand-button:focus-visible {
+  outline: 2px solid #1677ff;
+  outline-offset: 2px;
+}
+
+.alarm-note.ant-typography {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-caption);
+}
+
+/* 发现列表折叠：展开 / 收起入口居中，与列表用分隔线区分 */
+.rule-findings-toggle {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-color-split);
+}
+
 /* 严重度轻量表达：色点 + 文字（FR-013、R10） */
 .severity-plain {
   display: inline-flex;

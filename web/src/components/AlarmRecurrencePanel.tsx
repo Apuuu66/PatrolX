@@ -1,8 +1,18 @@
-import { Alert, Descriptions, Empty, Space, Tag, Typography } from "antd";
+import type { ReactNode } from "react";
+import { Alert, Descriptions, Empty, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 
 import { Table } from "./ResizableTable";
+import { AlarmDistribution, type AlarmDistributionEntry } from "./AlarmDistribution";
+import {
+  ALARM_SEVERITY_META,
+  ALARM_SEVERITY_ORDER,
+  ALARM_STATUS_META,
+  ALARM_STATUS_ORDER,
+  formatCount,
+  formatDurationSec,
+} from "../utils/alarmDisplay";
 
 interface CountMap {
   [key: string]: number;
@@ -50,7 +60,17 @@ export interface AlarmRecurrenceMetadata {
     short_alarm_sec?: number;
     rapid_recurrence_window_sec?: number;
     rapid_recurrence_min_count?: number;
+    lookback_days?: number;
     parameter_source?: string;
+  };
+  /** 统计窗口：以数据末刻为基准回看，仅约束本规则。 */
+  window?: {
+    lookback_days?: number;
+    basis?: string;
+    start_at?: string | null;
+    end_at?: string | null;
+    included_records?: number;
+    excluded_records?: number;
   };
   coverage?: {
     start_at?: string | null;
@@ -65,6 +85,7 @@ export interface AlarmRecurrenceMetadata {
     failed_files?: number;
     raw_rows?: number;
     valid_records?: number;
+    window_excluded_records?: number;
     excluded_records?: number;
     duplicate_records?: number;
     alarm_types?: number;
@@ -91,27 +112,12 @@ export interface AlarmRecurrenceMetric {
   value: unknown;
 }
 
-const STATUS_META: Record<string, { label: string; color: string }> = {
-  "Not Cleared": { label: "未清除", color: "red" },
-  "Normal Cleared": { label: "正常清除", color: "green" },
-  "Reset Cleared": { label: "Reset Cleared", color: "orange" },
-  Unknown: { label: "未知", color: "default" },
-};
-
-const SEVERITY_META: Record<string, { label: string; color: string }> = {
-  CRITICAL: { label: "紧急", color: "red" },
-  HIGH: { label: "严重", color: "volcano" },
-  MEDIUM: { label: "重要", color: "gold" },
-  LOW: { label: "次要", color: "blue" },
-  UNKNOWN: { label: "未知", color: "default" },
-};
-
-const FLAG_META: Array<{ key: keyof AlarmRecurrenceFlags; label: string; color: string }> = [
-  { key: "multi_lifecycle", label: "多次发生", color: "blue" },
-  { key: "repeat_reporting", label: "重复上报", color: "red" },
-  { key: "short_alarm", label: "短告警", color: "orange" },
-  { key: "rapid_recurrence", label: "快速复发", color: "volcano" },
-  { key: "reset_cleared", label: "Reset Cleared", color: "gold" },
+const FLAG_META: Array<{ key: keyof AlarmRecurrenceFlags; label: string; tone: "fail" | "warn" | "neutral" }> = [
+  { key: "repeat_reporting", label: "重复上报", tone: "fail" },
+  { key: "rapid_recurrence", label: "快速复发", tone: "fail" },
+  { key: "short_alarm", label: "短告警", tone: "warn" },
+  { key: "reset_cleared", label: "Reset Cleared", tone: "warn" },
+  { key: "multi_lifecycle", label: "多次发生", tone: "neutral" },
 ];
 
 function formatTime(value: string | null | undefined): string {
@@ -120,70 +126,59 @@ function formatTime(value: string | null | undefined): string {
   return parsed.isValid() ? parsed.format("YYYY-MM-DD HH:mm:ss") : value;
 }
 
-function formatDuration(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "—";
-  if (value < 60) return `${value} 秒`;
-  if (value < 3600) return `${value} 秒（${Math.round(value / 60)} 分钟）`;
-  return `${value} 秒（${(value / 3600).toFixed(1)} 小时）`;
-}
-
 function metricNumber(metrics: AlarmRecurrenceMetric[] | undefined, key: string, fallback: number): number {
   const value = metrics?.find((metric) => metric.key === key)?.value;
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
-function StatusSummary({ counts }: { counts: CountMap | undefined }) {
-  const current = counts ?? {};
-  return (
-    <Space size={[4, 4]} wrap>
-      {Object.entries(STATUS_META).map(([state, meta]) => (
-        <Tag key={state} color={meta.color}>
-          {meta.label} {current[state] ?? 0}
-        </Tag>
-      ))}
-    </Space>
-  );
+function distributionEntries(
+  keys: readonly string[],
+  meta: Record<string, { label: string; color: string; textColor: string }>,
+  counts: CountMap | undefined,
+): AlarmDistributionEntry[] {
+  return keys.map((key) => ({
+    key,
+    label: meta[key]?.label ?? key,
+    color: meta[key]?.color ?? "#8c8c8c",
+    textColor: meta[key]?.textColor ?? "#595959",
+    count: counts?.[key] ?? 0,
+  }));
 }
 
-function SeveritySummary({ counts }: { counts: CountMap | undefined }) {
-  const current = counts ?? {};
-  return (
-    <Space size={[4, 4]} wrap>
-      {Object.entries(SEVERITY_META).map(([severity, meta]) => (
-        <Tag key={severity} color={meta.color}>
-          {meta.label} {current[severity] ?? 0}
-        </Tag>
-      ))}
-    </Space>
-  );
-}
-
+/** 证据标记：轻量文字标签，仅风险标记着色，不再堆叠彩色 Tag。 */
 function FlagTags({ flags }: { flags: Partial<AlarmRecurrenceFlags> | undefined }) {
   const active = FLAG_META.filter((flag) => flags?.[flag.key]);
-  if (!active.length) return <Typography.Text type="secondary">无风险标记</Typography.Text>;
+  if (!active.length) return <Typography.Text type="secondary">无</Typography.Text>;
   return (
-    <Space size={[4, 4]} wrap>
+    <span className="alarm-flags">
       {active.map((flag) => (
-        <Tag key={flag.key} color={flag.color}>
+        <span key={flag.key} className="alarm-flag" data-tone={flag.tone}>
           {flag.label}
-        </Tag>
+        </span>
       ))}
-    </Space>
+    </span>
   );
 }
 
-function RepeatCell({ type }: { type: AlarmRecurrenceType }) {
+function DurationRangeCell({
+  maxDuration,
+  minGap,
+  maxLabel,
+  minLabel,
+}: {
+  maxDuration: number | null;
+  minGap: number | null;
+  maxLabel: string;
+  minLabel: string;
+}) {
   return (
     <Space direction="vertical" size={0}>
-      <Typography.Text>{type.raw_repeat_times_total} 次</Typography.Text>
-      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        单条最大 {type.max_single_repeat_times}
+      <Typography.Text style={{ fontSize: 12 }}>
+        {maxLabel} {formatDurationSec(maxDuration)}
       </Typography.Text>
-      {!type.repeat_totals_complete && (
-        <Typography.Text type="warning" style={{ fontSize: 12 }}>
-          汇总不完整
-        </Typography.Text>
-      )}
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        {minLabel} {formatDurationSec(minGap)}
+      </Typography.Text>
     </Space>
   );
 }
@@ -205,80 +200,94 @@ function SourceRefCell({ type }: { type: AlarmRecurrenceType }) {
   );
 }
 
+function RepeatCell({
+  type,
+  maxLabel,
+}: {
+  type: Pick<
+    AlarmRecurrenceType,
+    "raw_repeat_times_total" | "estimated_report_total" | "max_single_repeat_times" | "repeat_totals_complete"
+  >;
+  maxLabel: string;
+}) {
+  return (
+    <Space direction="vertical" size={0}>
+      <span className="alarm-repeat-line">
+        <span>
+          原始重复 <Typography.Text strong>{formatCount(type.raw_repeat_times_total)} 次</Typography.Text>
+        </span>
+        <Typography.Text type="secondary">估算上报 {formatCount(type.estimated_report_total)} 次</Typography.Text>
+      </span>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        {maxLabel} {formatCount(type.max_single_repeat_times)} 次
+      </Typography.Text>
+      {!type.repeat_totals_complete && (
+        <Typography.Text type="warning" style={{ fontSize: 12 }}>
+          汇总不完整
+        </Typography.Text>
+      )}
+    </Space>
+  );
+}
+
 const TYPE_COLUMNS: ColumnsType<AlarmRecurrenceType> = [
   {
     title: "告警类型",
     key: "type",
-    width: 270,
+    width: 250,
     render: (_value, type) => (
       <Space direction="vertical" size={0}>
         <Typography.Text strong>{type.alarm_name || "未知告警"}</Typography.Text>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {type.app_name} / {type.alarm_id}
-        </Typography.Text>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {type.object_count ?? type.objects?.length ?? 0} 个对象
+          {type.app_name} / {type.alarm_id} · {formatCount(type.object_count ?? type.objects?.length ?? 0)} 个对象
         </Typography.Text>
       </Space>
     ),
-  },
-  {
-    title: "生命周期",
-    key: "lifecycle",
-    width: 130,
-    render: (_value, type) => (
-      <Space direction="vertical" size={0}>
-        <Typography.Text>{type.lifecycle_count} 条</Typography.Text>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          未清除 {type.not_cleared_count}
-        </Typography.Text>
-      </Space>
-    ),
-  },
-  {
-    title: "原始重复",
-    key: "repeat",
-    width: 145,
-    render: (_value, type) => <RepeatCell type={type} />,
-  },
-  {
-    title: "估算上报",
-    key: "estimated",
-    dataIndex: "estimated_report_total",
-    width: 105,
-    render: (value: number) => `${value} 次`,
-  },
-  {
-    title: "最大单条重复",
-    key: "max_repeat",
-    dataIndex: "max_single_repeat_times",
-    width: 120,
-    render: (value: number) => `${value} 次`,
-  },
-  {
-    title: "最长持续",
-    key: "max_duration",
-    dataIndex: "max_duration_sec",
-    width: 170,
-    render: (value: number | null) => formatDuration(value),
-  },
-  {
-    title: "最短相邻间隔",
-    key: "min_gap",
-    dataIndex: "min_adjacent_gap_sec",
-    width: 125,
-    render: (value: number | null) => formatDuration(value),
   },
   {
     title: "标记",
     key: "flags",
-    width: 230,
+    width: 180,
     render: (_value, type) => <FlagTags flags={type.flags} />,
+  },
+  {
+    title: "生命周期",
+    key: "lifecycle",
+    width: 96,
+    render: (_value, type) => (
+      <Space direction="vertical" size={0}>
+        <Typography.Text>{formatCount(type.lifecycle_count)} 条</Typography.Text>
+        {type.not_cleared_count > 0 && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            未清除 {formatCount(type.not_cleared_count)}
+          </Typography.Text>
+        )}
+      </Space>
+    ),
+  },
+  {
+    title: "原始重复 / 估算上报",
+    key: "repeat",
+    width: 190,
+    render: (_value, type) => <RepeatCell type={type} maxLabel="最大单条重复" />,
+  },
+  {
+    title: "最长持续 / 最短间隔",
+    key: "duration",
+    width: 160,
+    render: (_value, type) => (
+      <DurationRangeCell
+        maxDuration={type.max_duration_sec}
+        minGap={type.min_adjacent_gap_sec}
+        maxLabel="最长"
+        minLabel="间隔"
+      />
+    ),
   },
   {
     title: "首次 / 最近上报",
     key: "timestamps",
-    width: 180,
+    width: 170,
     render: (_value, type) => (
       <Space direction="vertical" size={0}>
         <Typography.Text style={{ fontSize: 12 }}>{formatTime(type.first_raised_at)}</Typography.Text>
@@ -291,7 +300,7 @@ const TYPE_COLUMNS: ColumnsType<AlarmRecurrenceType> = [
   {
     title: "来源",
     key: "source",
-    width: 250,
+    width: 240,
     render: (_value, type) => <SourceRefCell type={type} />,
   },
 ];
@@ -301,52 +310,58 @@ const OBJECT_COLUMNS: ColumnsType<AlarmRecurrenceObject> = [
     title: "对象",
     key: "object",
     dataIndex: "object",
-    width: 180,
-    render: (value: string) => <Typography.Text strong>{value || "对象未知"}</Typography.Text>,
+    width: 150,
+    ellipsis: true,
+    render: (value: string) => <Typography.Text>{value || "对象未知"}</Typography.Text>,
   },
   {
     title: "生命周期",
     key: "lifecycle",
-    width: 110,
-    render: (_value, object) => `${object.lifecycle_count} 条`,
+    width: 80,
+    render: (_value, object) => `${formatCount(object.lifecycle_count)} 条`,
   },
   {
     title: "原始重复 / 估算上报",
     key: "repeat",
-    width: 180,
+    width: 170,
+    render: (_value, object) => <RepeatCell type={object} maxLabel="最大单条重复" />,
+  },
+  {
+    title: "最长持续 / 最短间隔",
+    key: "duration",
+    width: 150,
     render: (_value, object) => (
-      <Space direction="vertical" size={0}>
-        <Typography.Text>{object.raw_repeat_times_total} / {object.estimated_report_total} 次</Typography.Text>
-        {!object.repeat_totals_complete && (
-          <Typography.Text type="warning" style={{ fontSize: 12 }}>
-            重复汇总不完整
-          </Typography.Text>
-        )}
-      </Space>
+      <DurationRangeCell
+        maxDuration={object.max_duration_sec}
+        minGap={object.min_adjacent_gap_sec}
+        maxLabel="最长"
+        minLabel="间隔"
+      />
     ),
-  },
-  {
-    title: "状态",
-    key: "status",
-    width: 330,
-    render: (_value, object) => <StatusSummary counts={object.status_counts} />,
-  },
-  {
-    title: "严重级",
-    key: "severity",
-    width: 300,
-    render: (_value, object) => <SeveritySummary counts={object.severity_counts} />,
   },
   {
     title: "标记",
     key: "flags",
-    width: 220,
+    width: 150,
     render: (_value, object) => <FlagTags flags={object.flags} />,
+  },
+  {
+    title: "状态 / 严重级",
+    key: "distribution",
+    width: 240,
+    render: (_value, object) => (
+      <Space direction="vertical" size={2}>
+        <AlarmDistribution entries={distributionEntries(ALARM_STATUS_ORDER, ALARM_STATUS_META, object.status_counts)} />
+        <AlarmDistribution
+          entries={distributionEntries(ALARM_SEVERITY_ORDER, ALARM_SEVERITY_META, object.severity_counts)}
+        />
+      </Space>
+    ),
   },
   {
     title: "首次 / 最近上报",
     key: "timestamps",
-    width: 180,
+    width: 170,
     render: (_value, object) => (
       <Space direction="vertical" size={0}>
         <Typography.Text style={{ fontSize: 12 }}>{formatTime(object.first_raised_at)}</Typography.Text>
@@ -359,6 +374,18 @@ const OBJECT_COLUMNS: ColumnsType<AlarmRecurrenceObject> = [
 ];
 
 const DETAIL_COLUMN_KEYS = new Set(["timestamps", "source"]);
+
+/** 关键指标条：label 次要色 + value 主色，仅风险数值着色。 */
+function SummaryItem({ label, children, tone }: { label: string; children: ReactNode; tone?: "fail" | "warn" }) {
+  return (
+    <span className="alarm-summary-item">
+      <span className="alarm-summary-label">{label} </span>
+      <span className="alarm-summary-value" data-tone={tone}>
+        {children}
+      </span>
+    </span>
+  );
+}
 
 export function AlarmRecurrencePanel({
   metadata,
@@ -380,19 +407,31 @@ export function AlarmRecurrencePanel({
   const parameters = metadata.parameters ?? {};
   const observationNote =
     metadata.coverage?.observation_note ?? "覆盖末刻是告警数据末刻，不是任务执行时刻或真实恢复时刻";
+  const window = metadata.window;
+  const windowExcluded = totals.window_excluded_records ?? window?.excluded_records ?? 0;
+  const windowLine = window
+    ? `统计窗口：近 ${window.lookback_days ?? parameters.lookback_days ?? "—"} 天（${formatTime(window.start_at)} ~ ${formatTime(
+        window.end_at ?? metadata.coverage?.end_at,
+      )}，以数据末刻为基准）；窗口外 ${formatCount(windowExcluded)} 条不参与统计。`
+    : null;
 
   const expandedRowRender = (type: AlarmRecurrenceType) => (
     <div data-testid="alarm-recurrence-objects">
-      <Typography.Text strong>对象明细</Typography.Text>
+      <Typography.Text type="secondary" className="alarm-section-hint">
+        对象明细（{formatCount(type.object_count ?? type.objects?.length ?? 0)} 个）
+      </Typography.Text>
       {type.objects?.length ? (
         <Table
           rowKey={(object) => `${type.type_key}:${object.object}`}
           size="small"
-          columns={OBJECT_COLUMNS}
+          columns={
+            showAllColumns
+              ? OBJECT_COLUMNS
+              : OBJECT_COLUMNS.filter((column) => !DETAIL_COLUMN_KEYS.has(String(column.key)))
+          }
           dataSource={type.objects}
           pagination={false}
-          scroll={{ x: 1500 }}
-          style={{ marginTop: 8 }}
+          scroll={{ x: showAllColumns ? 1110 : 940 }}
         />
       ) : (
         <Empty description="无对象明细" image={Empty.PRESENTED_IMAGE_SIMPLE} />
@@ -401,7 +440,7 @@ export function AlarmRecurrencePanel({
         <Alert
           type="warning"
           showIcon
-          style={{ marginTop: 8 }}
+          className="alarm-alert"
           message={`对象明细仅展示前 100 条，共 ${type.object_count ?? type.objects?.length ?? 0} 个对象`}
         />
       )}
@@ -410,18 +449,25 @@ export function AlarmRecurrencePanel({
 
   return (
     <div>
-      <div data-testid="alarm-recurrence-summary">
-        <Space size={[6, 8]} wrap style={{ marginBottom: 8 }}>
-          <Tag color="blue">有效生命周期 {validLifecycles}</Tag>
-          <Tag>告警类型 {alarmTypes}</Tag>
-          <Tag color="red">原始 Repeat Times {rawTotal} 次</Tag>
-          <Tag color="orange">估算上报 {estimatedTotal} 次</Tag>
-          <Tag>重复上报类型 {totals.repeat_reporting_types ?? 0}</Tag>
-          <Tag>快速复发类型 {totals.rapid_recurrence_types ?? 0}</Tag>
-          <Tag>Reset Cleared {totals.reset_cleared_records ?? 0}</Tag>
-        </Space>
+      <div className="alarm-summary-strip" data-testid="alarm-recurrence-summary">
+        <SummaryItem label="有效生命周期">{formatCount(validLifecycles)}</SummaryItem>
+        <SummaryItem label="告警类型">{formatCount(alarmTypes)}</SummaryItem>
+        <SummaryItem label="原始 Repeat Times" tone="fail">
+          {formatCount(rawTotal)} 次
+        </SummaryItem>
+        <SummaryItem label="估算上报" tone="warn">
+          {formatCount(estimatedTotal)} 次
+        </SummaryItem>
+        <SummaryItem label="重复上报类型">{formatCount(totals.repeat_reporting_types ?? 0)}</SummaryItem>
+        <SummaryItem label="快速复发类型">{formatCount(totals.rapid_recurrence_types ?? 0)}</SummaryItem>
+        <SummaryItem label="Reset Cleared">{formatCount(totals.reset_cleared_records ?? 0)}</SummaryItem>
 
-        <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 8 }}>
+        {windowLine && (
+          <Typography.Paragraph type="secondary" className="alarm-summary-note" data-testid="alarm-recurrence-window">
+            {windowLine}
+          </Typography.Paragraph>
+        )}
+        <Typography.Paragraph type="secondary" className="alarm-summary-note">
           双计数口径：原始 Repeat Times 为 Σ Repeat Times；估算上报为 Σ(1 + Repeat Times)，不是精确事件总数。
           观察末刻：{formatTime(metadata.coverage?.end_at)}；{observationNote}。
         </Typography.Paragraph>
@@ -430,7 +476,7 @@ export function AlarmRecurrencePanel({
       <Descriptions
         size="small"
         column={{ xs: 1, sm: 2, lg: 4 }}
-        style={{ marginBottom: 12 }}
+        className="alarm-meta"
         items={[
           {
             key: "coverage",
@@ -440,32 +486,46 @@ export function AlarmRecurrencePanel({
           {
             key: "records",
             label: "有效记录",
-            children: `${totals.valid_records ?? 0}/${totals.raw_rows ?? 0}`,
+            children: `${formatCount(totals.valid_records ?? 0)} / ${formatCount(totals.raw_rows ?? 0)}`,
           },
           {
             key: "quality",
             label: "质量计数",
-            children: `排除 ${totals.excluded_records ?? 0}；去重 ${totals.duplicate_records ?? 0}；失败文件 ${totals.failed_files ?? 0}`,
+            children: `排除 ${formatCount(totals.excluded_records ?? 0)}；去重 ${formatCount(
+              totals.duplicate_records ?? 0,
+            )}；失败文件 ${formatCount(totals.failed_files ?? 0)}`,
           },
           {
             key: "parameters",
             label: "风险阈值",
-            children: `短告警 ≤ ${parameters.short_alarm_sec ?? "—"}s；${parameters.rapid_recurrence_window_sec ?? "—"}s 内 ≥ ${parameters.rapid_recurrence_min_count ?? "—"} 次`,
+            children: `短告警 ≤ ${parameters.short_alarm_sec ?? "—"}s；${parameters.rapid_recurrence_window_sec ?? "—"}s 内 ≥ ${
+              parameters.rapid_recurrence_min_count ?? "—"
+            } 次`,
           },
         ]}
       />
 
-      <Space size={[6, 8]} wrap style={{ marginBottom: 12 }}>
-        <StatusSummary counts={metadata.status_counts} />
-        <SeveritySummary counts={metadata.severity_counts} />
-      </Space>
+      <div className="alarm-distribution-row">
+        <span className="alarm-distribution-group">
+          <span className="alarm-summary-label">状态分布</span>
+          <AlarmDistribution
+            entries={distributionEntries(ALARM_STATUS_ORDER, ALARM_STATUS_META, metadata.status_counts)}
+          />
+        </span>
+        <span className="alarm-distribution-group">
+          <span className="alarm-summary-label">严重级分布</span>
+          <AlarmDistribution
+            entries={distributionEntries(ALARM_SEVERITY_ORDER, ALARM_SEVERITY_META, metadata.severity_counts)}
+          />
+        </span>
+      </div>
 
       {(totals.types_truncated || totals.details_truncated || totals.findings_truncated) && (
         <Alert
           data-testid="alarm-recurrence-truncated"
           type="warning"
           showIcon
-          style={{ marginBottom: 12 }}
+          className="alarm-alert"
           message="告警反复明细已截断"
           description="类型或对象明细仅展示前 100 条；汇总与指标仍基于全部有效数据。发现最多生成 100 条。"
         />
@@ -473,6 +533,9 @@ export function AlarmRecurrencePanel({
 
       <section data-testid="alarm-recurrence-types">
         <Typography.Text strong>告警类型聚合</Typography.Text>
+        <Typography.Text type="secondary" className="alarm-section-hint">
+          展开类型查看对象明细
+        </Typography.Text>
         {types.length ? (
           <Table
             rowKey="type_key"
@@ -484,8 +547,8 @@ export function AlarmRecurrencePanel({
             }
             dataSource={types}
             pagination={types.length > 20 ? { pageSize: 20, showSizeChanger: false } : false}
-            scroll={{ x: showAllColumns ? 1690 : 1320 }}
-            style={{ marginTop: 8 }}
+            scroll={{ x: showAllColumns ? 1310 : 900 }}
+            className="alarm-table"
             expandable={{
               expandedRowRender,
               expandRowByClick: false,
@@ -493,14 +556,8 @@ export function AlarmRecurrencePanel({
                 <button
                   type="button"
                   aria-label={expanded ? "收起行" : "展开行"}
+                  className="alarm-expand-button"
                   onClick={(event) => onExpand(record, event)}
-                  style={{
-                    border: 0,
-                    background: "transparent",
-                    color: "#1677ff",
-                    cursor: "pointer",
-                    padding: 0,
-                  }}
                 >
                   {expanded ? "收起" : "展开"}
                 </button>
@@ -513,7 +570,7 @@ export function AlarmRecurrencePanel({
       </section>
 
       {(metadata.notes ?? []).map((note) => (
-        <Typography.Paragraph key={note} type="secondary" style={{ fontSize: 12, marginTop: 8, marginBottom: 0 }}>
+        <Typography.Paragraph key={note} type="secondary" className="alarm-note">
           {note}
         </Typography.Paragraph>
       ))}

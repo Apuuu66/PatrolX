@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { AlarmActiveStatePanel, type AlarmActiveMetadata } from "./AlarmActiveStatePanel";
@@ -109,17 +109,36 @@ describe("AlarmActiveStatePanel", () => {
     expect(screen.getByTestId("alarm-active-status-counts").textContent).toContain("未清除 3");
   });
 
-  it("展示分组与记录明细，精简列隐藏来源，全部列显示来源行号", () => {
+  it("分组表默认精简列，记录按分组折叠，全部列显示来源行号", () => {
     const { rerender } = render(<AlarmActiveStatePanel metadata={makeMetadata()} />);
 
-    expect(screen.getByTestId("alarm-active-groups").textContent).toContain("数据库连接池耗尽");
-    expect(screen.getByTestId("alarm-active-records").textContent).toContain("数据库连接池耗尽");
-    expect(screen.getByTestId("alarm-active-groups").textContent).toContain("原始重复");
-    expect(screen.getByTestId("alarm-active-groups").textContent).toContain("估算上报");
+    const groups = screen.getByTestId("alarm-active-groups");
+    expect(groups.textContent).toContain("数据库连接池耗尽");
+    expect(groups.textContent).toContain("原始重复");
+    expect(groups.textContent).toContain("估算上报");
+    // 记录明细默认收进分组展开行，不再与分组表重复平铺。
+    expect(screen.queryByTestId("alarm-active-records")).toBeNull();
     expect(screen.queryByText("alarm/alarm_history_001.csv:2")).toBeNull();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "展开行" })[0]);
+    const records = screen.getByTestId("alarm-active-records");
+    expect(records.textContent).toContain("数据库连接池耗尽");
+    expect(records.textContent).toContain("31 分钟");
+    expect(records.textContent).not.toContain("NTP 同步失败");
 
     rerender(<AlarmActiveStatePanel metadata={makeMetadata()} showAllColumns />);
     expect(screen.getAllByText("alarm/alarm_history_001.csv:2").length).toBeGreaterThan(0);
+  });
+
+  it("时长与计数使用人类可读单位，分布只显示非零项", () => {
+    render(<AlarmActiveStatePanel metadata={makeMetadata()} />);
+
+    expect(screen.getByTestId("alarm-active-groups").textContent).toContain("31 分钟");
+    const counts = screen.getByTestId("alarm-active-status-counts").textContent;
+    expect(counts).toContain("未清除 3");
+    expect(counts).toContain("正常清除 20");
+    expect(counts).not.toContain("未知 0");
+    expect(counts).not.toContain("重要 0");
   });
 
   it("展示截断提示且不修改汇总口径", () => {

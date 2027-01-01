@@ -531,4 +531,29 @@ describe("RuleDetailPage", () => {
     expect(screen.getByRole("columnheader", { name: "来源" })).toBeDefined();
     expect(screen.getByRole("columnheader", { name: "阈值" })).toBeDefined();
   });
+
+  it("发现超过 10 条时默认只展示前 10 条，可展开全部并收起", async () => {
+    const template = makeRule().findings[0]!;
+    const findings = Array.from({ length: 12 }, (_, index) => ({
+      ...template,
+      finding_id: `finding-${index}`,
+      title: `未清除且反复的告警：${1060 + index}`,
+    }));
+    vi.mocked(api.getRuleResult).mockResolvedValue(makeRule({ findings, metrics: [], metadata: {} }));
+    vi.mocked(api.listInspectors).mockResolvedValue([makeInspector()]);
+
+    renderPage();
+
+    const findingsCard = await screen.findByTestId("rule-section-findings");
+    expect(findingsCard.textContent).toContain("发现（12）");
+    expect(screen.getAllByTestId("finding-item")).toHaveLength(10);
+    expect(screen.queryByText("未清除且反复的告警：1071")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "展开其余 2 条发现（共 12 条）" }));
+    expect(screen.getAllByTestId("finding-item")).toHaveLength(12);
+    expect(screen.getByText("未清除且反复的告警：1071")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "收起发现列表" }));
+    expect(screen.getAllByTestId("finding-item")).toHaveLength(10);
+  });
 });

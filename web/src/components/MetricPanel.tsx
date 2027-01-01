@@ -11,13 +11,26 @@ function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+const COUNT_FORMAT = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+
+/** 指标值展示：数值加千分位，其余按字符串。 */
+function formatMetricValue(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value) ? COUNT_FORMAT.format(value) : String(value);
+}
+
 export function MetricPanel({
   metrics,
   showAllColumns = false,
+  compact = false,
 }: {
   metrics: Metric[];
   /** 证据面板的"显示全部列"开关；默认精简列（FR-022）。 */
   showAllColumns?: boolean;
+  /**
+   * 紧凑表格模式：规则已有结构化证据面板时使用，避免大数字卡片与面板重复、同一页出现两组等权数字。
+   * 指标表默认精简列（指标 / 值 / 单位），"显示全部列"时追加阈值列。
+   */
+  compact?: boolean;
 }) {
   if (!metrics?.length) {
     return <Typography.Text type="secondary">无指标数据</Typography.Text>;
@@ -25,6 +38,19 @@ export function MetricPanel({
 
   const scalar = metrics.filter((m) => !m.series || m.series.length === 0);
   const trend = metrics.filter((m) => m.series && m.series.length > 0);
+
+  if (compact) {
+    return (
+      <div>
+        <MetricTable metrics={scalar} showAllColumns={showAllColumns} />
+        {trend.map((m) => (
+          <Suspense key={m.key} fallback={<Card size="small" loading style={{ marginTop: 12 }} />}>
+            <MetricTrendChart metric={m} />
+          </Suspense>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -54,22 +80,20 @@ export function MetricPanel({
         </Suspense>
       ))}
       {metrics.every((m) => !isNumber(m.value)) && (
-        <FallbackTable metrics={metrics} showAllColumns={showAllColumns} />
+        <MetricTable metrics={metrics} showAllColumns={showAllColumns} />
       )}
     </div>
   );
 }
 
-function FallbackTable({ metrics, showAllColumns }: { metrics: Metric[]; showAllColumns: boolean }) {
-  const rows = metrics
-    .filter((m) => !isNumber(m.value))
-    .map((m) => ({
-      key: m.key,
-      label: m.label,
-      value: String(m.value),
-      unit: m.unit ?? "-",
-      threshold: m.threshold ? JSON.stringify(m.threshold) : "-",
-    }));
+function MetricTable({ metrics, showAllColumns }: { metrics: Metric[]; showAllColumns: boolean }) {
+  const rows = metrics.map((m) => ({
+    key: m.key,
+    label: m.label,
+    value: formatMetricValue(m.value),
+    unit: m.unit ?? "-",
+    threshold: m.threshold ? JSON.stringify(m.threshold) : "-",
+  }));
   if (!rows.length) return null;
   const columns = [
     { title: "指标", key: "label", dataIndex: "label" },

@@ -15,7 +15,16 @@ const flags = {
 
 function makeMetadata(): AlarmRecurrenceMetadata {
   return {
-    schema_version: 1,
+    schema_version: 2,
+    parameters: { lookback_days: 90 },
+    window: {
+      lookback_days: 90,
+      basis: "coverage_end",
+      start_at: "2026-06-03T02:31:05+00:00",
+      end_at: "2026-09-01T02:31:05+00:00",
+      included_records: 22,
+      excluded_records: 2,
+    },
     coverage: {
       start_at: "2026-09-01T02:00:01+00:00",
       end_at: "2026-09-01T02:31:05+00:00",
@@ -28,7 +37,8 @@ function makeMetadata(): AlarmRecurrenceMetadata {
       source_files: 2,
       failed_files: 0,
       raw_rows: 27,
-      valid_records: 24,
+      valid_records: 22,
+      window_excluded_records: 2,
       excluded_records: 2,
       duplicate_records: 1,
       alarm_types: 2,
@@ -126,7 +136,7 @@ function makeMetadata(): AlarmRecurrenceMetadata {
 }
 
 const metrics = [
-  { key: "valid_lifecycles", value: 24 },
+  { key: "valid_lifecycles", value: 22 },
   { key: "alarm_types", value: 2 },
   { key: "raw_repeat_times_total", value: 7 },
   { key: "estimated_reports_total", value: 10 },
@@ -137,7 +147,7 @@ describe("AlarmRecurrencePanel", () => {
     render(<AlarmRecurrencePanel metadata={makeMetadata()} metrics={metrics} />);
 
     const summary = screen.getByTestId("alarm-recurrence-summary");
-    expect(summary.textContent).toContain("有效生命周期 24");
+    expect(summary.textContent).toContain("有效生命周期 22");
     expect(summary.textContent).toContain("告警类型 2");
     expect(summary.textContent).toContain("原始 Repeat Times 7 次");
     expect(summary.textContent).toContain("估算上报 10 次");
@@ -151,6 +161,25 @@ describe("AlarmRecurrencePanel", () => {
     expect(table.textContent).toContain("最大单条重复");
     expect(table.textContent).toContain("快速复发");
     expect(table.textContent).toContain("Reset Cleared");
+  });
+
+  it("展示以数据末刻为基准的统计窗口及窗口外记录数", () => {
+    render(<AlarmRecurrencePanel metadata={makeMetadata()} metrics={metrics} />);
+
+    const summary = screen.getByTestId("alarm-recurrence-summary");
+    expect(summary.textContent).toContain("统计窗口：近 90 天");
+    expect(summary.textContent).toMatch(/2026-06-03 \d{2}:31:05 ~ 2026-09-01 \d{2}:31:05/);
+    expect(summary.textContent).toContain("以数据末刻为基准");
+    expect(summary.textContent).toContain("窗口外 2 条不参与统计");
+  });
+
+  it("旧版结果无窗口信息时不展示统计窗口", () => {
+    const metadata = makeMetadata();
+    delete metadata.window;
+    delete metadata.totals?.window_excluded_records;
+    render(<AlarmRecurrencePanel metadata={metadata} metrics={metrics} />);
+
+    expect(screen.getByTestId("alarm-recurrence-summary").textContent).not.toContain("统计窗口");
   });
 
   it("展开告警类型后展示对象级状态和严重级明细", () => {

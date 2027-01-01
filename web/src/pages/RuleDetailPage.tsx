@@ -37,6 +37,9 @@ const RERUN_POLL_TIMEOUT_MS = 120_000;
 
 const KPI_RULE_CODE = "kpi.measurement_units";
 
+/** 发现列表默认展示条数；超出部分折叠，避免几十条发现把证据面板推到页面末尾。 */
+const FINDINGS_PREVIEW_COUNT = 10;
+
 const AlarmActiveStatePanel = lazy(() =>
   import("../components/AlarmActiveStatePanel").then((module) => ({ default: module.AlarmActiveStatePanel })),
 );
@@ -82,8 +85,10 @@ export function RuleDetailPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showAllColumns, setShowAllColumns] = useState(false);
+  const [showAllFindings, setShowAllFindings] = useState(false);
   const [rerunning, setRerunning] = useState(false);
   const mountedRef = useRef(true);
+  const findingsCardRef = useRef<HTMLDivElement>(null);
   const isHistorical = meta === null;
 
   useEffect(() => {
@@ -92,6 +97,11 @@ export function RuleDetailPage() {
       mountedRef.current = false;
     };
   }, []);
+
+  // 切换任务或规则时回到默认视图，避免把上一条规则的展开状态带到新页面。
+  useEffect(() => {
+    setShowAllFindings(false);
+  }, [taskId, ruleCode]);
 
   const fetchPageData = useCallback(async () => {
     const [ruleResult, inspectors] = await Promise.all([
@@ -249,8 +259,10 @@ export function RuleDetailPage() {
   const alarmActive = (result.metadata ?? {})["alarm_active"] as AlarmActiveMetadata | undefined;
   const alarmRecurrence = (result.metadata ?? {})["alarm_recurrence"] as AlarmRecurrenceMetadata | undefined;
   const alarmFlapping = (result.metadata ?? {})["alarm_flapping"] as AlarmFlappingMetadata | undefined;
-  const hasEvidence =
-    Boolean(alarmActive) || Boolean(alarmRecurrence) || Boolean(alarmFlapping) || metrics.length > 0;
+  const hasStructuredPanel = Boolean(alarmActive) || Boolean(alarmRecurrence) || Boolean(alarmFlapping);
+  const hasEvidence = hasStructuredPanel || metrics.length > 0;
+  const hiddenFindings = Math.max(0, findings.length - FINDINGS_PREVIEW_COUNT);
+  const visibleFindings = showAllFindings ? findings : findings.slice(0, FINDINGS_PREVIEW_COUNT);
 
   return (
     <div className="rule-detail-page">
@@ -354,6 +366,7 @@ export function RuleDetailPage() {
       </Card>
 
       <Card
+        ref={findingsCardRef}
         title={`发现（${findings.length}）`}
         className="rule-detail-panel"
         data-testid="rule-section-findings"
@@ -361,14 +374,33 @@ export function RuleDetailPage() {
         {findings.length === 0 ? (
           <Typography.Text type="secondary">无发现</Typography.Text>
         ) : (
-          <List
-            dataSource={findings}
-            renderItem={(finding) => (
-              <List.Item>
-                <FindingItem finding={finding} />
-              </List.Item>
+          <>
+            <List
+              dataSource={visibleFindings}
+              renderItem={(finding) => (
+                <List.Item>
+                  <FindingItem finding={finding} />
+                </List.Item>
+              )}
+            />
+            {hiddenFindings > 0 && (
+              <div className="rule-findings-toggle">
+                <Button
+                  type="link"
+                  data-testid="rule-findings-toggle"
+                  aria-expanded={showAllFindings}
+                  onClick={() => {
+                    if (showAllFindings) {
+                      findingsCardRef.current?.scrollIntoView?.({ block: "start" });
+                    }
+                    setShowAllFindings((value) => !value);
+                  }}
+                >
+                  {showAllFindings ? "收起发现列表" : `展开其余 ${hiddenFindings} 条发现（共 ${findings.length} 条）`}
+                </Button>
+              </div>
             )}
-          />
+          </>
         )}
       </Card>
 
@@ -433,7 +465,7 @@ export function RuleDetailPage() {
                   指标
                 </Typography.Text>
                 <Suspense fallback={<Card size="small" loading />}>
-                  <MetricPanel metrics={metrics} showAllColumns={showAllColumns} />
+                  <MetricPanel metrics={metrics} showAllColumns={showAllColumns} compact={hasStructuredPanel} />
                 </Suspense>
               </section>
             )}
