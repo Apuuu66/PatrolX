@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,8 @@ _SEVERITY_TO_FINDING = {
 SHORT_ALARM_SEC = 300
 RAPID_RECURRENCE_WINDOW_SEC = 3600
 RAPID_RECURRENCE_MIN_COUNT = 3
+# 统计窗口：只分析数据末刻之前 90 天内上报的告警；更早的记录不参与类型、指标与发现。
+LOOKBACK_DAYS = 90
 _MAX_DETAILS = 100
 _METRICS = (
     ("matched_files", "匹配告警文件数", "个"),
@@ -50,6 +53,7 @@ _METRICS = (
     ("repeat_positive_lifecycles", "Repeat Times 大于 0 生命周期数", "条"),
     ("raw_repeat_times_total", "原始重复次数合计", "次"),
     ("estimated_reports_total", "估算上报总数", "次"),
+    ("window_excluded_records", "统计窗口外记录数", "条"),
 )
 
 inspector = Inspector(
@@ -58,8 +62,8 @@ inspector = Inspector(
     category=RuleCategory.ALARM,
     severity=Severity.MEDIUM,
     priority=Priority.P1,
-    rule_version="1.0.0",
-    description="按应用与告警 ID 汇总生命周期，识别重复上报、短告警、快速复发和重置清除风险",
+    rule_version="1.1.0",
+    description="按应用与告警 ID 汇总近 90 天生命周期，识别重复上报、短告警、快速复发和重置清除风险",
     recommendation="结合对象明细核查反复上报根因；原始重复次数与估算上报总数仅作为告警文件内的两个独立口径",
     source_refs=["alarm_all"],
     outputs_metrics=[{"key": key, "label": label, "unit": unit} for key, label, unit in _METRICS],
@@ -67,6 +71,7 @@ inspector = Inspector(
         {"name": "short_alarm_sec", "value": str(SHORT_ALARM_SEC)},
         {"name": "rapid_recurrence_window_sec", "value": str(RAPID_RECURRENCE_WINDOW_SEC)},
         {"name": "rapid_recurrence_min_count", "value": str(RAPID_RECURRENCE_MIN_COUNT)},
+        {"name": "lookback_days", "value": str(LOOKBACK_DAYS)},
     ],
 )
 
@@ -103,6 +108,28 @@ def _quality_degraded(parsed: AlarmParseResult) -> bool:
         or quality.unknown_severity_values
         or quality.unknown_headers
     )
+
+
+def _apply_lookback(parsed: AlarmParseResult) -> tuple[AlarmParseResult, dict[str, Any] | None]:
+    """按数据末刻回看 LOOKBACK_DAYS 天裁剪记录；返回裁剪后的解析结果与窗口说明。"""
+    end_at = parsed.coverage.end_at
+    if end_at is None:
+        return parsed, None
+    start_at = end_at - timedelta(days=LOOKBACK_DAYS)
+    included = [record for record in parsed.records if record.raised_at >= start_at]
+    window = {
+        "lookback_days": LOOKBACK_DAYS,
+        "basis": "coverage_end",
+        "start_at": iso_or_none(start_at),
+        "end_at": iso_or_none(end_at),
+        "included_records": len(included),
+        "excluded_records": len(parsed.records) - len(included),
+    }
+    if len(included) == len(parsed.records):
+        return parsed, window
+    status_counts = Counter({state: 0 for state in STATE_ORDER})
+    status_counts.update(record.state for record in included)
+    return replace(parsed, records=included, status_counts=status_counts), window
 
 
 def _duration(record: AlarmRecord, parsed: AlarmParseResult) -> int | None:
@@ -334,7 +361,9 @@ def _findings(types: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return findings
 
 
-def _metrics(parsed: AlarmParseResult, types: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _metrics(
+    parsed: AlarmParseResult, types: list[dict[str, Any]], window: dict[str, Any] | None
+) -> list[dict[str, Any]]:
     valid_repeats = [record.repeat_times for record in parsed.records if record.repeat_times is not None]
     values = {
         "matched_files": sum(item.status == "matched" for item in parsed.files),
@@ -348,15 +377,16 @@ def _metrics(parsed: AlarmParseResult, types: list[dict[str, Any]]) -> list[dict
         "repeat_positive_lifecycles": sum(value > 0 for value in valid_repeats),
         "raw_repeat_times_total": sum(valid_repeats),
         "estimated_reports_total": sum(1 + value for value in valid_repeats),
+        "window_excluded_records": (window or {}).get("excluded_records", 0),
     }
     return [{"key": key, "label": label, "value": values[key], "unit": unit} for key, label, unit in _METRICS]
 
 
-def _metadata(parsed: AlarmParseResult, types: list[dict[str, Any]]) -> dict[str, Any]:
+def _metadata(parsed: AlarmParseResult, types: list[dict[str, Any]], window: dict[str, Any] | None) -> dict[str, Any]:
     failed_files = sum(item.status != "matched" for item in parsed.files)
     risky_count = sum(_is_risky(item) for item in types)
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "scope": {
             "source_patterns": _SOURCE_PATTERNS,
             "direct_alarm_csv_only": True,
@@ -368,14 +398,17 @@ def _metadata(parsed: AlarmParseResult, types: list[dict[str, Any]]) -> dict[str
             "short_alarm_sec": SHORT_ALARM_SEC,
             "rapid_recurrence_window_sec": RAPID_RECURRENCE_WINDOW_SEC,
             "rapid_recurrence_min_count": RAPID_RECURRENCE_MIN_COUNT,
+            "lookback_days": LOOKBACK_DAYS,
             "parameter_source": "default",
         },
         "coverage": parsed.coverage.as_dict(),
+        "window": window,
         "totals": {
             "source_files": len(parsed.files),
             "failed_files": failed_files,
             "raw_rows": parsed.raw_rows,
             "valid_records": parsed.valid_records,
+            "window_excluded_records": (window or {}).get("excluded_records", 0),
             "excluded_records": parsed.quality.excluded_rows,
             "duplicate_records": parsed.duplicate_rows,
             "alarm_types": len(types),
@@ -407,17 +440,20 @@ def _metadata(parsed: AlarmParseResult, types: list[dict[str, Any]]) -> dict[str
             "快速复发只陈述告警文件中的时间事实，不判断操作时间或计划内外",
             "Reset Cleared 不代表稳定恢复",
             "未根据观察窗末端之后没有记录推断恢复",
+            f"仅统计数据末刻前 {LOOKBACK_DAYS} 天内上报的告警；窗口外记录只计数，不进入类型、指标与发现",
         ],
     }
 
 
-def _skip_metadata(parsed: AlarmParseResult | None) -> dict[str, Any]:
+def _skip_metadata(parsed: AlarmParseResult | None, window: dict[str, Any] | None = None) -> dict[str, Any]:
     if parsed is None:
-        return {"alarm_recurrence": {"schema_version": 1, "files": [], "types": []}}
+        return {"alarm_recurrence": {"schema_version": 2, "files": [], "types": []}}
     return {
         "alarm_recurrence": {
-            "schema_version": 1,
+            "schema_version": 2,
             "coverage": parsed.coverage.as_dict(),
+            "window": window,
+            "parameters": {"lookback_days": LOOKBACK_DAYS},
             "quality": parsed.quality.as_dict(),
             "files": [item.as_dict() for item in parsed.files],
             "types": [],
@@ -451,8 +487,19 @@ def _run(ctx: RuleContext) -> object:
             metadata=_skip_metadata(parsed),
         )
 
+    parsed, window = _apply_lookback(parsed)
+    if not parsed.records:
+        skip_reason = f"近 {LOOKBACK_DAYS} 天统计窗口内无告警记录"
+        return make_result(
+            inspector,
+            status=RuleStatus.SKIP,
+            summary=skip_reason,
+            skip_reason=skip_reason,
+            metadata=_skip_metadata(parsed, window),
+        )
+
     types = _bucket_views(parsed)
-    metrics = _metrics(parsed, types)
+    metrics = _metrics(parsed, types, window)
     has_active_repeat = any(
         item["not_cleared_count"] and (item["flags"]["repeat_reporting"] or item["flags"]["rapid_recurrence"])
         for item in types
@@ -467,8 +514,9 @@ def _run(ctx: RuleContext) -> object:
         status = RuleStatus.PASS
 
     findings = _findings(types)
-    metadata = _metadata(parsed, types)
+    metadata = _metadata(parsed, types, window)
     failed_files = metadata["totals"]["failed_files"]
+    window_excluded = metadata["totals"]["window_excluded_records"]
     summary = (
         f"有效生命周期 {parsed.valid_records} 条、告警类型 {len(types)} 种；"
         f"反复上报类型 {metadata['totals']['repeat_reporting_types']} 种、"
@@ -478,6 +526,8 @@ def _run(ctx: RuleContext) -> object:
         summary = f"发现未清除反复上报风险：{summary}"
     elif has_risk:
         summary = f"发现告警反复或清除风险：{summary}"
+    if window_excluded:
+        summary = f"{summary}；窗口外 {window_excluded} 条"
     if failed_files:
         summary = f"{summary}；失败文件 {failed_files}"
     if quality_degraded and not has_active_repeat:

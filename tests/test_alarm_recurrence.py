@@ -25,6 +25,7 @@ METRIC_KEYS = (
     "repeat_positive_lifecycles",
     "raw_repeat_times_total",
     "estimated_reports_total",
+    "window_excluded_records",
 )
 
 
@@ -62,7 +63,7 @@ def test_recurrence_contract_aggregates_types_objects_flags_and_metrics(tmp_path
     metadata = result.metadata["alarm_recurrence"]
 
     assert inspector.code == "alarm.recurrence"
-    assert inspector.rule_version == "1.0.0"
+    assert inspector.rule_version == "1.1.0"
     assert inspector.source_refs == ["alarm_all"]
     assert result.status == RuleStatus.FAIL
     assert tuple(metric.key for metric in result.metrics) == METRIC_KEYS
@@ -78,15 +79,25 @@ def test_recurrence_contract_aggregates_types_objects_flags_and_metrics(tmp_path
         "repeat_positive_lifecycles": 2,
         "raw_repeat_times_total": 3,
         "estimated_reports_total": 10,
+        "window_excluded_records": 0,
     }
-    assert metadata["schema_version"] == 1
+    assert metadata["schema_version"] == 2
     assert metadata["scope"]["direct_alarm_csv_only"] is True
     assert metadata["scope"]["stable_recovery_inferred"] is False
     assert metadata["parameters"] == {
         "short_alarm_sec": 300,
         "rapid_recurrence_window_sec": 3600,
         "rapid_recurrence_min_count": 3,
+        "lookback_days": 90,
         "parameter_source": "default",
+    }
+    assert metadata["window"] == {
+        "lookback_days": 90,
+        "basis": "coverage_end",
+        "start_at": "2026-07-03T02:20:00+00:00",
+        "end_at": "2026-10-01T02:20:00+00:00",
+        "included_records": 7,
+        "excluded_records": 0,
     }
     assert metadata["status_counts"] == {
         "Not Cleared": 3,
@@ -199,6 +210,61 @@ def test_recurrence_rapid_window_and_short_alarm_boundaries(tmp_path: Path) -> N
     )
     over = _run(tmp_path / "over", {"alarm.csv": just_over_short})
     assert over.metadata["alarm_recurrence"]["types"][0]["flags"]["short_alarm"] is False
+
+
+def test_recurrence_excludes_records_raised_before_lookback_window(tmp_path: Path) -> None:
+    """数据末刻 2026-10-01 18:10(+08:00)；窗口起点为 90 天前，窗口外记录只计数不参与分析。"""
+    payload = HEADER + (
+        # 窗口外：同类型一条陈年记录，不应抬高该类型的生命周期与估算上报
+        "1,App A,1001,Flapping A,Critical,2026-06-01 10:00:00,2026-06-01 10:01:00,Normal Cleared,9,pod-a,\n"
+        # 窗口内：恰好等于窗口起点（2026-07-03 18:10 +08:00）的记录应被纳入
+        "2,App A,1001,Flapping A,Critical,2026-07-03 18:10:00,2026-07-03 18:11:00,Normal Cleared,1,pod-a,\n"
+        "3,App A,1001,Flapping A,Critical,2026-10-01 17:00:00,,Not Cleared,0,pod-a,\n"
+        # 窗口外：独占类型，不应出现在类型列表与发现中
+        "4,App B,2001,Ancient,High,2026-05-01 10:00:00,2026-05-01 10:00:30,Reset Cleared,0,pod-b,\n"
+        "5,App B,2002,Recent,Medium,2026-10-01 18:00:00,2026-10-01 18:10:00,Normal Cleared,0,pod-b,\n"
+    )
+    result = _run(tmp_path, {"alarm.csv": payload})
+    metadata = result.metadata["alarm_recurrence"]
+
+    assert result.status == RuleStatus.FAIL
+    assert metadata["window"]["excluded_records"] == 2
+    assert metadata["window"]["included_records"] == 3
+    assert metadata["window"]["start_at"] == "2026-07-03T10:10:00+00:00"
+    assert metadata["window"]["end_at"] == "2026-10-01T10:10:00+00:00"
+    assert [item["alarm_id"] for item in metadata["types"]] == ["1001", "2002"]
+    flapping = metadata["types"][0]
+    assert flapping["lifecycle_count"] == 2
+    assert flapping["raw_repeat_times_total"] == 1
+    assert flapping["estimated_report_total"] == 3
+    assert flapping["first_raised_at"] == "2026-07-03T10:10:00+00:00"
+    assert all("Ancient" not in (finding.title or "") for finding in result.findings)
+    metrics = {metric.key: metric.value for metric in result.metrics}
+    assert metrics["valid_lifecycles"] == 3
+    assert metrics["window_excluded_records"] == 2
+    assert metrics["reset_cleared_lifecycles"] == 0
+    assert metadata["totals"]["valid_records"] == 3
+    assert metadata["totals"]["window_excluded_records"] == 2
+    assert metadata["totals"]["reset_cleared_records"] == 0
+    assert metadata["status_counts"]["Reset Cleared"] == 0
+    assert "窗口外 2 条" in (result.summary or "")
+    assert any("90 天" in note for note in metadata["notes"])
+
+
+def test_recurrence_skips_when_every_record_is_outside_lookback_window(tmp_path: Path) -> None:
+    """很早上报、最近才清除的记录：数据末刻在窗口内，但上报时间在窗口外，全部排除后应 skip。"""
+    payload = HEADER + (
+        "1,App A,1001,Flapping A,Critical,2026-06-01 10:00:00,2026-10-01 18:00:00,Normal Cleared,9,pod-a,\n"
+        "2,App A,1002,Lingering,High,2026-06-02 10:00:00,2026-10-01 18:10:00,Normal Cleared,9,pod-a,\n"
+    )
+    result = _run(tmp_path, {"alarm.csv": payload})
+    metadata = result.metadata["alarm_recurrence"]
+
+    assert result.status == RuleStatus.SKIP
+    assert result.skip_reason == "近 90 天统计窗口内无告警记录"
+    assert metadata["window"]["excluded_records"] == 2
+    assert metadata["window"]["included_records"] == 0
+    assert metadata["types"] == []
 
 
 def test_recurrence_truncates_types_and_findings_but_keeps_totals(tmp_path: Path) -> None:

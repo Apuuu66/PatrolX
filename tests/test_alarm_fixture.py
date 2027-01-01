@@ -24,8 +24,10 @@ def test_alarm_fixture_covers_language_quality_and_recurrence_cases(tmp_path: Pa
     assert any(name.startswith("alarm_chinese") for name in members)
     assert any(name.startswith("alarm_mixed") for name in members)
     assert any(name.startswith("alarm_bad_encoding") for name in members)
+    assert any(name.startswith("alarm_lookback") for name in members)
     combined = b"\n".join(members.values())
     for token in ("未清除", "Not Cleared", "Reset Cleared", "Repeat Times"):
         assert token.encode("utf-8") in combined or token == "Repeat Times"
     assert b"Pod Name=pod-active" in combined
+    assert b"2026-06-01 08:00:00" in combined, "样例包必须包含统计窗口外的陈年告警记录"
     assert b"\xff\xfe" in combined

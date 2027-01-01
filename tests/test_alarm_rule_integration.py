@@ -83,6 +83,16 @@ def test_local_alarm_rules_survive_single_rule_reruns_and_unrelated_changes(tmp_
         _assert_alarm_contract(initial[code], code)
     _assert_alarm_rules_have_no_prepare(env, task.task_id)
 
+    # 代表性样例包中的 90 天窗口边界：窗口外 2 条只计数，7301 只统计窗口内的 1 条生命周期。
+    recurrence_meta = initial["alarm.recurrence"]["metadata"]["alarm_recurrence"]
+    assert recurrence_meta["window"]["lookback_days"] == 90
+    assert recurrence_meta["window"]["excluded_records"] == 2
+    window_types = {item["alarm_id"]: item for item in recurrence_meta["types"]}
+    assert window_types["7301"]["lifecycle_count"] == 1
+    assert window_types["7301"]["raw_repeat_times_total"] == 1
+    assert "7302" not in window_types
+    assert "窗口外 2 条" in initial["alarm.recurrence"]["summary"]
+
     manifest = json.loads((env.task_dir(task.task_id) / "manifest.json").read_text(encoding="utf-8"))
     catalog_alarm_paths = {item["path"] for item in manifest["catalog"] if item["path"].startswith("alarm/")}
     assert catalog_alarm_paths

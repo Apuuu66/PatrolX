@@ -100,6 +100,7 @@ def test_inspectors_metadata() -> None:
         {"name": "short_alarm_sec", "value": "300"},
         {"name": "rapid_recurrence_window_sec", "value": "3600"},
         {"name": "rapid_recurrence_min_count", "value": "3"},
+        {"name": "lookback_days", "value": "90"},
     ]
 
     hidden_resp = client.get("/api/v2/inspectors", params={"include_hidden": True})

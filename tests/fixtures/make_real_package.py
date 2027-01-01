@@ -188,6 +188,17 @@ ALARM_MIXED_CSV = (
 
 ALARM_BAD_ENCODING_BYTES = b"\xff\xfe\x00broken alarm fixture"
 
+# 90 天统计窗口样例：数据末刻在 2026-09-18，窗口起点约 2026-06-20。
+# 7301 横跨窗口内外（窗口外 1 条只计数、窗口内 1 条参与分析），7302 整体在窗口外。
+ALARM_LOOKBACK_CSV = (
+    "告警流水号,应用ID,应用名称,告警ID,告警名称,告警级别,发生时间,清除时间,清除类型,事件类型,告警重复次数,定位信息\n"
+    "4301,9002,UMF核心服务,7301,窗口内外横跨告警,严重,2026-06-01 08:00:00,2026-06-01 08:05:00,重置清除,通信告警,3,"
+    "pod-umf-window\n"
+    "4302,9002,UMF核心服务,7301,窗口内外横跨告警,严重,2026-09-10 08:00:00,,未清除,通信告警,1,pod-umf-window\n"
+    "4303,9002,UMF核心服务,7302,窗口外陈年告警,重要,2026-06-10 08:00:00,2026-06-10 08:30:00,自动清除,性能告警,9,"
+    "pod-umf-window\n"
+)
+
 # US2 告警边界样例使用固定内容，便于后续断言生效路线、空文件/零记录保留和局部损坏隔离。
 UMF_ALARM_HEADER = (
     "告警流水号,应用ID,应用名称,告警ID,告警名称,告警级别,发生时间,清除时间,清除类型,事件类型,告警重复次数,定位信息\n"
@@ -2460,6 +2471,7 @@ def build_real_package(
         _add_bytes(zf, "alarm_english_039.csv", ALARM_ENGLISH_CSV.encode("utf-8"))
         _add_bytes(zf, "alarm_chinese_039.csv", ALARM_CHINESE_CSV.encode("utf-8"))
         _add_bytes(zf, "alarm_mixed_039.csv", ALARM_MIXED_CSV.encode("utf-8"))
+        _add_bytes(zf, "alarm_lookback_039.csv", ALARM_LOOKBACK_CSV.encode("utf-8"))
         _add_bytes(zf, "alarm_bad_encoding_039.csv", ALARM_BAD_ENCODING_BYTES)
 
     perf_buffer = io.BytesIO()

@@ -17,7 +17,7 @@ from app.services.extraction.classification import classify_main_evidence
 from app.services.inventory.parser import parse_inventory
 from tests.fixtures.make_real_package import BASE, FIXED_DATE, LST_ME_TXT, build_real_package
 
-DEFAULT_FIXTURE_SHA256 = "9ec08ee3741c0bfee59e2975a76a1a244b079e4dc825cd6bd0d0dff56b322e72"
+DEFAULT_FIXTURE_SHA256 = "38f2c5ecaa6b94e2440b503039e27d544cd03fd90e1b31b787c94fdc0472b471"
 
 
 def _extract(tmp_path: Path, *, copy_base_only: bool = False):
