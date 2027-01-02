@@ -51,7 +51,7 @@ test("从任务详情区分未清除活动风险与反复上报风险", async ({
   await expect(page.getByTestId("alarm-recurrence-priority")).toContainText("P0");
   await expect(page.getByTestId("alarm-recurrence-priority")).toContainText("NTP 同步失败");
   await expect(page.getByTestId("alarm-recurrence-concentration")).toContainText("上报量集中度");
-  await expect(page.getByTestId("alarm-recurrence-concentration")).toContainText("32 · 72.7%");
+  await expect(page.getByTestId("alarm-recurrence-concentration")).toContainText("32 · 73%");
 
   const recurrenceTypes = page.getByTestId("alarm-recurrence-types");
   await expect(recurrenceTypes).toContainText("iBMC 连接失败");
