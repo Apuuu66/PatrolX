@@ -31,32 +31,27 @@ test("从任务详情区分未清除活动风险与反复上报风险", async ({
   await expect(page).toHaveURL(new RegExp(`/tasks/${TASK_ID}/rules/alarm\\.active_state$`));
   await expect(page.getByText("规则编码：alarm.active_state")).toBeVisible();
 
-  const activeSummary = page.getByTestId("alarm-active-summary");
-  await expect(activeSummary).toContainText("最高严重级 紧急");
-  await expect(activeSummary).toContainText("活动记录 2");
-  await expect(activeSummary).toContainText("活动分组 2");
-  await expect(activeSummary).toContainText("原始 Repeat Times 30 次");
-  await expect(activeSummary).toContainText("估算上报 32 次");
-  await expect(activeSummary).toContainText("单条最大重复 24");
-  await expect(activeSummary).toContainText("估算口径：Σ(1 + Repeat Times)，不是精确事件总数");
-  await expect(activeSummary).toContainText("coverage_end 是告警数据末刻，不是任务执行时刻或真实恢复时刻");
-  await expect(page.getByTestId("alarm-active-groups")).toContainText("NTP 同步失败");
-  await expect(page.getByTestId("alarm-active-groups")).toContainText("pod-umf-9");
-  await expect(page.getByTestId("alarm-active-status-counts")).toContainText("未清除 2");
+  await expect(page.getByTestId("alarm-rule-overview")).toContainText(
+    "仍有 2 条告警未清除（2 组）",
+  );
+  await expect(page.getByTestId("alarm-active-clusters")).toContainText("NTP 同步失败");
+  await expect(page.getByTestId("alarm-active-clusters")).toContainText("P1 · 紧急");
+  await expect(page.getByTestId("alarm-active-clusters")).toContainText("pod-umf-9");
+  await expect(page.getByTestId("alarm-active-severity")).toContainText("紧急 CRITICAL");
+  await expect(page.getByTestId("alarm-active-severity")).toContainText("严重 HIGH");
 
   await page.goto(`/tasks/${TASK_ID}`);
   await page.getByTestId("attention-panel").getByText("告警反复上报巡检", { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${TASK_ID}/rules/alarm\\.recurrence$`));
   await expect(page.getByText("规则编码：alarm.recurrence")).toBeVisible();
 
-  const recurrenceSummary = page.getByTestId("alarm-recurrence-summary");
-  await expect(recurrenceSummary).toContainText("有效生命周期 6");
-  await expect(recurrenceSummary).toContainText("告警类型 2");
-  await expect(recurrenceSummary).toContainText("原始 Repeat Times 38 次");
-  await expect(recurrenceSummary).toContainText("估算上报 44 次");
-  await expect(recurrenceSummary).toContainText("Reset Cleared 1");
-  await expect(recurrenceSummary).toContainText("双计数口径：原始 Repeat Times 为 Σ Repeat Times");
-  await expect(recurrenceSummary).toContainText("估算上报为 Σ(1 + Repeat Times)，不是精确事件总数");
+  await expect(page.getByTestId("alarm-rule-overview")).toContainText(
+    "反复上报高度集中：NTP 同步失败 重复 32 次",
+  );
+  await expect(page.getByTestId("alarm-recurrence-priority")).toContainText("P0");
+  await expect(page.getByTestId("alarm-recurrence-priority")).toContainText("NTP 同步失败");
+  await expect(page.getByTestId("alarm-recurrence-concentration")).toContainText("上报量集中度");
+  await expect(page.getByTestId("alarm-recurrence-concentration")).toContainText("32 · 72.7%");
 
   const recurrenceTypes = page.getByTestId("alarm-recurrence-types");
   await expect(recurrenceTypes).toContainText("iBMC 连接失败");

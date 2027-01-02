@@ -123,6 +123,23 @@ const active: AlarmActiveMetadata = {
       repeat_totals_complete: true,
       source_refs: [{ source_file: "alarm/history.csv", line_no: 9 }],
     },
+    ...["umf-pod-0", "umf-pod-1", "umf-pod-2"].map((object, index) => ({
+      group_key: `security-${index}`,
+      app_name: "UMF核心服务",
+      alarm_id: `8552${index}`,
+      alarm_name: "No Certificate Is Configured",
+      object,
+      severity: "HIGH",
+      first_raised_at: "2026-10-08T17:27:24+00:00",
+      last_raised_at: "2026-10-08T17:27:24+00:00",
+      duration_sec: 1_957_679,
+      lifecycle_count: 1,
+      raw_repeat_times_total: 7,
+      max_single_repeat_times: 7,
+      estimated_report_total: 8,
+      repeat_totals_complete: true,
+      source_refs: [{ source_file: "alarm/history.csv", line_no: 100 + index }],
+    })),
   ],
   records: [],
   notes: [],
@@ -133,14 +150,16 @@ describe("AlarmRuleOverview", () => {
     render(<AlarmRuleOverview alarmRecurrence={recurrence} fallbackConclusion="fallback" />);
 
     const overview = screen.getByTestId("alarm-rule-overview").textContent ?? "";
-    expect(overview).toContain("发现未清除反复上报风险");
+    expect(overview).toContain("反复上报高度集中");
     expect(overview).toContain("Failed to Synchronize Time with the NTP Server");
     expect(overview).toContain("41,696 次");
     expect(overview).toContain("22.8 天");
+    expect(screen.getByTestId("alarm-recurrence-priority").textContent).toContain("P0");
+    expect(screen.getByTestId("alarm-recurrence-concentration").textContent).toContain("上报量集中度");
     expect(overview).toContain("统计窗口");
     expect(overview).toContain("近 90 天");
-    expect(overview).toContain("以数据末刻为基准");
-    expect(overview).toContain("窗口外 0 条");
+    expect(overview).toContain("以数据末刻为基");
+    expect(overview).toContain("窗口外");
     expect(overview).toContain("未清除16");
     expect(overview).toContain("严重2,060");
   });
@@ -149,9 +168,11 @@ describe("AlarmRuleOverview", () => {
     render(<AlarmRuleOverview alarmActive={active} fallbackConclusion="fallback" />);
 
     const overview = screen.getByTestId("alarm-rule-overview").textContent ?? "";
-    expect(overview).toContain("数据末刻仍有 16 条活动告警");
-    expect(overview).toContain("最长一条 NTP 同步失败 已持续 2.0 天");
-    expect(overview).toContain("其中 1 组超过 1 天");
+    expect(overview).toContain("仍有 16 条告警未清除（11 组）");
+    expect(overview).toContain("最长持续");
+    expect(screen.getByTestId("alarm-active-clusters").textContent).toContain("证书 / 安全配置未恢复");
+    expect(screen.getByTestId("alarm-active-clusters").textContent).toContain("P0 · 集中爆发");
+    expect(screen.getByTestId("alarm-active-severity").textContent).toContain("紧急 CRITICAL");
     expect(overview).toContain("观察末刻");
     expect(overview).toContain("不受统计窗口约束");
     expect(overview).toContain("按数据末刻实时判定");
